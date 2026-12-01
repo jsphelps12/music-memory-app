@@ -383,6 +383,12 @@ The working plan, with how each piece is built and the open decisions:
   the owner's name, it returns only id, name, avatar and username for ids
   you already have, and ids can't be guessed), move `pg_trgm` out of public. (Leaked-password protection needs the Pro plan:
   Authentication → Providers → Email.)
+- [x] Weekly Health green again (2026-11-30): it had failed since 2026-10-26
+  because Supabase renamed its SECURITY DEFINER lint (new cache keys), so
+  the accepted RPCs looked new. `scripts/advisors-baseline.json` now lists
+  them, including the five the signed-out web pages call. The moment-photos
+  write policies, worded differently on production and staging, are the
+  same on both again (`20261130120000_photo_policies_align`).
 
 ## What makes it an 11/10 (Josh, 2026-11-17)
 
