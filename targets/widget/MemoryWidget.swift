@@ -27,6 +27,8 @@ struct MemoryMoment {
   let onThisDay: Bool
   let line: String?
   let artwork: UIImage?
+  /// Its cover's light behind the medium widget (CoverLight.swift).
+  let light: CoverLightImage?
 }
 
 struct MemoryProvider: TimelineProvider {
@@ -65,15 +67,16 @@ struct MemoryProvider: TimelineProvider {
     let byDay = Dictionary(file.entries.map { ($0.day, $0) }, uniquingKeysWith: { first, _ in first })
     let latest = file.entries.max { $0.day < $1.day }
 
-    // Each image read once per call: when the file runs out, the last
-    // moment fills several days with the same artwork.
-    var images: [String: UIImage] = [:]
-    func artwork(_ name: String?) -> UIImage? {
-      guard let name else { return nil }
+    // Each image read (and its light made) once per call: when the file
+    // runs out, the last moment fills several days with the same artwork.
+    var images: [String: (UIImage?, CoverLightImage?)] = [:]
+    func artwork(_ name: String?) -> (UIImage?, CoverLightImage?) {
+      guard let name else { return (nil, nil) }
       if let cached = images[name] { return cached }
       let image = MemoryStore.image(named: name)
-      images[name] = image
-      return image
+      let read = (image, CoverLight.make(from: image))
+      images[name] = read
+      return read
     }
 
     var list: [MemoryEntry] = []
@@ -96,7 +99,7 @@ struct MemoryProvider: TimelineProvider {
     return list
   }
 
-  private func moment(_ item: MemoryStore.Item, showWords: Bool, fresh: Bool, artwork: UIImage?) -> MemoryMoment {
+  private func moment(_ item: MemoryStore.Item, showWords: Bool, fresh: Bool, artwork: (UIImage?, CoverLightImage?)) -> MemoryMoment {
     MemoryMoment(
       momentId: item.momentId,
       title: item.title,
@@ -105,7 +108,8 @@ struct MemoryProvider: TimelineProvider {
       dateLabel: fresh ? item.dateLabel : item.dateText,
       onThisDay: fresh && item.onThisDay,
       line: showWords ? item.line : nil,
-      artwork: artwork
+      artwork: artwork.0,
+      light: artwork.1
     )
   }
 }
@@ -156,7 +160,7 @@ struct MemoryWidgetView: View {
     switch family {
     case .systemMedium:
       MemoryMediumView(moment: moment)
-        .containerBackground(for: .widget) { Color("paper") }
+        .containerBackground(for: .widget) { CoverLightBackground(light: moment.light) }
     case .accessoryRectangular:
       MemoryRectangularView(moment: moment)
         .containerBackground(for: .widget) { Color.clear }
@@ -399,7 +403,8 @@ extension MemoryMoment {
     dateLabel: "3 years ago today",
     onThisDay: true,
     line: nil,
-    artwork: nil
+    artwork: nil,
+    light: nil
   )
 }
 
