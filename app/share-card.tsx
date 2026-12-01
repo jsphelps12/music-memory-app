@@ -4,7 +4,6 @@ import {
   View,
   Pressable,
   FlatList,
-  ScrollView,
   StyleSheet,
   LayoutAnimation,
   Platform,
@@ -29,6 +28,7 @@ import {
   CARD_HEIGHT_STORY,
 } from "@/components/ShareCard";
 import { consumeShareCardData, ShareCardData } from "@/lib/shareCardStore";
+import { fitScale, type Size } from "@/lib/previewScale";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 
@@ -53,6 +53,8 @@ export default function ShareCardScreen() {
   const [variant, setVariant] = useState<ShareCardVariant>("post");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [sharing, setSharing] = useState(false);
+  // The room the preview has between the format chips and what's below it.
+  const [stage, setStage] = useState<Size>({ width: 0, height: 0 });
 
   const close = useCallback(() => {
     if (router.canGoBack()) router.back();
@@ -95,6 +97,11 @@ export default function ShareCardScreen() {
 
   const { moment, photoUrls } = data;
   const cardHeight = variant === "story" ? CARD_HEIGHT_STORY : CARD_HEIGHT_POST;
+  // The card renders, and exports, at its real size; only the preview is
+  // scaled to fit the stage (a 9:16 Story is taller than the room on any
+  // phone). Hidden for the one frame before the stage is measured.
+  const scale = fitScale({ width: CARD_WIDTH, height: cardHeight }, stage);
+  const shown = scale ?? 1;
   const songSubtitle = [moment.songTitle, moment.songArtist].filter(Boolean).join(" · ");
 
   return (
@@ -106,72 +113,91 @@ export default function ShareCardScreen() {
         onLeadingPress={close}
       />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
-      >
-        {/* Post / Story format: same card, two prints */}
-        <View style={styles.variantChips}>
-          {(["post", "story"] as const).map((v) => (
-            <Chip
-              key={v}
-              label={v === "post" ? "Post" : "Story"}
-              selected={variant === v}
-              onPress={() => {
-                Haptics.selectionAsync();
-                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                setVariant(v);
-              }}
-            />
-          ))}
-        </View>
+      {/* Post / Story format: same card, two prints */}
+      <View style={styles.variantChips}>
+        {(["post", "story"] as const).map((v) => (
+          <Chip
+            key={v}
+            label={v === "post" ? "Post" : "Story"}
+            selected={variant === v}
+            onPress={() => {
+              Haptics.selectionAsync();
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              setVariant(v);
+            }}
+          />
+        ))}
+      </View>
 
-        {/* Card preview */}
-        <View style={styles.cardWrapper}>
-          <ViewShot
-            ref={viewShotRef}
-            options={{ format: "png", quality: 1.0 }}
-            style={{ width: CARD_WIDTH, height: cardHeight }}
+      {/* Card preview, scaled to the stage */}
+      <View style={styles.stage}>
+        <View
+          style={styles.stageInner}
+          onLayout={(e) => {
+            const { width, height } = e.nativeEvent.layout;
+            setStage({ width, height });
+          }}
+        >
+          <View
+            style={[
+              styles.cardWrapper,
+              { width: CARD_WIDTH * shown, height: cardHeight * shown, opacity: scale === null ? 0 : 1 },
+            ]}
           >
-            <ShareCard
-              moment={moment}
-              photoUrl={photoUrls.length > 0 ? photoUrls[selectedIndex] : null}
-              variant={variant}
-            />
-          </ViewShot>
-        </View>
-
-        {/* Photo picker */}
-        {photoUrls.length > 1 && (
-          <View style={styles.pickerSection}>
-            <SectionLabel style={styles.pickerLabel}>Choose photo</SectionLabel>
-            <FlatList
-              data={photoUrls}
-              horizontal
-              keyExtractor={(_, i) => String(i)}
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.pickerContent}
-              renderItem={({ item, index }) => {
-                const selected = index === selectedIndex;
-                return (
-                  <Pressable
-                    onPress={() => {
-                      Haptics.selectionAsync();
-                      setSelectedIndex(index);
-                    }}
-                    style={[styles.thumb, selected && styles.thumbSelected]}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Photo ${index + 1}`}
-                    accessibilityState={{ selected }}
-                  >
-                    <AppImage source={{ uri: item }} style={styles.thumbImage} contentFit="cover" />
-                  </Pressable>
-                );
+            <View
+              style={{
+                width: CARD_WIDTH,
+                height: cardHeight,
+                transform: [{ scale: shown }],
+                transformOrigin: "top left",
               }}
-            />
+            >
+              <ViewShot
+                ref={viewShotRef}
+                options={{ format: "png", quality: 1.0 }}
+                style={{ width: CARD_WIDTH, height: cardHeight }}
+              >
+                <ShareCard
+                  moment={moment}
+                  photoUrl={photoUrls.length > 0 ? photoUrls[selectedIndex] : null}
+                  variant={variant}
+                />
+              </ViewShot>
+            </View>
           </View>
-        )}
-      </ScrollView>
+        </View>
+      </View>
+
+      {/* Photo picker */}
+      {photoUrls.length > 1 && (
+        <View style={styles.pickerSection}>
+          <SectionLabel style={styles.pickerLabel}>Choose photo</SectionLabel>
+          <FlatList
+            data={photoUrls}
+            horizontal
+            keyExtractor={(_, i) => String(i)}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.pickerContent}
+            renderItem={({ item, index }) => {
+              const selected = index === selectedIndex;
+              return (
+                <Pressable
+                  onPress={() => {
+                    Haptics.selectionAsync();
+                    setSelectedIndex(index);
+                  }}
+                  style={[styles.thumb, selected && styles.thumbSelected]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Photo ${index + 1}`}
+                  accessibilityState={{ selected }}
+                >
+                  <AppImage source={{ uri: item }} style={styles.thumbImage} contentFit="cover" />
+                </Pressable>
+              );
+            }}
+          />
+        </View>
+      )}
 
       {/* The one action, pinned so a tall Story preview never hides it. */}
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, theme.spacing.lg) }]}>
@@ -187,18 +213,24 @@ function createStyles(theme: Theme) {
       flex: 1,
       backgroundColor: theme.colors.background,
     },
-    scrollContent: {
-      paddingBottom: theme.spacing.lg,
-    },
     variantChips: {
       flexDirection: "row",
       gap: theme.spacing.sm,
       paddingHorizontal: theme.spacing.xl,
     },
+    // Everything between the chips and the picker / footer: the preview's room.
+    stage: {
+      flex: 1,
+      paddingHorizontal: theme.spacing["2xl"],
+      paddingVertical: theme.spacing.lg,
+    },
+    stageInner: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+    },
     // Lifted artwork (DESIGN.md "Artwork lift"): the card sits above the page.
     cardWrapper: {
-      alignSelf: "center",
-      marginVertical: theme.spacing.lg,
       borderRadius: theme.radii.lg,
       overflow: "hidden",
       ...theme.shadows.artworkLift,

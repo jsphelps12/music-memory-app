@@ -34,7 +34,16 @@ import { MOODS } from "@/constants/Moods";
 import { moodLabel } from "@/lib/moodLabels";
 import { artworkUrlAtSize } from "@/lib/itunes";
 import { friendlyError } from "@/lib/errors";
-import { buildYearReview, monthName, timesWord, type Chapter, type ReviewMoment } from "@/lib/yearInReview";
+import {
+  buildYearReview,
+  evenGrid,
+  monthName,
+  mosaicTiles,
+  REVIEW_ART_MAX,
+  timesWord,
+  type Chapter,
+  type ReviewMoment,
+} from "@/lib/yearInReview";
 import { fetchYearReviewMoments } from "@/lib/yearReviewData";
 
 import { goHome } from "@/lib/goHome";
@@ -202,7 +211,9 @@ function YearInReviewScreen() {
     );
   }
 
-  const art = Math.min(width - 2 * night.spacing["2xl"], 360);
+  // A first guess at the artwork's width, so a mosaic has tiles on its first
+  // frame; the mosaic measures its real room and centers in it (Mosaic).
+  const artGuess = Math.min(width - 2 * night.spacing["2xl"], REVIEW_ART_MAX);
   const backdrop = artworkUrlAtSize(chapter.moment.songArtworkUrl, 300);
   const isLast = index === chapters.length - 1;
 
@@ -223,7 +234,7 @@ function YearInReviewScreen() {
           <Animated.View
             style={[styles.card, { paddingBottom: insets.bottom + night.spacing["2xl"] + footer }, fadeStyle]}
           >
-            <ChapterBody chapter={chapter} year={year} art={art} moodText={moodText} styles={styles} />
+            <ChapterBody chapter={chapter} year={year} artGuess={artGuess} moodText={moodText} styles={styles} />
           </Animated.View>
         </View>
       </ViewShot>
@@ -264,22 +275,33 @@ function YearInReviewScreen() {
   );
 }
 
-/** The closing mosaic as full rows: 2, 3, 4 or 6 across, trimmed to fit. */
-function evenGrid(urls: string[]): { urls: string[]; columns: number } {
-  const n = urls.length;
-  const columns = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 6;
-  const full = n < columns ? n : n - (n % columns);
-  return { urls: urls.slice(0, full), columns };
-}
+const MOSAIC_GAP = 4;
 
-function Mosaic({ urls, size, columns, styles }: { urls: string[]; size: number; columns: number; styles: Styles }) {
-  const gap = 4;
-  const tile = Math.floor((size - gap * (columns - 1)) / columns);
+/**
+ * Covers in a square grid, centered in the card at the artwork's width (the
+ * card's width, up to REVIEW_ART_MAX). It measures that room itself, so it
+ * centers on any phone; `guess` only fills the first frame.
+ */
+function Mosaic({
+  urls,
+  columns,
+  guess,
+  styles,
+}: {
+  urls: string[];
+  columns: number;
+  guess: number;
+  styles: Styles;
+}) {
+  const [room, setRoom] = useState(guess);
+  const { tile, gridWidth } = mosaicTiles(room, columns, MOSAIC_GAP);
   return (
-    <View style={[styles.mosaic, { width: size, gap }]}>
-      {urls.map((u) => (
-        <AppImage key={u} source={{ uri: artworkUrlAtSize(u, 200) }} style={[styles.tile, { width: tile, height: tile }]} />
-      ))}
+    <View style={styles.artFrame} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+      <View style={[styles.mosaic, { width: gridWidth, gap: MOSAIC_GAP }]}>
+        {urls.map((u) => (
+          <AppImage key={u} source={{ uri: artworkUrlAtSize(u, 200) }} style={[styles.tile, { width: tile, height: tile }]} />
+        ))}
+      </View>
     </View>
   );
 }
@@ -296,26 +318,26 @@ function SongLine({ m, styles }: { m: ReviewMoment; styles: Styles }) {
 function ChapterBody({
   chapter,
   year,
-  art,
+  artGuess,
   moodText,
   styles,
 }: {
   chapter: Chapter;
   year: number;
-  art: number;
+  artGuess: number;
   moodText: (v: string) => string;
   styles: Styles;
 }) {
   const m = chapter.moment;
   const cover = (
-    <AppImage source={{ uri: artworkUrlAtSize(m.songArtworkUrl, 600) }} style={[styles.art, { width: art, height: art }]} />
+    <AppImage source={{ uri: artworkUrlAtSize(m.songArtworkUrl, 600) }} style={styles.art} />
   );
 
   switch (chapter.kind) {
     case "cover":
       return (
         <View style={styles.body}>
-          <Mosaic urls={chapter.artwork} size={art} columns={3} styles={styles} />
+          <Mosaic urls={chapter.artwork} columns={3} guess={artGuess} styles={styles} />
           <Text style={styles.display}>{`Your ${year} in songs`}</Text>
           <Text style={styles.meta}>
             {`${chapter.total} moments · ${chapter.songCount} ${chapter.songCount === 1 ? "song" : "songs"}`}
@@ -327,7 +349,7 @@ function ChapterBody({
     case "month":
       return (
         <View style={styles.body}>
-          {chapter.artwork.length >= 4 ? <Mosaic urls={chapter.artwork} size={art} columns={2} styles={styles} /> : cover}
+          {chapter.artwork.length >= 4 ? <Mosaic urls={chapter.artwork} columns={2} guess={artGuess} styles={styles} /> : cover}
           <Text style={styles.headline}>{`${monthName(chapter.monthKey)} was your loudest month.`}</Text>
           <Text style={styles.meta}>{`${chapter.count} moments`}</Text>
           <SongLine m={m} styles={styles} />
@@ -381,7 +403,12 @@ function ChapterBody({
     case "closing":
       return (
         <View style={styles.body}>
-          <Mosaic urls={evenGrid(chapter.artwork).urls} size={art} columns={evenGrid(chapter.artwork).columns} styles={styles} />
+          <Mosaic
+            urls={evenGrid(chapter.artwork).urls}
+            columns={evenGrid(chapter.artwork).columns}
+            guess={artGuess}
+            styles={styles}
+          />
           <Text style={styles.headline}>{`And it ended on ${dateLabel(m)} with`}</Text>
           <SongLine m={m} styles={styles} />
           <Text style={styles.meta}>{`${chapter.total} moments, one year.`}</Text>
@@ -471,14 +498,26 @@ function createStyles(theme: Theme) {
     body: {
       gap: theme.spacing.md,
     },
+    // A single cover: the card's width up to REVIEW_ART_MAX, centered.
     art: {
+      width: "100%",
+      maxWidth: REVIEW_ART_MAX,
+      aspectRatio: 1,
+      alignSelf: "center",
       borderRadius: theme.radii.sm,
+      marginBottom: theme.spacing.lg,
+    },
+    // The mosaic's room: the same box as a cover, the grid centered in it.
+    artFrame: {
+      width: "100%",
+      maxWidth: REVIEW_ART_MAX,
+      alignSelf: "center",
+      alignItems: "center",
       marginBottom: theme.spacing.lg,
     },
     mosaic: {
       flexDirection: "row",
       flexWrap: "wrap",
-      marginBottom: theme.spacing.lg,
     },
     tile: {
       borderRadius: 4,

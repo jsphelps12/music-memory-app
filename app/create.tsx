@@ -53,7 +53,8 @@ import { GeoResult } from "@/lib/geocoding";
 import { friendlyError } from "@/lib/errors";
 import { checkAndNotifyMilestone } from "@/lib/notifications";
 import { cancelTodaysCheckIn } from "@/lib/dailyCheckIn";
-import { markTimelineStale, setListNotice } from "@/lib/timelineRefresh";
+import { expectArrival, markTimelineStale, setListNotice, takeUnclaimedArrival } from "@/lib/timelineRefresh";
+import { ARRIVAL_CLAIM_MS, journalIsBeneath } from "@/lib/momentArrival";
 import { invalidateMomentCaches, invalidateAlbumCaches } from "@/lib/cacheInvalidation";
 import type { MusicProviderType } from "@/types";
 import { PromptPickerModal } from "@/components/PromptPickerModal";
@@ -871,7 +872,10 @@ export default function CreateMomentScreen() {
 
       checkAndNotifyMilestone(user.id).catch(() => {});
       maybeRequestReview().catch(() => {});
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      // Closing to the Journal, the success haptic fires as the moment lands
+      // there (lib/momentArrival.ts); anywhere else, now.
+      const landsInJournal = journalIsBeneath(navigation.getState());
+      if (!landsInJournal) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
 
       if (secondaryFailures.length > 0) {
         Alert.alert(
@@ -883,6 +887,15 @@ export default function CreateMomentScreen() {
       clearForm();
 
       markTimelineStale(savedMoment);
+      if (landsInJournal) {
+        expectArrival(savedMoment.id);
+        // Not claimed (the Journal didn't take focus in time): the haptic
+        // fires here instead, so every save has exactly one.
+        const arrivingId = savedMoment.id;
+        setTimeout(() => {
+          if (takeUnclaimedArrival(arrivingId)) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }, ARRIVAL_CLAIM_MS);
+      }
       // Today is logged: its check-in reminder has nothing left to ask.
       void cancelTodaysCheckIn();
       invalidateMomentCaches(queryClient, user.id);
@@ -1033,6 +1046,7 @@ export default function CreateMomentScreen() {
             !params.shareCandidates && !params.shareFailedUrl && params.identify !== "1" && !params.draftId
           }
           autoIdentify={params.identify === "1"}
+          lit
         />
 
         <View style={styles.dividerRow}>

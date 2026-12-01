@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { useFriends } from "@/hooks/useFriends";
 import { Theme } from "@/constants/theme";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -56,7 +57,9 @@ export default function FriendsListScreen() {
   }, [profile?.friendInviteToken]);
 
   // The shared friends cache (hooks/useFriends.ts), A–Z.
-  const { data, isLoading, isFetching, isError, error, errorUpdatedAt, refetch } = useFriends();
+  const { data, isLoading, isError, error, errorUpdatedAt, refetch } = useFriends();
+  // Only a pull shows the spinner (hooks/usePullToRefresh).
+  const pull = usePullToRefresh(refetch);
   const people = useMemo(() => rankPeople(friendsAsPeople(data ?? [])), [data]);
   // A background refresh failure over existing data; dismissing hides this
   // failure only, a later one shows again.
@@ -115,8 +118,8 @@ export default function FriendsListScreen() {
           contentContainerStyle={{ paddingBottom: insets.bottom + theme.spacing["4xl"] }}
           refreshControl={
             <RefreshControl
-              refreshing={isFetching && !isLoading}
-              onRefresh={() => void refetch()}
+              refreshing={pull.refreshing}
+              onRefresh={pull.onRefresh}
               tintColor={theme.colors.textSecondary}
             />
           }

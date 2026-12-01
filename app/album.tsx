@@ -14,6 +14,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { MOODS } from "@/constants/Moods";
 import { useTheme } from "@/hooks/useTheme";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { Theme } from "@/constants/theme";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { Moment } from "@/types";
@@ -41,7 +42,7 @@ export default function AlbumScreen() {
     [profile?.customMoods]
   );
 
-  const { data, isLoading, isError, error, refetch, isFetching, dataUpdatedAt, errorUpdatedAt } = useQuery({
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: ["album-moments", user?.id, album, artist],
     queryFn: () => fetchAlbumMoments(user!.id, album!, artist!),
     staleTime: STALE_TIME,
@@ -58,9 +59,8 @@ export default function AlbumScreen() {
     if (Date.now() - dataUpdatedAt > STALE_TIME) refetch();
   }, [refetch, dataUpdatedAt]));
 
-  const handleRefresh = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
+  // Only a pull shows the spinner (hooks/usePullToRefresh).
+  const pull = usePullToRefresh(refetch);
 
   const renderItem = useCallback(({ item }: { item: Moment }) => (
     <MomentCard
@@ -126,8 +126,8 @@ export default function AlbumScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={isFetching && !isLoading}
-              onRefresh={handleRefresh}
+              refreshing={pull.refreshing}
+              onRefresh={pull.onRefresh}
               tintColor={theme.colors.textSecondary}
             />
           }
