@@ -16,6 +16,10 @@ let _notice: string | null = null;
 // reset it: a timeline prefetch started before this time predates the change
 // and must not be painted (see isPrefetchFresh in timelinePrefetch.ts).
 let _lastMarkedAt = 0;
+// A moment saved in capture that the Journal should land (lib/momentArrival.ts),
+// with when it was handed over. Claimed once, by the Journal or by capture's
+// fallback, whichever comes first: that one fires the save's haptic.
+let _arrival: { id: string; at: number } | null = null;
 
 export function markTimelineStale(moment?: Moment): void {
   _stale = true;
@@ -45,6 +49,34 @@ export function resetTimelineRefresh(): void {
   _deletedMomentId = null;
   _lastMarkedAt = 0;
   _notice = null;
+  _arrival = null;
+}
+
+/** Capture closing to the Journal: the Journal should land this moment. */
+export function expectArrival(momentId: string, now: number = Date.now()): void {
+  _arrival = { id: momentId, at: now };
+}
+
+/**
+ * The Journal on focus: the moment to land, once, or null. One handed over
+ * longer than `withinMs` ago has already had its haptic from capture's
+ * fallback, so it's dropped.
+ */
+export function claimArrival(withinMs: number, now: number = Date.now()): string | null {
+  const a = _arrival;
+  _arrival = null;
+  if (!a || now - a.at > withinMs) return null;
+  return a.id;
+}
+
+/**
+ * Capture's fallback: true (and the arrival is dropped) if nothing claimed
+ * this moment's arrival, so the caller fires the haptic itself.
+ */
+export function takeUnclaimedArrival(momentId: string): boolean {
+  if (_arrival?.id !== momentId) return false;
+  _arrival = null;
+  return true;
 }
 
 /** Leaves a notice for the next Journal or album screen to gain focus. */
