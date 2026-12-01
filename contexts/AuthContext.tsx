@@ -19,6 +19,7 @@ import { clearSignOutKeys } from "@/lib/signOutKeys";
 import { clearOutbox } from "@/lib/outbox";
 import { clearPhotoAnalysisStore } from "@/lib/photoAnalysisStore";
 import { clearNudgeQuestions } from "@/lib/nudgeQuestionStore";
+import { clearArtColorCache } from "@/lib/artColor";
 import { clearLibraryCache } from "@/lib/libraryCache";
 import { clearVoiceUrlCache } from "@/lib/voiceStorage";
 import { clearMemoryWidget } from "@/lib/widgetData";
@@ -539,6 +540,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Their in-memory copies too, or the next write would put them back.
     await Promise.all([clearPhotoAnalysisStore(), clearNudgeQuestions()]).catch(() => {});
     clearLibraryCache();
+    // How colorful this person's covers measured (the cover light).
+    clearArtColorCache();
     // The widget's file, Your day's photo copies and the voice URL cache (the
     // widget's settings went with the sign-out keys above).
     await clearSessionDeviceRecords();
