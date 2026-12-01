@@ -194,10 +194,12 @@ Warm paper and blue-black ink, with a single terracotta signal and a muted slate
 **The Cover Light Rule** (Josh, 2026-12). A cover may light its own surroundings, using only the artwork itself: the cover, small and heavily blurred, fading into the surface under it (`components/ArtLight`, rules in `lib/artLight.ts`). This is never a color picked from the art and never a flat tint. Where it appears:
 - A faint light behind every row in a list of moments.
 - A stronger light behind the row whose song is playing, and inside the mini player.
+- The moment just saved, as it lands in the Journal: its row arrives at the playing light and settles to a row's over about 1.6s, once.
+- Behind the chosen song's block at the top of capture, fading out above the divider so the writing stays on plain paper or night.
 
 Strengths:
-- Light mode: rows subtle (0.13), playing medium (0.5, mini player 0.45).
-- Dark mode: rows medium (0.3), playing strong (0.85, mini player 0.8).
+- Light mode: rows subtle (0.13), playing medium (0.5, mini player 0.45, capture's song 0.5).
+- Dark mode: rows medium (0.3), playing strong (0.85, mini player 0.8), capture's song 0.6 so its title stays readable over bright covers.
 
 On paper, a muted cover (blurred chroma 22 or under) gets no light, and its light fades in up to 45, so gray covers never leave a smudge. On night every cover glows. Nothing else gets cover light without a decision like this one.
 
