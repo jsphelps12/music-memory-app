@@ -30,6 +30,7 @@ import { BottomSheet } from "@/components/BottomSheet";
 import { ListRow } from "@/components/ListRow";
 import { PersonPicker, pickerHasSearch } from "@/components/PersonPicker";
 import { useFriends } from "@/hooks/useFriends";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { usePeopleLinks } from "@/hooks/usePeopleLinks";
 import { groupPeopleByPerson } from "@/lib/people";
 import { YearReviewEntry } from "@/components/YearReviewEntry";
@@ -327,7 +328,6 @@ export default function ReflectionsScreen() {
   const {
     data: onThisDay = [],
     isLoading,
-    isFetching,
     isError,
     error,
     refetch,
@@ -494,15 +494,22 @@ export default function ReflectionsScreen() {
 
   // A pull refreshes the whole screen, not just On This Day: the archive
   // strips, the rewind and the hero kept their old snapshot otherwise.
-  const handleRefresh = useCallback(() => {
-    refetch();
-    refetchMeta();
-    refetchRandom();
-    // refetch() ignores `enabled`; with no month there is nothing to fetch.
-    if (rewindMonthKey) refetchRewind();
-    refetchPhoneOnThisDay();
-    refetchFromBefore();
-  }, [refetch, refetchMeta, refetchRandom, refetchRewind, rewindMonthKey, refetchPhoneOnThisDay, refetchFromBefore]);
+  const handleRefresh = useCallback(
+    () =>
+      Promise.all([
+        refetch(),
+        refetchMeta(),
+        refetchRandom(),
+        // refetch() ignores `enabled`; with no month there is nothing to fetch.
+        rewindMonthKey ? refetchRewind() : null,
+        refetchPhoneOnThisDay(),
+        refetchFromBefore(),
+      ]),
+    [refetch, refetchMeta, refetchRandom, refetchRewind, rewindMonthKey, refetchPhoneOnThisDay, refetchFromBefore]
+  );
+  // Only a pull shows the spinner: background refetches land while this tab
+  // isn't showing, where a RefreshControl leaves a stuck gap above the list.
+  const pull = usePullToRefresh(handleRefresh);
 
   const handleShuffle = useCallback(() => {
     refetchRandom();
@@ -648,8 +655,8 @@ export default function ReflectionsScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
-              refreshing={isFetching && !isLoading}
-              onRefresh={handleRefresh}
+              refreshing={pull.refreshing}
+              onRefresh={pull.onRefresh}
               tintColor={theme.colors.textSecondary}
             />
           }
