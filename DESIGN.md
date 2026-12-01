@@ -196,6 +196,7 @@ Warm paper and blue-black ink, with a single terracotta signal and a muted slate
 - A stronger light behind the row whose song is playing, and inside the mini player.
 - The moment just saved, as it lands in the Journal: its row arrives at the playing light and settles to a row's over about 1.6s, once.
 - Behind the chosen song's block at the top of capture, fading out above the divider so the writing stays on plain paper or night.
+- The moment page's hero: the blurred cover reaches 140pt past the hero and fades into the page by the title (under a quarter of it left where the title starts), so it never ends in a hard line. While that song plays it breathes: a slow drift (1.06 scale, about 12pt, 14s each way), the veil thins about 15% and the cover settles from 0.98 to 1. With Reduce Motion only the veil changes.
 
 Strengths:
 - Light mode: rows subtle (0.13), playing medium (0.5, mini player 0.45, capture's song 0.5).

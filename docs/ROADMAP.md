@@ -1014,6 +1014,27 @@ clutter, navigation.
   (`lib/artColor.ts`, jpeg-js, no native code). New DESIGN.md rule ("The
   Cover Light Rule"). Shipped 2026-12-01: PR 146, OTA to 1.4.1 build 16
   (update 01a22fce), merged into `native/1.5` for build 21.
+- [x] **More life, from the 2026-12 design audit** (Josh picked the top
+  three and the bugs, 2026-12-01; JS only):
+  - The arrival: a saved moment slides into the Journal lit (the playing
+    light settling to a row's over 1.6s) and the success haptic fires as it
+    lands; only at the top of the list, once, Reduce Motion respected
+    (`lib/momentArrival.ts`).
+  - Capture takes on the song: the chosen song's block sits on its cover
+    light (a "capture" strength, 0.6 on night so the title stays readable),
+    cross-fading on Different song.
+  - The moment hero fades into the page instead of ending in a hard line,
+    and breathes while its song plays (`components/MomentHeroBackdrop.tsx`).
+  - Fixes: a stuck refresh spinner or gap above lists (Albums → Shared,
+    Rediscover; `hooks/usePullToRefresh`, now on every list); tapping
+    Yours/Shared could move the underline without the pane; Year in
+    review's covers off-center on wide phones; the Story share-card preview
+    overflowing; capture's Mood icon filled in dark mode.
+  - Still in the audit for later: On this day glows, cool covers on paper,
+    lit song/artist/album headers, calendar tiles that develop, Surprise me
+    shuffle, covers in Browse and the mood sheet, song search recents, the
+    empty album sleeve, the long-press preview's light, a night share card,
+    a voice waveform, a muted map.
 - [x] **New app icon** (2026-10-20): "Pressed S", an ink record on paper with
   a terracotta label carrying the wordmark's serif S; the orange→purple
   gradient is gone. Light, dark and tinted iOS variants, a green-label beta,
