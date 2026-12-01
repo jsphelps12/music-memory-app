@@ -2,6 +2,7 @@ import "../wdyr";
 import * as Sentry from "@sentry/react-native";
 import * as Updates from "expo-updates";
 import { isSimulatorBundle, updateTags } from "@/lib/sentryTags";
+import { hermesInternalFramesIntegration } from "@/lib/sentryFrames";
 import { Paths } from "expo-file-system";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -98,6 +99,9 @@ if (!__DEV__ && !runningInSimulator()) {
     tracesSampleRate: 0.1,   // capture 10% of transactions for performance monitoring
     enableAutoSessionTracking: true,
     sessionTrackingIntervalMillis: 30_000,
+    // Ahead of the defaults: it must see Hermes's built-in frames before
+    // RewriteFrames renames them to main.jsbundle (lib/sentryFrames.ts).
+    integrations: (defaults) => [hermesInternalFramesIntegration(), ...defaults],
   });
   // Which bundle is running (an OTA id, or "embedded"), so an error can be
   // traced to one update. Reading the constants never needs the network; the

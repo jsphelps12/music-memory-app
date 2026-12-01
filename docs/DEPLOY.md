@@ -309,6 +309,23 @@ and the widget's App Group before relying on them. Notes:
 - Device build without the phone attached: `xcodebuild … -destination
   'generic/platform=iOS' -allowProvisioningUpdates`, then
   `xcrun devicectl device install app` once it's connected.
+- **Sentry for a Mac build needs nothing extra.** The generated Xcode phases
+  ("Bundle React Native code and images" runs `sentry-xcode.sh`, then
+  "Upload Debug Symbols to Sentry") upload the embedded bundle's Hermes
+  sourcemap and the dSYMs during the archive, keyed by the bundle's debug id
+  and associated with `com.joshuaphelps.musicmemory@<version>+<build>`, dist
+  `<build>`. `eas build --local` gets `SENTRY_AUTH_TOKEN` from the EAS
+  environment. Without a token the phase fails the build rather than skipping
+  (unless `SENTRY_ALLOW_FAILURE`/`SENTRY_DISABLE_AUTO_UPLOAD` is set; don't
+  set them), so a finished archive has its maps in Sentry. Verified for
+  1.4.1 build 16 (debug id `e264e42a…`, dSYM `5321E7CF…`) and 1.5.0 build 20
+  (`9dfbcace…`, `394E882B…`), 2026-11-30. To read a build's debug id:
+  `LC_ALL=C grep -a -o 'sentry-dbid-[0-9a-f-]*' Payload/*.app/main.jsbundle`.
+  A "Source maps weren't applied … doesn't match the source map Sentry found
+  by debug ID" note on an event whose own frames did resolve came from
+  Hermes's built-in Promise/async frames (`tryCallOne`, `spawn`, `step`),
+  which have no map anywhere; since 2026-11-30 `lib/sentryFrames.ts` marks
+  them native so they stop triggering it.
 - `ios/ShareExtension` is generated and untracked. After a branch switch
   across that change, re-run the preview prebuild before building, and never
   restore old copies between a prebuild and its build (stale files carry

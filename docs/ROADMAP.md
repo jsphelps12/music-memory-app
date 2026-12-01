@@ -1655,6 +1655,12 @@ questionnaire/ML, NFC products, Android.
   `lib/sentryTags.ts`), so Mac preview and E2E hangs stop showing up as issues.
   PR #131. Live in production over the air 2026-11-23 (update group
   `b4489676`, sourcemaps uploaded).
+- [x] **Readable JS stacks from Mac builds (2026-11-30, JS only, fix21/sentry21).**
+  Build 16's "source maps weren't applied" warning was not a missing upload:
+  builds 16 and 20 both uploaded their map (matched by debug id) and dSYMs at
+  build time. The unmapped frames were Hermes's own Promise/async code, which
+  the SDK renames to main.jsbundle on Expo iOS; `lib/sentryFrames.ts` marks
+  them native first. Nothing extra for build 21 (docs/DEPLOY.md, Local builds).
 - Known limit: after 60 days without a commit GitHub disables the scheduled
   workflows (including the staging keepalive), and staging pauses. On
   return: re-enable in the Actions tab and restore staging.
