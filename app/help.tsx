@@ -81,7 +81,7 @@ const CAPTURE_METHODS = [
   {
     icon: "musical-note-outline",
     label: "Siri and Shortcuts",
-    desc: "Say “Remember this song in Soundtracks” while a song is playing in the Music app. It's saved to your Journal without opening the app, ready for your words whenever you like. It can't see Spotify. The Action button can run it too: choose Shortcut, then Remember this song (instead of the Soundtracks control).",
+    desc: "Say “Save this song to Soundtracks” while a song is playing in the Music app. It's saved to your Journal without opening the app, ready for your words whenever you like. It can't see Spotify. The Action button can run it too: choose Shortcut, then Save this song (instead of the Soundtracks control).",
   },
 ] as const;
 

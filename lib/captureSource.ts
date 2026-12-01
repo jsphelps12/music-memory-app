@@ -12,7 +12,7 @@
  * 'background' added by 20261125000000_capture_keys.sql, 'your_day' by
  * 20261126000000_capture_source_your_day.sql). "background" is
  * only ever written by the quick-capture edge function (Siri, Shortcuts, the
- * Action button: "Remember this song"); captureSourceFor never returns it.
+ * Action button: "Save this song"); captureSourceFor never returns it.
  */
 export const CAPTURE_SOURCES = [
   "now_playing",

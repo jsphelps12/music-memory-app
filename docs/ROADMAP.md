@@ -176,7 +176,7 @@ capture-key and `your_day` migrations, `capture-key` and `quick-capture`)
 is live on production and staging. Josh is testing build 20 now; build 21
 follows with the audit fixes, then submission.
 Scope (Josh, 2026-11-23): Memory widget, voice entries with the recordings
-kept, "Remember this song" saved in the background (Siri, Shortcuts, Action
+kept, "Save this song" saved in the background (Siri, Shortcuts, Action
 button), Journaling Suggestions, offline saves, and
 a polish pass. Not the part of the song set automatically (not accurate
 enough; picking it by hand works).
@@ -184,7 +184,7 @@ Journaling Suggestions needs no request to Apple (a capability, set in
 `app.config.ts`).
 The working plan, with how each piece is built and the open decisions:
 `docs/PLAN-1.5.md`.
-- [ ] **Siri: "remember this song"** — an App Intent (Siri, Shortcuts, the
+- [ ] **Siri: "save this song"** — an App Intent (Siri, Shortcuts, the
   Action button) saves what's playing without opening the app, screen off;
   Siri says what it saved and nothing follows (no notification, by
   decision). **Built 2026-11-25 on `native-1.5/bgsave`:** a per-device
@@ -193,8 +193,10 @@ The working plan, with how each piece is built and the open decisions:
   the intent and Siri phrases. Migration and both functions live on
   production and staging (2026-11-24). It saves the song in the Music app
   (not Spotify) without opening the app, and may run on a locked phone
-  (Josh, 2026-11-26). Waiting on a try on a phone (build 20); build 21
-  requires the song to be actually playing.
+  (Josh, 2026-11-26). Works on build 20 against production (2026-11-30),
+  but only as "Save this song to Soundtracks": Siri sends "Remember…" to
+  Reminders, so build 21 renames it "Save this song" (phrases without
+  "remember"). A paused song still counts; saving doesn't pause the music.
 - [ ] **Journaling Suggestions** — Apple's system picker (as in Apple's
   Journal) offering the day's songs, photos and places, with consent.
   iOS 17.2+. **Built 2026-11-24 on `native-1.5/journaling`:** long-press +
@@ -457,7 +459,7 @@ Claude's additions, for Josh to accept or cut:
    app is closed when most listening happens, so first find out what iOS
    allows here.
 7. **Capture in three seconds, from anywhere:** Lock Screen, Control
-   Center, Action button, Siri/Shortcuts ("remember this song"), the
+   Center, Action button, Siri/Shortcuts ("save this song"), the
    share sheet, Shazam. Write later, from a gentle "finish this one".
 8. **It lasts decades.** Your journal outlives phones and this app:
    reliable backup, a full export you can read without the app (PDF plus
@@ -489,7 +491,7 @@ or on-device speech to text, already under Phase 2):
 - **The part of the song.** Save where in the song the moment lives ("the
   bridge at 2:41"); playback starts there. Cheap and very personal.
 - **CarPlay and Siri capture.** Driving is when songs hit hardest; "Hey
-  Siri, remember this song" while the screen is off.
+  Siri, save this song" while the screen is off.
 - **Calendar context on device** (EventKit): "at Sam's wedding" suggested
   from the event that day, like weather and place are now.
 - **Letters to later:** a moment sealed until a date you pick, resurfaced
@@ -554,7 +556,7 @@ The starred ones bring the app to you, which serves the north star:
   `20261126000000_capture_source_your_day`; edge functions `capture-key`
   and `quick-capture`; delete-account v14 clears `moment-voice`.
 - **Needs a check on a phone (build 20):** the Memory widget (small,
-  medium, Lock Screen; light, dark, tinted), Siri "Remember this song"
+  medium, Lock Screen; light, dark, tinted), Siri "Save this song"
   (unlocked and locked), voice recording and the voice in the film, and
   Your day.
 - **Next, in order:** Josh's pass on build 20 → the audit fixes → build 21

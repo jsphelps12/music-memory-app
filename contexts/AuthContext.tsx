@@ -300,7 +300,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       hydratedUserIdRef.current = userId;
 
       startPrefetches(userId);
-      // "Remember this song" (1.5): the key Siri's background save uses.
+      // "Save this song" (1.5): the key Siri's background save uses.
       // Usually just a keychain read; off the startup path either way.
       setTimeout(() => void ensureCaptureKey(userId), 2000);
 
@@ -429,7 +429,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // "Remember this song": coming back to the app re-checks the capture key
+  // "Save this song": coming back to the app re-checks the capture key
   // (a keychain read; a new key is asked for at most every
   // CAPTURE_KEY_REISSUE_MS), so a key the server revoked (a password change,
   // the 10-key cap) and Siri deleted, or one that failed to issue, is put

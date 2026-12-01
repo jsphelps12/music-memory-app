@@ -1,5 +1,5 @@
 /**
- * The capture key as the phone keeps it ("Remember this song", 1.5;
+ * The capture key as the phone keeps it ("Save this song", 1.5;
  * docs/PLAN-1.5.md section 3). lib/captureKey.ts writes it to the keychain
  * through expo-secure-store; the App Intent
  * (plugins/remember-this-song/RememberThisSong.swift) reads the same item

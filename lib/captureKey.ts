@@ -1,5 +1,5 @@
 /**
- * The capture key behind "Remember this song" (1.5, docs/PLAN-1.5.md
+ * The capture key behind "Save this song" (1.5, docs/PLAN-1.5.md
  * section 3): Siri, Shortcuts and the Action button run an App Intent
  * (plugins/remember-this-song) that saves the playing song without opening
  * the app. The intent can't use the app's session, so the app gets it a key

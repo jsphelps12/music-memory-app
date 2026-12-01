@@ -342,7 +342,7 @@ plutil -p "$APP/Info.plist" | grep -E 'UsageDescription|Temporary'
 ### 1.5 checks (the same IPA, on top of the checks above)
 
 1.5 adds Journaling Suggestions, the Memory widget's App Group and the
-"Remember this song" App Intent. Build 18 was rejected (ITMS-90626) for the
+"Save this song" App Intent. Build 18 was rejected (ITMS-90626) for the
 word "Apple" in App Intent text, so check these before every 1.5 upload:
 
 ```bash
@@ -453,9 +453,9 @@ live under You). Section headings below still use the old tab names.
 - [ ] Voice: record from capture's Voice chip, play it back, record again, delete it; save. In Edit, the "Your voice" row plays, re-records and deletes. Recording pauses music from other apps
 - [ ] Voice in the film: on your own moment with photos, the song starts and your voice comes in about 2.5 s later over the ducked song; Pause, the mic button and closing all bring the song back up
 - [ ] Memory widget: small, medium and Lock Screen, in light, dark and tinted Home Screen. With "Show my words on the widget" off there are no words, on shows a line; with the app lock on there are never words (song, artist and date still show). Tapping opens the moment's film
-- [ ] Siri "Remember this song" with a song playing in the Music app: unlocked and locked, Siri says what it saved and the moment is in the Journal. Run it twice within 2 minutes: one moment
+- [ ] Siri "Save this song" with a song playing in the Music app: unlocked and locked, Siri says what it saved and the moment is in the Journal. Run it twice within 2 minutes: one moment
 - [ ] Your day (long-press + → Start from → Your day (Apple)): a pick fills the song, photos, place and people
-- [ ] Sign out: the Memory widget goes blank and "Remember this song" no longer saves (the capture key is revoked)
+- [ ] Sign out: the Memory widget goes blank and "Save this song" no longer saves (the capture key is revoked)
 - [ ] App Store Connect: the privacy label includes **Audio Data** (App Functionality, linked to the user) for voice recordings
 
 ### Misc

@@ -24,7 +24,7 @@ from Playing now or Identify. Neither is accurate enough; picking it by hand
 |---|---------|------------------------|
 | 1 | Memory widget: one moment a day on the Home Screen, opening into the film | Yes (widget views, app-group writer) |
 | 2 | Voice entries, recordings kept | Yes: no native code for recording and playback, but build 16's microphone text only covers Identify (decided 2026-11-23). No transcription (decision 7) |
-| 3 | "Remember this song" from Siri, Shortcuts and the Action button, saved in the background | Yes (App Intent in the app) |
+| 3 | "Save this song" from Siri, Shortcuts and the Action button, saved in the background | Yes (App Intent in the app) |
 | 4 | Journaling Suggestions: Apple's picker of your day's songs, photos and places | Yes (a capability; no request to Apple) |
 | 5 | Offline saves: capture with no signal, saved when you're back online | **No**, can ship before 1.5 |
 | 6 | Polish (below) | Mostly no |
@@ -197,7 +197,7 @@ film plays it over the song with the song turned down:
   and that the song comes back up at the voice's end, on Pause, on close and
   on going to the background; a preview under the voice; the lead-in feel.
 
-## 3. "Remember this song", saved in the background
+## 3. "Save this song", saved in the background
 
 An App Intent in the app, so it works from Siri ("Hey Siri, remember this
 song"), Shortcuts and the Action button, with the screen off and without
@@ -250,10 +250,15 @@ intent refreshed one the app would be signed out. Instead:
   over 90 days old are refused. DELETE lets a key revoke itself.
 - The intent (`plugins/remember-this-song/RememberThisSong.swift`, put in
   the app target by `plugins/withRememberThisSong.js`) with the phrases
-  "Remember this song in / Save this song to Soundtracks". It saves the
-  song in the Music app (the system player), which doesn't see Spotify.
-  Build 21 also requires the song to be playing, not just paused. It may
-  run on a locked phone (Josh, 2026-11-26: it only adds a moment).
+  "Save this song to / in Soundtracks", "Add this song to Soundtracks" and
+  "Soundtracks, save this song". Until build 21 it was "Remember this
+  song", but Siri sends anything starting with "remember" to Reminders,
+  even with the app's name (Josh, build 20, 2026-11-30); "Save this song"
+  worked, end to end on production. It saves the song in the Music app
+  (the system player), which doesn't see Spotify; a paused song counts
+  (Siri pauses the music while it listens), stopped doesn't. Saving
+  doesn't pause the music, which Josh likes. It may run on a locked phone
+  (Josh, 2026-11-26: it only adds a moment).
 - The app issues the key on launch while signed in (`lib/captureKey.ts`,
   keychain via expo-secure-store) and replaces it after 30 days, revokes
   every device's key before its global sign-out (this phone's key revokes

@@ -1,4 +1,4 @@
-// "Remember this song" (1.5): puts the App Intent and its App Shortcuts
+// "Save this song" (1.5): puts the App Intent and its App Shortcuts
 // (plugins/remember-this-song/RememberThisSong.swift) into the MAIN APP
 // target at prebuild.
 //

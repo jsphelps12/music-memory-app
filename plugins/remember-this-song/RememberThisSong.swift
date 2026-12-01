@@ -3,7 +3,7 @@ import Foundation
 import MediaPlayer
 import Security
 
-// "Remember this song" (1.5, docs/PLAN-1.5.md section 3): Siri, Shortcuts and
+// "Save this song" (named "Remember this song" until build 21) (1.5, docs/PLAN-1.5.md section 3): Siri, Shortcuts and
 // the Action button save what Apple Music is playing as a moment, without
 // opening the app. Copied into the main app target at prebuild by
 // plugins/withRememberThisSong.js: App Shortcuts only register from the app
@@ -22,7 +22,7 @@ import Security
 // favour of supportedModes, still supported there.
 @available(iOS 16.4, *)
 struct RememberThisSongIntent: ForegroundContinuableIntent {
-  static let title: LocalizedStringResource = "Remember this song"
+  static let title: LocalizedStringResource = "Save this song"
   // App Store Connect rejects an intent description containing "Apple"
   // (ITMS-90626, build 18), so it says "the Music app" and Siri's lines
   // avoid the word too.
@@ -87,12 +87,16 @@ struct SoundtracksShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(
       intent: RememberThisSongIntent(),
+      // No phrase starts with "Remember": Siri hands that to Reminders even
+      // with the app's name in it (tried on build 20); "Save this song to
+      // Soundtracks" is the one that reached the app.
       phrases: [
-        "Remember this song in \(.applicationName)",
         "Save this song to \(.applicationName)",
-        "Remember this song with \(.applicationName)",
+        "Save this song in \(.applicationName)",
+        "Add this song to \(.applicationName)",
+        "\(.applicationName), save this song",
       ],
-      shortTitle: "Remember this song",
+      shortTitle: "Save this song",
       systemImageName: "music.note"
     )
   }
