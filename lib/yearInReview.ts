@@ -251,3 +251,29 @@ export function monthName(monthKey: string): string {
   const [y, m] = monthKey.split("-").map(Number);
   return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long" });
 }
+
+// ── Artwork layout ────────────────────────────────────────────────────────────
+
+/** The widest the cards' artwork (a cover or a mosaic) grows, in points. */
+export const REVIEW_ART_MAX = 360;
+
+/** The closing mosaic as full rows: 2, 3, 4 or 6 across, trimmed to fit. */
+export function evenGrid(urls: string[]): { urls: string[]; columns: number } {
+  const n = urls.length;
+  const columns = n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 6;
+  const full = n < columns ? n : n - (n % columns);
+  return { urls: urls.slice(0, full), columns };
+}
+
+/**
+ * Whole-point square tiles for a mosaic `columns` across in `width`, and the
+ * grid's exact width. Rounding the tiles down leaves the grid up to a few
+ * points narrower than `width`; sizing it to `gridWidth` lets it center
+ * instead of hugging the left.
+ */
+export function mosaicTiles(width: number, columns: number, gap: number): { tile: number; gridWidth: number } {
+  if (!(width > 0) || columns < 1) return { tile: 0, gridWidth: 0 };
+  const tile = Math.max(0, Math.floor((width - gap * (columns - 1)) / columns));
+  if (tile === 0) return { tile: 0, gridWidth: 0 };
+  return { tile, gridWidth: tile * columns + gap * (columns - 1) };
+}
