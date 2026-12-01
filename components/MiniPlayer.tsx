@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useRef } from "react";
 import { View, Text, TouchableOpacity, StyleSheet, PanResponder } from "react-native";
 import { AppImage } from "@/components/AppImage";
+import { ArtLight } from "@/components/ArtLight";
 import { Icon } from "@/components/Icon";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useTheme } from "@/hooks/useTheme";
+import { useArtLightStrength } from "@/hooks/useArtLightStrength";
 import { formatTime } from "@/lib/formatTime";
 import { artworkUrlAtSize } from "@/lib/itunes";
 import { Theme } from "@/constants/theme";
@@ -16,6 +18,7 @@ export function MiniPlayer() {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { currentSong, isPlaying, isPreview, playbackTime, playbackDuration, pause, resume, stop, seekTo } = usePlayer();
+  const lightStrength = useArtLightStrength(currentSong?.artworkUrl, "mini", !isPlaying);
   const barWidthRef = useRef(1);
   const playbackDurationRef = useRef(playbackDuration);
   playbackDurationRef.current = playbackDuration;
@@ -65,6 +68,12 @@ export function MiniPlayer() {
   return (
     // Phase 1: a floating card above the tab bar, not a full-width band.
     <View style={styles.card}>
+      {/* The playing song's cover lights the card (lib/artLight.ts). */}
+      {currentSong.artworkUrl ? (
+        <View style={styles.lightClip}>
+          <ArtLight uri={currentSong.artworkUrl} strength={lightStrength} surface={theme.colors.elevated} fadeEdges={false} />
+        </View>
+      ) : null}
       <View style={styles.mainRow}>
         {currentSong.artworkUrl ? (
           <AppImage source={{ uri: artworkUrlAtSize(currentSong.artworkUrl, ARTWORK_PX) }} style={styles.artwork} contentFit="cover" />
@@ -128,6 +137,11 @@ function createStyles(theme: Theme) {
       borderRadius: theme.radii.button,
       backgroundColor: theme.colors.elevated,
       ...theme.shadows.float,
+    },
+    lightClip: {
+      position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+      borderRadius: theme.radii.button,
+      overflow: "hidden",
     },
     mainRow: {
       height: 60,
