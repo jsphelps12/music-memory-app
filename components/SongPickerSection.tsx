@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePostHog } from "posthog-react-native";
 import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
 import { AppImage } from "@/components/AppImage";
+import { SongArtLight } from "@/components/ArtLight";
 import { Button } from "@/components/Button";
 import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
@@ -33,9 +34,14 @@ interface SongPickerSectionProps {
   suggestNowPlaying?: boolean;
   /** Start listening on mount (the widget's Identify tile and control). */
   autoIdentify?: boolean;
+  /**
+   * The chosen song's cover lights the block (capture only; DESIGN.md, The
+   * Cover Light Rule). Assumes capture's gutters (styles.light).
+   */
+  lit?: boolean;
 }
 
-export function SongPickerSection({ song, onChange, photos = [], suggestNowPlaying = true, autoIdentify = false }: SongPickerSectionProps) {
+export function SongPickerSection({ song, onChange, photos = [], suggestNowPlaying = true, autoIdentify = false, lit = false }: SongPickerSectionProps) {
   const router = useRouter();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -189,6 +195,14 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
 
   return (
     <View>
+      {/* The chosen song's own light (DESIGN.md, The Cover Light Rule): from
+          the cover, fading out before the divider so the page stays plain.
+          Cross-fades on a different song, fades out with none. */}
+      {lit ? (
+        <View pointerEvents="none" style={styles.light}>
+          <SongArtLight uri={song?.artworkUrl} role="capture" surface={theme.colors.background} />
+        </View>
+      ) : null}
       {song ? (
         <Pressable
           style={({ pressed }) => [styles.songRow, pressed && styles.pressed]}
@@ -260,6 +274,15 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
 
 function createStyles(theme: Theme) {
   return StyleSheet.create({
+    // Out to the screen edges and up to the top of the scroll view, past
+    // capture's xl gutter and md top padding (app/create.tsx scrollContent).
+    light: {
+      position: "absolute",
+      top: -theme.spacing.md,
+      bottom: 0,
+      left: -theme.spacing.xl,
+      right: -theme.spacing.xl,
+    },
     songRow: {
       flexDirection: "row",
       alignItems: "center",

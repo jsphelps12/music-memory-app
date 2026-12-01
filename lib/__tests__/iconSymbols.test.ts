@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import glyphs from "@expo/vector-icons/build/vendor/react-native-vector-icons/glyphmaps/Ionicons.json";
-import { ICON_SYMBOLS, symbolFor } from "@/lib/iconSymbols";
+import { ICON_SYMBOLS, symbolFor, symbolNameFor } from "@/lib/iconSymbols";
 
 describe("ICON_SYMBOLS", () => {
   const entries = Object.entries(ICON_SYMBOLS);
@@ -29,5 +29,19 @@ describe("ICON_SYMBOLS", () => {
     expect(symbolFor("not-an-icon")).toBeUndefined();
     expect(symbolFor("constructor")).toBeUndefined();
     expect(symbolFor("close")?.symbol).toBe("xmark");
+  });
+});
+
+describe("symbolNameFor", () => {
+  it("draws the Mood face as an outline in both appearances (the faces swap on dark)", () => {
+    const face = symbolFor("happy-outline")!;
+    expect(symbolNameFor(face, false)).toBe("face.smiling");
+    expect(symbolNameFor(face, true)).toBe("face.smiling.fill");
+  });
+
+  it("draws the same symbol on dark when a name has no dark variant", () => {
+    const people = symbolFor("people-outline")!;
+    expect(symbolNameFor(people, true)).toBe(people.symbol);
+    expect(symbolNameFor(people, false)).toBe(people.symbol);
   });
 });

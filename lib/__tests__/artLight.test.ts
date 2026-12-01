@@ -76,4 +76,13 @@ describe("artLightStrength", () => {
     );
     expect(artLightStrength({ role: "row", isDark: true, chroma: null, paused: true })).toBe(ART_LIGHT_STRENGTH.dark.row);
   });
+
+  it("lights the chosen song in capture like the playing row on paper, lower on night", () => {
+    expect(ART_LIGHT_STRENGTH.light.capture).toBe(ART_LIGHT_STRENGTH.light.playing);
+    expect(ART_LIGHT_STRENGTH.dark.capture).toBeLessThan(ART_LIGHT_STRENGTH.dark.playing);
+    expect(ART_LIGHT_STRENGTH.dark.capture).toBeGreaterThan(ART_LIGHT_STRENGTH.dark.row);
+    expect(artLightStrength({ role: "capture", isDark: true, chroma: null })).toBe(ART_LIGHT_STRENGTH.dark.capture);
+    // A muted cover still gets none on paper.
+    expect(artLightStrength({ role: "capture", isDark: false, chroma: 10 })).toBe(0);
+  });
 });

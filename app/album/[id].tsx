@@ -19,6 +19,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { Theme } from "@/constants/theme";
 import { MomentCard, type CardMenuAction } from "@/components/MomentCard";
 import { sequenceFromList, setMomentSequence } from "@/lib/momentSequence";
@@ -106,7 +107,7 @@ export default function AlbumDetailScreen() {
     [profile?.customMoods]
   );
 
-  const { data, isLoading, isError, error, refetch, isFetching, dataUpdatedAt, errorUpdatedAt } = useQuery({
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: ["album", id, user?.id],
     queryFn: () => fetchAlbumDetail(id!, user!.id),
     staleTime: STALE_TIME,
@@ -139,9 +140,8 @@ export default function AlbumDetailScreen() {
     if (Date.now() - dataUpdatedAt > STALE_TIME) refetch();
   }, [refetch, dataUpdatedAt]));
 
-  const handleRefresh = useCallback(async () => {
-    await refetch();
-  }, [refetch]);
+  // Only a pull shows the spinner (hooks/usePullToRefresh).
+  const pull = usePullToRefresh(refetch);
 
   const sections = useMemo(() => groupByMonth(moments), [moments]);
   // Opening a moment hands over the album in the order it's shown, so left
@@ -460,7 +460,7 @@ export default function AlbumDetailScreen() {
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + CAPTURE_CLEARANCE }]}
         stickySectionHeadersEnabled={false}
         refreshControl={
-          <RefreshControl refreshing={isFetching && !isLoading} onRefresh={handleRefresh} tintColor={theme.colors.textSecondary} />
+          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={theme.colors.textSecondary} />
         }
       />
 

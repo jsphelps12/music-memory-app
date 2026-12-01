@@ -17,6 +17,7 @@ import { MOODS } from "@/constants/Moods";
 import { MomentCard } from "@/components/MomentCard";
 import { ErrorState } from "@/components/ErrorState";
 import { EmptyState } from "@/components/EmptyState";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { fetchSharedWithMe, markSharesViewed, SharedMoment, unviewedShareIds } from "@/lib/momentShares";
 import { friendlyError } from "@/lib/errors";
 import { PROFILE_STATS_STALE } from "@/lib/queryConfig";
@@ -65,7 +66,10 @@ export function SharedWithYouList({ active, contentContainerStyle }: Props) {
 
   const allMoods = useMemo(() => [...MOODS, ...(profile?.customMoods ?? [])], [profile?.customMoods]);
 
-  const { data: items = [], isLoading, isError, error, refetch, isFetching, dataUpdatedAt } = useSharedWithMe();
+  const { data: items = [], isLoading, isError, error, refetch, dataUpdatedAt } = useSharedWithMe();
+  // Only a pull shows the spinner: this list sits off screen behind Yours, and
+  // leaving it refetches (below), where a RefreshControl gets stuck.
+  const pull = usePullToRefresh(refetch);
 
   useFocusEffect(
     useCallback(() => {
@@ -128,8 +132,8 @@ export function SharedWithYouList({ active, contentContainerStyle }: Props) {
       ListHeaderComponent={items.length > 0 ? <View style={styles.listRule} /> : undefined}
       refreshControl={
         <RefreshControl
-          refreshing={isFetching && !isLoading}
-          onRefresh={() => void refetch()}
+          refreshing={pull.refreshing}
+          onRefresh={pull.onRefresh}
           tintColor={theme.colors.textSecondary}
         />
       }
