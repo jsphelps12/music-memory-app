@@ -4,6 +4,7 @@ import * as Haptics from "expo-haptics";
 import { usePostHog } from "posthog-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppImage } from "@/components/AppImage";
+import { ArtLight } from "@/components/ArtLight";
 import { useRouter } from "expo-router";
 import Animated, {
   useSharedValue,
@@ -22,6 +23,7 @@ import { friendlyError } from "@/lib/errors";
 import { useIsSongPlaying, usePlayerActions } from "@/contexts/PlayerContext";
 import { playbackSongId } from "@/lib/playbackStore";
 import { useTheme } from "@/hooks/useTheme";
+import { useArtLightStrength } from "@/hooks/useArtLightStrength";
 import { momentCardImageUrls } from "@/lib/storage";
 import { withoutOthersVideos } from "@/lib/linkedMedia";
 import { artworkUrlAtSize } from "@/lib/itunes";
@@ -157,6 +159,7 @@ function MomentCardComponent({
   // Match by the provider-native ID so both Apple Music and Spotify moments work
   const momentSongId = playbackSongId({ spotifyId: item.songSpotifyId, appleMusicId: item.songAppleMusicId });
   const isThisPlaying = useIsSongPlaying(momentSongId);
+  const lightStrength = useArtLightStrength(item.songArtworkUrl, isThisPlaying ? "playing" : "row");
 
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
 
@@ -430,6 +433,14 @@ function MomentCardComponent({
 
   return (
     <Animated.View ref={animatedRef} style={[styles.row, animatedStyle]}>
+      {/* The cover's light (lib/artLight.ts): faint on every row, stronger
+          on the one playing. Bleeds to the screen edges past the list's
+          xl gutter. */}
+      {item.songArtworkUrl ? (
+        <View style={styles.light}>
+          <ArtLight uri={item.songArtworkUrl} strength={lightStrength} surface={theme.colors.background} />
+        </View>
+      ) : null}
       {nativeMenu && NativeMenu ? (
         <NativeMenu
           actions={nativeActions}
@@ -461,6 +472,13 @@ function createStyles(theme: Theme) {
       paddingVertical: theme.spacing.lg,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: theme.colors.divider,
+    },
+    light: {
+      position: "absolute",
+      top: 0,
+      bottom: 0,
+      left: -theme.spacing.xl,
+      right: -theme.spacing.xl,
     },
     header: {
       flexDirection: "row",

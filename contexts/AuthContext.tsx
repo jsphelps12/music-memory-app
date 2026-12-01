@@ -18,6 +18,7 @@ import { clearSignOutKeys } from "@/lib/signOutKeys";
 import { clearOutbox } from "@/lib/outbox";
 import { clearPhotoAnalysisStore } from "@/lib/photoAnalysisStore";
 import { clearNudgeQuestions } from "@/lib/nudgeQuestionStore";
+import { clearArtColorCache } from "@/lib/artColor";
 import { clearLibraryCache } from "@/lib/libraryCache";
 import { resetTimelineRefresh } from "@/lib/timelineRefresh";
 import { isAccountBoundary, mayClearOnLeave } from "@/lib/accountBoundary";
@@ -475,6 +476,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Their in-memory copies too, or the next write would put them back.
     await Promise.all([clearPhotoAnalysisStore(), clearNudgeQuestions()]).catch(() => {});
     clearLibraryCache();
+    // How colorful this person's covers measured (the cover light).
+    clearArtColorCache();
     // Spotify's session is stored device-wide, not per user: the next person
     // to sign in here must connect their own account.
     await disconnectSpotify().catch(() => {});

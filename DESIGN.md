@@ -191,6 +191,16 @@ Warm paper and blue-black ink, with a single terracotta signal and a muted slate
 
 **The Artwork Is the Color Rule.** No decorative color fields, gradients, or tinted panels. Saturation comes from album art and photographs; everything the system draws is paper, ink, or night.
 
+**The Cover Light Rule** (Josh, 2026-12). A cover may light its own surroundings, using only the artwork itself: the cover, small and heavily blurred, fading into the surface under it (`components/ArtLight`, rules in `lib/artLight.ts`). This is never a color picked from the art and never a flat tint. Where it appears:
+- A faint light behind every row in a list of moments.
+- A stronger light behind the row whose song is playing, and inside the mini player.
+
+Strengths:
+- Light mode: rows subtle (0.13), playing medium (0.5, mini player 0.45).
+- Dark mode: rows medium (0.3), playing strong (0.85, mini player 0.8).
+
+On paper, a muted cover (blurred chroma 22 or under) gets no light, and its light fades in up to 45, so gray covers never leave a smudge. On night every cover glows. Nothing else gets cover light without a decision like this one.
+
 **The Warm Neutral Rule.** Every gray is tinted warm. Do not introduce neutral `#999`-style grays or pure-white text on night; use the named neutrals.
 
 ## Typography

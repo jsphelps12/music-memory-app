@@ -1006,6 +1006,14 @@ clutter, navigation.
   1d); album covers as an artwork mosaic instead of a gradient placeholder
   (`components/AlbumMosaic.tsx`, on You and the Albums screen, Phase 1e);
   detail screen contrast and Dynamic Island overlap (Phase 1b).
+- [ ] **Cover light** (Josh, 2026-12-01, picked from subtle/medium/strong
+  mockups with 20 covers): every row in a list of moments carries a faint
+  light from its own cover, and the playing row and the mini player carry a
+  stronger one. Light mode is subtle/medium, dark mode medium/strong. Muted
+  covers get none on paper: each cover is measured from a 16×16 copy
+  (`lib/artColor.ts`, jpeg-js, no native code). New DESIGN.md rule ("The
+  Cover Light Rule"). JS only, so it can go to 1.4.1 as an OTA once Josh has
+  seen it.
 - [x] **New app icon** (2026-10-20): "Pressed S", an ink record on paper with
   a terracotta label carrying the wordmark's serif S; the orange→purple
   gradient is gone. Light, dark and tinted iOS variants, a green-label beta,
