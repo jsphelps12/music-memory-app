@@ -18,8 +18,13 @@ import type { SFSymbols3_0 } from "sf-symbols-typescript";
  * - `x`, `y`: a nudge, as a share of size, where the symbol's ink sits off
  *   centre in its image (chevrons, play, share), so it centres in its box
  *   the way the Ionicons glyph did.
+ * - `dark`: the symbol to draw while the phone is in dark mode, for the few
+ *   Apple draws differently by appearance. The faces swap: on dark,
+ *   `face.smiling` draws filled and `face.smiling.fill` draws the outline
+ *   (checked against the system's own symbols, 2026-11-30), so the Mood chip
+ *   showed a filled face beside outlined neighbours.
  */
-type SymbolSpec = { symbol: SFSymbols3_0; box: number; x?: number; y?: number };
+type SymbolSpec = { symbol: SFSymbols3_0; box: number; x?: number; y?: number; dark?: SFSymbols3_0 };
 
 export const ICON_SYMBOLS = {
   add: { symbol: "plus", box: 0.81 },
@@ -46,7 +51,7 @@ export const ICON_SYMBOLS = {
   "eye-outline": { symbol: "eye", box: 1.07 },
   "eye-off-outline": { symbol: "eye.slash", box: 1.07 },
   "flag-outline": { symbol: "flag", box: 1.04, x: -0.02 },
-  "happy-outline": { symbol: "face.smiling", box: 1.03 },
+  "happy-outline": { symbol: "face.smiling", dark: "face.smiling.fill", box: 1.03 },
   "image-outline": { symbol: "photo", box: 1.06 },
   "journal-outline": { symbol: "book.closed", box: 1.02 },
   "link-outline": { symbol: "link", box: 1.08 },
@@ -97,4 +102,9 @@ export function symbolFor(name: string): SymbolSpec | undefined {
   return Object.prototype.hasOwnProperty.call(ICON_SYMBOLS, name)
     ? (ICON_SYMBOLS as Record<string, SymbolSpec>)[name]
     : undefined;
+}
+
+/** The symbol a spec draws in the phone's current appearance. */
+export function symbolNameFor(spec: SymbolSpec, dark: boolean): SFSymbols3_0 {
+  return dark && spec.dark ? spec.dark : spec.symbol;
 }
