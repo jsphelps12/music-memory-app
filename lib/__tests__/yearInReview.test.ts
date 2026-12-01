@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildYearReview,
   eligibleReviewYears,
+  evenGrid,
   excerpt,
   featuredReviewYear,
   MIN_REVIEW_MOMENTS,
   monthName,
+  mosaicTiles,
+  REVIEW_ART_MAX,
   timesWord,
   type ReviewMoment,
 } from "../yearInReview";
@@ -177,5 +180,52 @@ describe("timesWord", () => {
 describe("monthName", () => {
   it("names the month", () => {
     expect(monthName("2026-10")).toBe("October");
+  });
+});
+
+describe("evenGrid", () => {
+  const urls = (n: number) => Array.from({ length: n }, (_, i) => `u${i}`);
+
+  it("picks the columns by count and trims to full rows", () => {
+    expect(evenGrid(urls(4))).toEqual({ urls: urls(4), columns: 2 });
+    expect(evenGrid(urls(8))).toEqual({ urls: urls(6), columns: 3 });
+    expect(evenGrid(urls(9))).toEqual({ urls: urls(9), columns: 3 });
+    expect(evenGrid(urls(14))).toEqual({ urls: urls(12), columns: 4 });
+    expect(evenGrid(urls(20))).toEqual({ urls: urls(18), columns: 6 });
+  });
+
+  it("keeps a short list whole", () => {
+    expect(evenGrid(urls(1))).toEqual({ urls: urls(1), columns: 2 });
+  });
+});
+
+describe("mosaicTiles", () => {
+  it("fills the width exactly when it divides evenly", () => {
+    // 3 × 114 + 2 × 4 = 350
+    expect(mosaicTiles(350, 3, 4)).toEqual({ tile: 114, gridWidth: 350 });
+  });
+
+  it("rounds tiles down and reports the narrower grid, so it can center", () => {
+    const { tile, gridWidth } = mosaicTiles(360, 3, 4);
+    expect(tile).toBe(117);
+    expect(gridWidth).toBe(359);
+  });
+
+  it("never reports a grid wider than the room, at any phone width", () => {
+    for (const phone of [320, 375, 390, 393, 402, 414, 430, 440]) {
+      const room = Math.min(phone - 48, REVIEW_ART_MAX);
+      for (const columns of [2, 3, 4, 6]) {
+        const { tile, gridWidth } = mosaicTiles(room, columns, 4);
+        expect(tile).toBeGreaterThan(0);
+        expect(gridWidth).toBeLessThanOrEqual(room);
+        expect(room - gridWidth).toBeLessThan(columns);
+      }
+    }
+  });
+
+  it("is empty before the room is measured", () => {
+    expect(mosaicTiles(0, 3, 4)).toEqual({ tile: 0, gridWidth: 0 });
+    expect(mosaicTiles(NaN, 3, 4)).toEqual({ tile: 0, gridWidth: 0 });
+    expect(mosaicTiles(300, 0, 4)).toEqual({ tile: 0, gridWidth: 0 });
   });
 });

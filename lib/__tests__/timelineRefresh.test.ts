@@ -16,6 +16,9 @@ import {
   lastTimelineMarkAt,
   setListNotice,
   consumeListNotice,
+  expectArrival,
+  claimArrival,
+  takeUnclaimedArrival,
 } from "../timelineRefresh";
 
 const COOLDOWN = 30_000;
@@ -108,3 +111,40 @@ describe("list notice", () => {
     expect(consumeTimelineStale().stale).toBe(false);
   });
 });
+
+describe("arrival hand-over (one success haptic per save)", () => {
+  beforeEach(() => resetTimelineRefresh());
+  const WITHIN = 1_000;
+
+  it("the Journal claims it once; capture's fallback then finds nothing to do", () => {
+    expectArrival("m1", 0);
+    expect(claimArrival(WITHIN, 100)).toBe("m1");
+    expect(claimArrival(WITHIN, 200)).toBeNull();
+    expect(takeUnclaimedArrival("m1")).toBe(false);
+  });
+
+  it("unclaimed, the fallback takes it, and a late Journal focus doesn't land it", () => {
+    expectArrival("m1", 0);
+    expect(takeUnclaimedArrival("m1")).toBe(true);
+    expect(claimArrival(WITHIN, 50)).toBeNull();
+  });
+
+  it("a claim after the window is dropped (its haptic came from the fallback)", () => {
+    expectArrival("m1", 0);
+    expect(claimArrival(WITHIN, WITHIN + 1)).toBeNull();
+  });
+
+  it("a newer save's arrival isn't taken by an older save's fallback", () => {
+    expectArrival("m1", 0);
+    expectArrival("m2", 10);
+    expect(takeUnclaimedArrival("m1")).toBe(false);
+    expect(claimArrival(WITHIN, 20)).toBe("m2");
+  });
+
+  it("is forgotten on sign-out", () => {
+    expectArrival("m1", 0);
+    resetTimelineRefresh();
+    expect(claimArrival(WITHIN, 1)).toBeNull();
+  });
+});
+

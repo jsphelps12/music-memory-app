@@ -31,6 +31,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { ListRow } from "@/components/ListRow";
 import { MomentActionMenu, nativeMenuAction, type MenuAnchor, type MomentMenuItem } from "@/components/MomentActionMenu";
 import { PaneSwitcher } from "@/components/PaneSwitcher";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionLabel } from "@/components/SectionLabel";
 import { TextField } from "@/components/TextField";
@@ -248,7 +249,6 @@ function InviteRow({
 function AlbumGrid({
   albums,
   overview,
-  refreshing,
   onRefresh,
   onPress,
   onAction,
@@ -259,8 +259,7 @@ function AlbumGrid({
 }: {
   albums: Album[];
   overview: AlbumsOverview | undefined;
-  refreshing: boolean;
-  onRefresh: () => void;
+  onRefresh: () => Promise<unknown>;
   onPress: (album: Album) => void;
   onAction: (action: TileAction, album: Album) => void;
   empty: ReactElement | null;
@@ -271,6 +270,9 @@ function AlbumGrid({
 }) {
   const newCounts = overview?.newCounts ?? {};
   const artworks = overview?.artworks ?? {};
+  // Each pane's own pull: the other pane sits off screen in the pager, where
+  // a RefreshControl told to refresh gets stuck (hooks/usePullToRefresh).
+  const pull = usePullToRefresh(onRefresh);
   const contentStyle =
     albums.length > 0 ? styles.listContent : header ? [styles.listContent, styles.emptyContent] : styles.emptyContent;
   return (
@@ -282,7 +284,7 @@ function AlbumGrid({
       contentContainerStyle={contentStyle}
       showsVerticalScrollIndicator={false}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.textSecondary} />
+        <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={theme.colors.textSecondary} />
       }
       ListHeaderComponent={header ?? undefined}
       ListEmptyComponent={empty ?? undefined}
@@ -321,7 +323,7 @@ export default function AlbumsScreen() {
   const [savingRename, setSavingRename] = useState(false);
   const [renameError, setRenameError] = useState("");
 
-  const { data, isLoading, isError, error, refetch, isFetching, dataUpdatedAt, errorUpdatedAt } = useQuery({
+  const { data, isLoading, isError, error, refetch, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: [QUERY_KEY, userId],
     queryFn: () => fetchAlbumsOverview(user!.id),
     staleTime: STALE_TIME,
@@ -511,12 +513,10 @@ export default function AlbumsScreen() {
     invalidateAlbumCaches(queryClient, userId);
   }, [queryClient, userId]);
 
-  const handleRefresh = useCallback(() => {
-    void refetch();
-    void friends.refetch();
-  }, [refetch, friends]);
-
-  const refreshing = isFetching && !isLoading;
+  const handleRefresh = useCallback(
+    () => Promise.all([refetch(), friends.refetch()]),
+    [refetch, friends]
+  );
 
   const header = (
     <ScreenHeader
@@ -555,7 +555,6 @@ export default function AlbumsScreen() {
             key="yours"
             albums={yours}
             overview={data}
-            refreshing={refreshing}
             onRefresh={handleRefresh}
             onPress={openAlbum}
             onAction={handleTileAction}
@@ -574,7 +573,6 @@ export default function AlbumsScreen() {
             key="shared"
             albums={joined}
             overview={data}
-            refreshing={refreshing}
             onRefresh={handleRefresh}
             onPress={openAlbum}
             onAction={handleTileAction}

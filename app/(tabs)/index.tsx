@@ -12,6 +12,8 @@ import {
   ActivityIndicator,
   ScrollView,
   type ViewInstance,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import Animated, {
@@ -30,7 +32,14 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usePlayerActions } from "@/contexts/PlayerContext";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
-import { consumeListNotice, consumeTimelineStale, planFocusFetch } from "@/lib/timelineRefresh";
+import { claimArrival, consumeListNotice, consumeTimelineStale, planFocusFetch } from "@/lib/timelineRefresh";
+import {
+  ARRIVAL_CLAIM_MS,
+  ARRIVAL_DELAY_MS,
+  ARRIVAL_DONE_MS,
+  ARRIVAL_SLIDE_MS,
+  shouldAnimateArrival,
+} from "@/lib/momentArrival";
 import { shouldRefreshOnResume, useOnForeground, useOnReconnect } from "@/lib/appFocus";
 import {
   consumePrefetchPromise,
@@ -200,6 +209,13 @@ export default function TimelineScreen() {
   const [calendarMoments, setCalendarMoments] = useState<CalendarMoment[]>([]);
   const calendarFetchedRef = useRef<null | boolean>(null);
   const [pendingScrollId, setPendingScrollId] = useState<string | null>(null);
+  // The moment just saved in capture, landing at the top (lib/momentArrival.ts).
+  const [arrivingId, setArrivingId] = useState<string | null>(null);
+  // How far the list is scrolled, for whether a landing row would be seen.
+  const scrollYRef = useRef(0);
+  const handleListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    scrollYRef.current = e.nativeEvent.contentOffset.y;
+  }, []);
 
   // Select mode (list view only): taps tick cards, a bar offers Add to album
   // and Delete for all of them.
@@ -248,6 +264,7 @@ export default function TimelineScreen() {
   const unviewedUpdatedAtRef = useRef(unviewedUpdatedAt);
 
   const viewModeRef = useRef(viewMode);
+  const paneRef = useRef(pane);
 
   // Latest values for the async callbacks below. Synced in a layout effect,
   // not during render (the React Compiler skips components that touch refs in
@@ -258,7 +275,8 @@ export default function TimelineScreen() {
     hasMoreRef.current = hasMore;
     unviewedUpdatedAtRef.current = unviewedUpdatedAt;
     viewModeRef.current = viewMode;
-  }, [userId, moments, hasMore, unviewedUpdatedAt, viewMode]);
+    paneRef.current = pane;
+  }, [userId, moments, hasMore, unviewedUpdatedAt, viewMode, pane]);
 
   // Clear data on user change (sign out / sign in as different user)
   useEffect(() => {
@@ -616,18 +634,47 @@ export default function TimelineScreen() {
     const leftNotice = consumeListNotice();
     if (leftNotice) setNotice(leftNotice);
     const { stale, pendingMoment, deletedMomentId } = consumeTimelineStale();
+    const arrival = claimArrival(ARRIVAL_CLAIM_MS);
     const elapsed = Date.now() - lastFetchTime.current;
 
     // Applied before the refresh below lands, so the change shows at once.
     // Only once something is loaded; otherwise the first fetch brings it.
     const applyNow = !!timelineSnapshotRef.current && !!(pendingMoment || deletedMomentId);
+    let arrivalIndex = -1;
     if (applyNow) {
-      let list = momentsRef.current;
+      const before = momentsRef.current;
+      let list = before;
       // In its timeline position, deduped by id (insertPendingMoment).
       if (pendingMoment) list = insertPendingMoment(list, pendingMoment, hasMoreRef.current);
       if (deletedMomentId) list = list.filter((m) => m.id !== deletedMomentId);
+      // A row that was already there (a refresh beat us to it) isn't arriving.
+      if (arrival && !before.some((m) => m.id === arrival)) {
+        arrivalIndex = list.findIndex((m) => m.id === arrival);
+      }
       applyList(list, hasMoreRef.current);
       persistFirstPage(list);
+    }
+
+    // The moment just saved lands (lib/momentArrival.ts): it slides in lit,
+    // once, only where it can be seen, and the save's one success haptic
+    // fires as it lands. Elsewhere it's simply there and the haptic fires now.
+    if (arrival) {
+      const animate = shouldAnimateArrival({
+        index: arrivalIndex,
+        // An empty Journal had no list to scroll: the first moment is on top.
+        scrollY: momentsRef.current.length <= 1 ? 0 : scrollYRef.current,
+        listShowing: viewModeRef.current === "list" && paneRef.current === "yours",
+      });
+      if (animate) {
+        setArrivingId(arrival);
+        setTimeout(
+          () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
+          ARRIVAL_DELAY_MS + ARRIVAL_SLIDE_MS
+        );
+        setTimeout(() => setArrivingId((id) => (id === arrival ? null : id)), ARRIVAL_DONE_MS);
+      } else {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
     }
 
     if (stale) calendarFetchedRef.current = null;
@@ -814,8 +861,9 @@ export default function TimelineScreen() {
       selected={selecting && selected.has(item.id)}
       onToggleSelect={toggleSelect}
       onOpen={handleOpenMoment}
+      arriving={item.id === arrivingId}
     />
-  ), [allMoods, handleCardDeleted, userId, handleMenuAction, selecting, selected, toggleSelect, handleOpenMoment]);
+  ), [allMoods, handleCardDeleted, userId, handleMenuAction, selecting, selected, toggleSelect, handleOpenMoment, arrivingId]);
 
   const listHeader = (
     <>
@@ -980,6 +1028,8 @@ export default function TimelineScreen() {
                     showsVerticalScrollIndicator={false}
                     stickySectionHeadersEnabled={false}
                     keyboardDismissMode="on-drag"
+                    onScroll={handleListScroll}
+                    scrollEventThrottle={100}
                     refreshControl={
                       <RefreshControl
                         refreshing={refreshing}

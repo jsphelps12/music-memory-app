@@ -1083,15 +1083,37 @@ clutter, navigation.
   1d); album covers as an artwork mosaic instead of a gradient placeholder
   (`components/AlbumMosaic.tsx`, on You and the Albums screen, Phase 1e);
   detail screen contrast and Dynamic Island overlap (Phase 1b).
-- [ ] **Cover light** (Josh, 2026-12-01, picked from subtle/medium/strong
+- [x] **Cover light** (Josh, 2026-12-01, picked from subtle/medium/strong
   mockups with 20 covers): every row in a list of moments carries a faint
   light from its own cover, and the playing row and the mini player carry a
   stronger one. Light mode is subtle/medium, dark mode medium/strong. Muted
   covers get none on paper: each cover is measured from a 16×16 copy
   (`lib/artColor.ts`, jpeg-js, no native code). New DESIGN.md rule ("The
-  Cover Light Rule"). JS only, so it can go to 1.4.1 as an OTA once Josh has
-  seen it. Build 21 brings it to the medium Memory widget (full color only,
-  from the artwork already in the App Group; `targets/widget/CoverLight.swift`).
+  Cover Light Rule"). Shipped 2026-12-01: PR 146, OTA to 1.4.1 build 16
+  (update 01a22fce), merged into `native/1.5` for build 21. Build 21 brings it to the medium Memory
+  widget (full color only, from the artwork already in the App Group;
+  `targets/widget/CoverLight.swift`).
+- [x] **More life, from the 2026-12 design audit** (Josh picked the top
+  three and the bugs, 2026-12-01; JS only):
+  - The arrival: a saved moment slides into the Journal lit (the playing
+    light settling to a row's over 1.6s) and the success haptic fires as it
+    lands; only at the top of the list, once, Reduce Motion respected
+    (`lib/momentArrival.ts`).
+  - Capture takes on the song: the chosen song's block sits on its cover
+    light (a "capture" strength, 0.6 on night so the title stays readable),
+    cross-fading on Different song.
+  - The moment hero fades into the page instead of ending in a hard line,
+    and breathes while its song plays (`components/MomentHeroBackdrop.tsx`).
+  - Fixes: a stuck refresh spinner or gap above lists (Albums → Shared,
+    Rediscover; `hooks/usePullToRefresh`, now on every list); tapping
+    Yours/Shared could move the underline without the pane; Year in
+    review's covers off-center on wide phones; the Story share-card preview
+    overflowing; capture's Mood icon filled in dark mode.
+  - Still in the audit for later: On this day glows, cool covers on paper,
+    lit song/artist/album headers, calendar tiles that develop, Surprise me
+    shuffle, covers in Browse and the mood sheet, song search recents, the
+    empty album sleeve, the long-press preview's light, a night share card,
+    a voice waveform, a muted map.
 - [x] **New app icon** (2026-10-20): "Pressed S", an ink record on paper with
   a terracotta label carrying the wordmark's serif S; the orange→purple
   gradient is gone. Light, dark and tinted iOS variants, a green-label beta,

@@ -92,6 +92,7 @@ import { formatTime } from "@/lib/formatTime";
 import { runWhenIdle } from "@/lib/whenIdle";
 import { HeroPhotoCycle } from "@/components/HeroPhotoCycle";
 import { VoiceNoteRow } from "@/components/VoiceNoteRow";
+import { MomentHeroBackdrop, MomentHeroCover } from "@/components/MomentHeroBackdrop";
 import { useMediaSources } from "@/hooks/useMediaSources";
 import { withoutOthersVideos } from "@/lib/linkedMedia";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
@@ -100,6 +101,8 @@ type ScreenState = "loading" | "not_found" | "error" | "ready";
 
 /** Focus refetch cooldown (CLAUDE.md: screen-level stale time). */
 const STALE_TIME = 2 * 60 * 1000;
+/** The cover hero's height below the safe area (the title starts under it). */
+const AMBIENT_HERO_HEIGHT = 360;
 
 /**
  * Past BottomSheet's close (220ms): iOS drops a Modal that starts presenting
@@ -1262,22 +1265,27 @@ function MomentPage({
               />
             </View>
           ) : (
-            <View style={[styles.ambientHero, { paddingTop: insets.top + 56, height: insets.top + 360 }]}>
+            <>
+              {/* The cover's light: behind the hero and on past it under the
+                  title, fading into the page so it ends softly. It breathes
+                  while the song plays. */}
               {moment.songArtworkUrl ? (
-                <>
-                  <AppImage
-                    source={{ uri: moment.songArtworkUrl }}
-                    style={StyleSheet.absoluteFill}
-                    blurRadius={50}
-                    contentFit="cover"
-                  />
-                  <View style={[StyleSheet.absoluteFill, styles.heroVeil]} />
-                  <AppImage source={{ uri: moment.songArtworkUrl }} style={styles.artworkHero} contentFit="cover" />
-                </>
-              ) : (
-                <ArtworkPlaceholder style={styles.artworkHero} />
-              )}
-            </View>
+                <MomentHeroBackdrop
+                  uri={moment.songArtworkUrl}
+                  heroHeight={insets.top + AMBIENT_HERO_HEIGHT}
+                  playing={action === "pause"}
+                />
+              ) : null}
+              <View style={[styles.ambientHero, { paddingTop: insets.top + 56, height: insets.top + AMBIENT_HERO_HEIGHT }]}>
+                {moment.songArtworkUrl ? (
+                  <MomentHeroCover playing={action === "pause"}>
+                    <AppImage source={{ uri: moment.songArtworkUrl }} style={styles.artworkHero} contentFit="cover" />
+                  </MomentHeroCover>
+                ) : (
+                  <ArtworkPlaceholder style={styles.artworkHero} />
+                )}
+              </View>
+            </>
           )}
 
           <View style={styles.scrollBody}>
@@ -1715,10 +1723,6 @@ function createStyles(theme: Theme) {
       flexShrink: 0,
       alignItems: "center",
       justifyContent: "center",
-      overflow: "hidden",
-    },
-    heroVeil: {
-      backgroundColor: theme.colors.artVeil,
     },
     artworkHero: {
       width: 232,
@@ -1734,10 +1738,11 @@ function createStyles(theme: Theme) {
     scrollContent: {
       paddingBottom: 80,
     },
+    // No fill of its own: the page under it is the same paper, and the
+    // hero's light reaches a little way under the title (MomentHeroBackdrop).
     scrollBody: {
       paddingHorizontal: 24,
       paddingTop: 24,
-      backgroundColor: theme.colors.background,
     },
     whenLine: {
       fontSize: theme.fontSize.sm,

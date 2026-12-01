@@ -91,7 +91,7 @@ All server state uses `@tanstack/react-query`. Follow these patterns for every n
 - **Query keys**: `["queryName", user?.id]` — always include user ID for per-user cache isolation
 - **enabled**: Always guard with `!!user` (add `!!id` for detail screens); never omit it
 - **Focus refetch**: Use `useFocusEffect` + check `Date.now() - dataUpdatedAt > STALE_TIME` before calling `refetch()` — never refetch unconditionally on focus
-- **Pull-to-refresh**: Pass `refreshing={isFetching && !isLoading}` to `RefreshControl` (not just `isFetching`)
+- **Pull-to-refresh**: drive `RefreshControl` with `usePullToRefresh(refetch)` (`hooks/usePullToRefresh.ts`): it's true only from the person's pull until the refetch ends. Never bind `refreshing` to `isFetching`: a background refetch on an off-screen list (the other pane, a hidden tab) starts the iOS spinner there and leaves an ink spinner or an empty gap behind (fixed 2026-12)
 - **Fetch functions**: Define outside the component; use `Promise.all` for parallel supabase queries; enrich data (join owner names, etc.) inside the fetch function, not in render
 - **Invalidation after mutations**: `queryClient.invalidateQueries({ queryKey: [...] })`; prefer `setQueryData` for optimistic local updates
 - **View toggling (critical)**: Keep BOTH views mounted simultaneously; use `Animated.View` + `pointerEvents` + `useSharedValue` opacity to switch — **never** conditionally unmount a `SectionList`/`FlatList` to show a different view, as this causes a full remount and scroll-position loss. See the list/calendar toggle in `app/(tabs)/index.tsx` for the canonical pattern.

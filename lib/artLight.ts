@@ -11,13 +11,19 @@
  * Owner's choice 2026-12-01, from the subtle/medium/strong mockups:
  * - light mode: rows subtle, the playing row and the mini player medium;
  * - dark mode: rows medium, the playing row and the mini player strong.
+ *
+ * The chosen song's block in capture ("capture", 2026-12) is lit like the
+ * playing row on paper, but a little lower on night: its serif title and
+ * artist sit right on the light, and at 0.85 a bright cover (a white or
+ * yellow sleeve) left the warm white title near 2:1 beside the cover. At 0.6
+ * the worst cover keeps it above 3:1.
  */
 
-export type ArtLightRole = "row" | "playing" | "mini";
+export type ArtLightRole = "row" | "playing" | "mini" | "capture";
 
 export const ART_LIGHT_STRENGTH: Record<"light" | "dark", Record<ArtLightRole, number>> = {
-  light: { row: 0.13, playing: 0.5, mini: 0.45 },
-  dark: { row: 0.3, playing: 0.85, mini: 0.8 },
+  light: { row: 0.13, playing: 0.5, mini: 0.45, capture: 0.5 },
+  dark: { row: 0.3, playing: 0.85, mini: 0.8, capture: 0.6 },
 };
 
 /** The mini player's light while its song is paused, as a share of playing. */

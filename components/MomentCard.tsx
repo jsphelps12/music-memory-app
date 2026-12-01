@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, View, Text, TouchableOpacity, StyleSheet, ScrollView, Dimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { usePostHog } from "posthog-react-native";
@@ -7,9 +7,13 @@ import { AppImage } from "@/components/AppImage";
 import { ArtLight } from "@/components/ArtLight";
 import { useRouter } from "expo-router";
 import Animated, {
+  Easing,
   useSharedValue,
   useAnimatedStyle,
+  useReducedMotion,
+  withDelay,
   withSpring,
+  withTiming,
   useAnimatedRef,
   measure,
   runOnUI,
@@ -44,6 +48,13 @@ import {
 } from "@/lib/momentActions";
 import { MomentCardData, Song } from "@/types";
 import { partStartSeconds } from "@/lib/songPart";
+import {
+  ARRIVAL_DELAY_MS,
+  ARRIVAL_HOLD_MS,
+  ARRIVAL_RISE,
+  ARRIVAL_SETTLE_MS,
+  ARRIVAL_SLIDE_MS,
+} from "@/lib/momentArrival";
 
 interface Props {
   item: MomentCardData;
@@ -86,6 +97,12 @@ interface Props {
    * the moment flip through it.
    */
   onOpen?: (item: MomentCardData) => void;
+  /**
+   * The moment just saved in capture, landing (lib/momentArrival.ts): the
+   * row slides down into place and its light starts at the playing strength,
+   * then settles to a row's. The host decides when (once, in view).
+   */
+  arriving?: boolean;
 }
 
 /**
@@ -127,6 +144,7 @@ function MomentCardComponent({
   selected = false,
   onToggleSelect,
   onOpen,
+  arriving = false,
 }: Props) {
   const theme = useTheme();
   const router = useRouter();
@@ -159,7 +177,28 @@ function MomentCardComponent({
   // Match by the provider-native ID so both Apple Music and Spotify moments work
   const momentSongId = playbackSongId({ spotifyId: item.songSpotifyId, appleMusicId: item.songAppleMusicId });
   const isThisPlaying = useIsSongPlaying(momentSongId);
-  const lightStrength = useArtLightStrength(item.songArtworkUrl, isThisPlaying ? "playing" : "row");
+
+  // Arriving: in from just above, fading in; Reduce Motion keeps the fade and
+  // the light but not the slide. The light holds at the playing strength
+  // until the row is in, then settles.
+  const reduceMotion = useReducedMotion();
+  const arrival = useSharedValue(arriving ? 0 : 1);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!arriving) return;
+    arrival.set(0);
+    arrival.set(
+      withDelay(ARRIVAL_DELAY_MS, withTiming(1, { duration: ARRIVAL_SLIDE_MS, easing: Easing.out(Easing.cubic) }))
+    );
+    const t = setTimeout(() => setSettled(true), ARRIVAL_HOLD_MS);
+    return () => clearTimeout(t);
+  }, [arriving, arrival]);
+  const arrivingLit = arriving && !settled;
+  const lightStrength = useArtLightStrength(
+    item.songArtworkUrl,
+    isThisPlaying || arrivingLit ? "playing" : "row"
+  );
+  const lightFadeMs = arriving ? (arrivingLit ? ARRIVAL_SLIDE_MS : ARRIVAL_SETTLE_MS) : undefined;
 
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
 
@@ -302,9 +341,13 @@ function MomentCardComponent({
     // gets cached for the detail screen.
   }, [item, collectionId, collectionRole, router, animatedRef, selecting, onToggleSelect, onOpen]);
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.get() }],
-  }));
+  const animatedStyle = useAnimatedStyle(() => {
+    const a = arrival.get();
+    return {
+      opacity: a,
+      transform: [{ translateY: reduceMotion ? 0 : (a - 1) * ARRIVAL_RISE }, { scale: scale.get() }],
+    };
+  });
 
   // Someone else's linked videos never show (lib/linkedMedia.ts).
   const thumbUrls = momentCardImageUrls(withoutOthersVideos(item, currentUserId));
@@ -438,7 +481,12 @@ function MomentCardComponent({
           xl gutter. */}
       {item.songArtworkUrl ? (
         <View style={styles.light}>
-          <ArtLight uri={item.songArtworkUrl} strength={lightStrength} surface={theme.colors.background} />
+          <ArtLight
+            uri={item.songArtworkUrl}
+            strength={lightStrength}
+            surface={theme.colors.background}
+            fadeMs={lightFadeMs}
+          />
         </View>
       ) : null}
       {nativeMenu && NativeMenu ? (

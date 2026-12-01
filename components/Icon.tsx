@@ -2,7 +2,8 @@ import { Platform, StyleProp, StyleSheet, TextStyle, View, ViewStyle, useWindowD
 import { SymbolView } from "expo-symbols";
 // design-lint-ignore: the one place Ionicons is drawn (the Android fallback).
 import { Ionicons } from "@expo/vector-icons";
-import { ICON_SYMBOLS, symbolFor, type IconName } from "@/lib/iconSymbols";
+import { ICON_SYMBOLS, symbolFor, symbolNameFor, type IconName } from "@/lib/iconSymbols";
+import { useColorScheme } from "@/components/useColorScheme";
 
 export type { IconName };
 export { ICON_SYMBOLS };
@@ -52,6 +53,9 @@ export function Icon({
   testID,
 }: Props) {
   const { fontScale } = useWindowDimensions();
+  // The phone's appearance, not a ThemeScheme override: it's what the native
+  // symbol view resolves against (lib/iconSymbols.ts, `dark`).
+  const phoneDark = useColorScheme() === "dark";
   const scale = fixedSize ? 1 : Math.min(MAX_SCALE, Math.max(MIN_SCALE, fontScale));
   const px = Math.round(size * scale * 2) / 2;
   const spec = symbolFor(name);
@@ -94,7 +98,7 @@ export function Icon({
     >
       <View style={[styles.square, { width: px, height: px }]}>
         <SymbolView
-          name={spec.symbol}
+          name={symbolNameFor(spec, phoneDark)}
           type="monochrome"
           tintColor={color}
           // Regular matches DM Sans at body sizes; at 16pt and under a regular
