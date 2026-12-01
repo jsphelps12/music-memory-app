@@ -1,8 +1,14 @@
-import { ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from "react-native";
 import PagerView from "react-native-pager-view";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
+import { needsResync, restingPage } from "@/lib/paneSwitch";
+
+/** How long a label tap's scroll gets before checking it landed. */
+const SETTLE_CHECK_MS = 600;
+/** Between the two steps of a nudge, so the pager sees two changes, not one. */
+const RESYNC_STEP_MS = 60;
 
 export interface Pane {
   key: string;
@@ -52,17 +58,68 @@ export function PaneSwitcher({
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const pagerRef = useRef<PagerView>(null);
+  // The selected label. Follows the pager's own reports (onPageSelected).
   const [index, setIndex] = useState(0);
+  // The pane last reported through onPaneChange. A ref, not `index`: the
+  // pager's events can arrive before a re-render, and comparing against a
+  // stale `index` dropped a real report, leaving the label and the pane apart.
+  const reportedRef = useRef(0);
+  // The page actually on screen, from the pager's scroll events, and whether
+  // any have arrived yet (see lib/paneSwitch).
+  const restingRef = useRef(0);
+  const scrollSeenRef = useRef(false);
+  // The echo of a nudge's first step, which mustn't move the label.
+  const ignoreSelectRef = useRef<number | null>(null);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  const select = useCallback(
-    (i: number) => {
-      setIndex(i);
-      pagerRef.current?.setPage(i);
-      const key = panes[i]?.key;
-      if (key) onPaneChange?.(key, "tap");
-    },
-    [panes, onPaneChange]
-  );
+  useEffect(() => {
+    const timers = timersRef;
+    return () => timers.current.forEach(clearTimeout);
+  }, []);
+
+  // Hidden, the pager drops to its first pane (below); start from there.
+  useEffect(() => {
+    if (showSwitch) return;
+    restingRef.current = 0;
+    reportedRef.current = 0;
+  }, [showSwitch]);
+
+  const later = (fn: () => void, ms: number) => {
+    timersRef.current.push(setTimeout(fn, ms));
+  };
+
+  const show = (i: number, via: "tap" | "swipe") => {
+    setIndex(i);
+    if (i === reportedRef.current) return;
+    reportedRef.current = i;
+    const key = panes[i]?.key;
+    if (key) onPaneChange?.(key, via);
+  };
+
+  // A label tap. The native pager (a SwiftUI TabView on iOS) can take the new
+  // page without scrolling to it: the underline moved, the pane didn't, until
+  // a swipe. So once the scroll has had time, check where the pager actually
+  // rests and, if it isn't the tapped pane, nudge it: first onto the page it
+  // shows (so its selection and the screen agree again), then to the tapped one.
+  const select = (i: number) => {
+    timersRef.current.forEach(clearTimeout);
+    timersRef.current = [];
+    ignoreSelectRef.current = null;
+    show(i, "tap");
+    pagerRef.current?.setPage(i);
+    later(() => {
+      const from = restingRef.current;
+      // A swipe since the tap wins: it's where the person went.
+      if (reportedRef.current !== i) return;
+      if (!pagerRef.current || !needsResync(from, i, scrollSeenRef.current)) return;
+      ignoreSelectRef.current = from;
+      pagerRef.current.setPageWithoutAnimation(from);
+      later(() => {
+        ignoreSelectRef.current = null;
+        pagerRef.current?.setPage(i);
+      }, RESYNC_STEP_MS);
+    }, SETTLE_CHECK_MS);
+  };
 
   // Hidden, the pager holds only the first pane, so a switch shown again
   // starts there too.
@@ -107,10 +164,16 @@ export function PaneSwitcher({
         scrollEnabled={showSwitch && swipeEnabled}
         onPageSelected={(e) => {
           const i = e.nativeEvent.position;
-          if (i === index) return;
-          setIndex(i);
-          const key = panes[i]?.key;
-          if (key) onPaneChange?.(key, "swipe");
+          if (i === ignoreSelectRef.current) {
+            ignoreSelectRef.current = null;
+            return;
+          }
+          show(i, "swipe");
+        }}
+        onPageScroll={(e) => {
+          scrollSeenRef.current = true;
+          const page = restingPage(e.nativeEvent.position, e.nativeEvent.offset);
+          if (page !== null) restingRef.current = page;
         }}
       >
         {shownChildren.map((child, i) => (
