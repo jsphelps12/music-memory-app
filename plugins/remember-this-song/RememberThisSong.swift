@@ -16,6 +16,11 @@ import Security
 // saved; nothing else follows (no notification, by decision). It never sends
 // the playing position: the part of the song is only ever picked by hand
 // (the position isn't accurate enough). The key is never logged.
+//
+// Build 21: the "Save this song" control (Control Center, Lock Screen, Action
+// button) runs the same SaveThisSong.run() below, in this process, through
+// targets/widget/_shared/SaveThisSongIntent.swift, which also holds what
+// either one says (SaveThisSongOutcome.reply).
 
 // ForegroundContinuableIntent (iOS 16.4, the app's floor) lets a failure
 // offer to open the app instead of just failing. Deprecated in iOS 26 in
@@ -35,19 +40,34 @@ struct RememberThisSongIntent: ForegroundContinuableIntent {
   static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
   func perform() async throws -> some IntentResult & ProvidesDialog {
+    // The lines are in SaveThisSongOutcome.reply
+    // (targets/widget/_shared/SaveThisSongIntent.swift), shared with the
+    // control. Siri says one, or offers to open Soundtracks with it.
+    switch await SaveThisSong.run().reply {
+    case .say(let dialog):
+      return .result(dialog: dialog)
+    case .openApp(let dialog):
+      throw needsToContinueInForegroundError(dialog, continuation: nil)
+    }
+  }
+}
+
+/// Reads what the Music app is playing and saves it with the capture key.
+/// The Siri intent above and the control's intent
+/// (targets/widget/_shared/SaveThisSongIntent.swift) both run this, in the
+/// app's process. The widget extension has a stub of the same name.
+enum SaveThisSong {
+  static func run() async -> SaveThisSongOutcome {
     let song: PlayingSong
     switch await PlayingSong.read() {
     case .playing(let playing):
       song = playing
     case .nothing:
-      // Spotify and other apps don't show up here, only the Music app.
-      return .result(dialog: "Nothing's playing in the Music app")
+      return .nothingPlaying
     case .libraryAccessNotAsked:
-      // The app asks for it; opening Soundtracks is what helps.
-      throw openApp("Soundtracks needs access to your music library for this. Open Soundtracks?")
+      return .libraryAccessNotAsked
     case .libraryAccessDenied:
-      // Turned off (or not allowed on this phone): only Settings can change it.
-      return .result(dialog: "Soundtracks can't see your music library. You can turn that on in Settings, under Soundtracks.")
+      return .libraryAccessDenied
     }
 
     let setup: CaptureKeyStore.Setup
@@ -55,30 +75,23 @@ struct RememberThisSongIntent: ForegroundContinuableIntent {
     case .found(let found):
       setup = found
     case .locked:
-      // Before the first unlock after a restart the keychain stays shut.
-      return .result(dialog: "Unlock your iPhone first, then try again.")
+      return .locked
     case .missing:
-      throw openApp("Open Soundtracks once to set this up.")
+      return .notSetUp
     }
 
     switch await QuickCaptureClient.save(song, setup: setup) {
     case .saved(let title, let artist):
-      return .result(dialog: "Saved \(title) by \(artist)")
+      return .saved(title: title, artist: artist)
     case .keyRefused:
       // Revoked or unknown: drop it so the app issues a new one when it opens.
       CaptureKeyStore.delete()
-      throw openApp("Open Soundtracks to set this up again.")
+      return .setUpAgain
     case .tooMany:
-      return .result(dialog: "That's a lot of songs at once. Try again in a little while.")
+      return .tooMany
     case .failed:
-      throw openApp("Couldn't save it just now. Open Soundtracks?")
+      return .failed
     }
-  }
-
-  /// Siri says `dialog` and offers to open Soundtracks; opening it lets the
-  /// app issue a key (or capture there).
-  private func openApp(_ dialog: IntentDialog) -> Error {
-    needsToContinueInForegroundError(dialog, continuation: nil)
   }
 }
 

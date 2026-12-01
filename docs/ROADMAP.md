@@ -197,6 +197,9 @@ The working plan, with how each piece is built and the open decisions:
   but only as "Save this song to Soundtracks": Siri sends "Remember…" to
   Reminders, so build 21 renames it "Save this song" (phrases without
   "remember"). A paused song still counts; saving doesn't pause the music.
+  Build 21 adds a "Save this song" control (Control Center, Lock Screen,
+  Action button; iOS 18+) that saves the same way without opening the app
+  (a `LiveActivityIntent` run in the app's process; `docs/PLAN-1.5.md` §3).
 - [ ] **Journaling Suggestions** — Apple's system picker (as in Apple's
   Journal) offering the day's songs, photos and places, with consent.
   iOS 17.2+. **Built 2026-11-24 on `native-1.5/journaling`:** long-press +
@@ -1087,7 +1090,8 @@ clutter, navigation.
   covers get none on paper: each cover is measured from a 16×16 copy
   (`lib/artColor.ts`, jpeg-js, no native code). New DESIGN.md rule ("The
   Cover Light Rule"). JS only, so it can go to 1.4.1 as an OTA once Josh has
-  seen it.
+  seen it. Build 21 brings it to the medium Memory widget (full color only,
+  from the artwork already in the App Group; `targets/widget/CoverLight.swift`).
 - [x] **New app icon** (2026-10-20): "Pressed S", an ink record on paper with
   a terracotta label carrying the wordmark's serif S; the orange→purple
   gradient is gone. Light, dark and tinted iOS variants, a green-label beta,

@@ -9,6 +9,7 @@ struct SoundtracksWidgets: WidgetBundle {
     if #available(iOSApplicationExtension 18.0, *) {
       CaptureControl()
       IdentifyControl()
+      SaveSongControl()
     }
   }
 }

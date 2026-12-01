@@ -99,6 +99,13 @@ film. A Lock Screen version shows the song and when.
   artwork sharpness on the small size (build 21 raises artwork to 512 px
   and fixes the tinted look), the film opening from a cold
   start, and the widget turning over at midnight.
+- Build 21: cover light behind the medium widget (DESIGN.md "The Cover
+  Light Rule"; `targets/widget/CoverLight.swift`): its cover blurred, from
+  the artwork already in the App Group, fading into the paper under the
+  words; 0.27 on paper (none for a muted cover), 0.48 on night, as the
+  paused mini player. Full color only. The small widget has none (its
+  background already is the cover). To check: light and dark, a gray cover
+  on paper, tinted and StandBy (no light).
 
 ## 2. Voice entries
 
@@ -271,6 +278,16 @@ intent refreshed one the app would be signed out. Instead:
   (PR 135, 2026-11-24; the `auth.sessions` trigger was allowed). Still to
   do: try it on a phone (build 20): Siri, the Shortcuts app, the Action
   button, locked and unlocked, and twice within 2 minutes (one moment).
+- **Build 21: a "Save this song" control** (Control Center, the Lock
+  Screen's buttons, the Action button; iOS 18+) saves the playing song
+  without opening the app. Its intent (`targets/widget/_shared/SaveThisSongIntent.swift`)
+  is a `LiveActivityIntent`, which the SDK documents as running in the
+  app's process without opening it, so it reuses the Siri intent's
+  `SaveThisSong.run()` and keychain key unchanged (no keychain sharing,
+  `capture_source 'background'`). Same lines as Siri, if the system shows
+  them; on iOS 26 a setup failure opens the app. To check on a phone: the
+  control saves with the app closed and with the phone locked, what (if
+  anything) it shows after, and what a missing key does on iOS 18 and 26.
 
 ## 4. Journaling Suggestions
 
