@@ -194,6 +194,7 @@ Warm paper and blue-black ink, with a single terracotta signal and a muted slate
 **The Cover Light Rule** (Josh, 2026-12). A cover may light its own surroundings, using only the artwork itself: the cover, small and heavily blurred, fading into the surface under it (`components/ArtLight`, rules in `lib/artLight.ts`). This is never a color picked from the art and never a flat tint. Where it appears:
 - A faint light behind every row in a list of moments.
 - A stronger light behind the row whose song is playing, and inside the mini player.
+- Behind the medium Memory widget (build 21, `targets/widget/CoverLight.swift`), at the paused mini player's strength (0.27 paper, 0.48 night), full color only: no light on a tinted Home Screen, in StandBy at night or on the Lock Screen.
 
 Strengths:
 - Light mode: rows subtle (0.13), playing medium (0.5, mini player 0.45).
