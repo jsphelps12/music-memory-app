@@ -9,7 +9,8 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 // Every real way into capture (checked against app/create.tsx, the routes
 // that push /create, components/CaptureMenu.tsx and targets/widget,
 // 2026-11-18; the + is on the Journal only since 2026-11-20; "Remember this
-// song" from Siri, plugins/remember-this-song, 1.5; Your day, Apple's
+// song" from Siri, plugins/remember-this-song, 1.5, and its control,
+// build 21; Your day, Apple's
 // Journaling Suggestions, modules/journaling-suggestions, 1.5). Keep it current
 // when a way in is added. No count in the copy: it drifts.
 const CAPTURE_METHODS = [
@@ -76,12 +77,12 @@ const CAPTURE_METHODS = [
   {
     icon: "toggle-outline",
     label: "Control Center and the Action button",
-    desc: "On iOS 18 and later, add a Soundtracks control to Control Center or the Action button to capture or identify without opening the app first.",
+    desc: "On iOS 18 and later, add a Soundtracks control to Control Center, the Lock Screen or the Action button. Save this song saves what's playing in the Music app without opening the app. Capture a song and Identify a song open straight into capture.",
   },
   {
     icon: "musical-note-outline",
     label: "Siri and Shortcuts",
-    desc: "Say “Save this song to Soundtracks” while a song is playing in the Music app. It's saved to your Journal without opening the app, ready for your words whenever you like. It can't see Spotify. The Action button can run it too: choose Shortcut, then Save this song (instead of the Soundtracks control).",
+    desc: "Say “Save this song to Soundtracks” while a song is playing in the Music app. It's saved to your Journal without opening the app, ready for your words whenever you like. It can't see Spotify. The Action button can run it too: choose Controls (Shortcut on iOS 17), then Save this song.",
   },
 ] as const;
 
