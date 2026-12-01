@@ -1033,6 +1033,7 @@ export default function CreateMomentScreen() {
             !params.shareCandidates && !params.shareFailedUrl && params.identify !== "1" && !params.draftId
           }
           autoIdentify={params.identify === "1"}
+          lit
         />
 
         <View style={styles.dividerRow}>
