@@ -6,6 +6,7 @@ import {
   View,
   Text,
   SectionList,
+  type SectionListRenderItemInfo,
   TouchableOpacity,
   RefreshControl,
   StyleSheet,
@@ -29,7 +30,10 @@ import { useRouter } from "expo-router";
 import { useFocusEffect, useIsFocused, useNavigation } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
-import { usePlayerActions } from "@/contexts/PlayerContext";
+import { usePlayerActions, usePlayer } from "@/contexts/PlayerContext";
+import { DESIGN } from "@/lib/designVariant";
+import { GlassCaptureButton } from "@/components/GlassCaptureButton";
+import { useSafeAreaInsets as useInsetsForCapture } from "react-native-safe-area-context";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
 import { claimArrival, consumeListNotice, consumeTimelineStale, planFocusFetch } from "@/lib/timelineRefresh";
@@ -385,7 +389,7 @@ export default function TimelineScreen() {
     { key: "calendar", label: "Calendar", icon: "calendar-outline", onPress: () => chooseView("calendar") },
     { key: "map", label: "Map", icon: "map-outline", onPress: () => chooseView("map") },
   ];
-  const viewIcon = viewMode === "list" ? "list-outline" : "calendar-outline";
+  const viewIcon = viewMode === "list" ? "view-list" : "calendar-outline";
   const [viewMenuAnchor, setViewMenuAnchor] = useState<MenuAnchor | null>(null);
   const viewButtonRef = useRef<ViewInstance>(null);
   // The JS fallback, anchored under the button.
@@ -850,8 +854,9 @@ export default function TimelineScreen() {
     exitSelect();
   }, [bulkDeleting, selected, player, posthog, queryClient, userId, removeFromList, exitSelect]);
 
-  const renderMoment = useCallback(({ item }: { item: Moment }) => (
+  const renderMoment = useCallback(({ item, index, section }: SectionListRenderItemInfo<Moment>) => (
     <MomentCard
+      railShowsDay={index === 0 || section.data[index - 1]?.momentDate !== item.momentDate}
       item={item}
       allMoods={allMoods}
       onDeleted={handleCardDeleted}
@@ -862,6 +867,7 @@ export default function TimelineScreen() {
       onToggleSelect={toggleSelect}
       onOpen={handleOpenMoment}
       arriving={item.id === arrivingId}
+      dateRail
     />
   ), [allMoods, handleCardDeleted, userId, handleMenuAction, selecting, selected, toggleSelect, handleOpenMoment, arrivingId]);
 
@@ -1005,10 +1011,18 @@ export default function TimelineScreen() {
                     extraData={selected}
                     keyExtractor={(item) => item.id}
                     renderItem={renderMoment}
-                    renderSectionHeader={({ section: { title } }) => (
-                      // "November 2026", in Label and its own case (DESIGN.md).
-                      <SectionLabel style={styles.sectionHeader}>{title}</SectionLabel>
-                    )}
+                    renderSectionHeader={({ section: { title } }) => {
+                      // DESIGN PROTOTYPE (design/frame): the month as a chapter, in serif;
+                      // the year only when it isn't this one.
+                      const [month, year] = title.split(" ");
+                      const thisYear = year === String(new Date().getFullYear());
+                      return (
+                        <Text style={styles.monthHeader}>
+                          {month}
+                          {thisYear ? null : <Text style={styles.monthYear}>{"  "}{year}</Text>}
+                        </Text>
+                      );
+                    }}
                     ListHeaderComponent={listHeader}
                     onEndReached={handleLoadMore}
                     removeClippedSubviews
@@ -1115,6 +1129,9 @@ export default function TimelineScreen() {
           />
         </>
       ) : null}
+      {DESIGN.capture === "float" && !selecting ? (
+        <JournalCaptureFloat />
+      ) : null}
     </View>
   );
 }
@@ -1148,6 +1165,20 @@ function createStyles(theme: Theme) {
     sectionHeader: {
       paddingTop: theme.spacing["2xl"],
       paddingBottom: theme.spacing.xs,
+    },
+    monthHeader: {
+      fontFamily: theme.fonts.display,
+      fontSize: 28,
+      lineHeight: 34,
+      color: theme.colors.text,
+      paddingTop: theme.spacing["2xl"],
+      paddingBottom: theme.spacing.xs,
+      backgroundColor: theme.colors.background,
+    },
+    monthYear: {
+      fontFamily: theme.fonts.body,
+      fontSize: theme.fontSize.lg,
+      color: theme.colors.textTertiary,
     },
     emptyScroll: {
       flexGrow: 1,
@@ -1207,4 +1238,12 @@ function createStyles(theme: Theme) {
       paddingBottom: 110,
     },
   });
+}
+
+// DESIGN PROTOTYPE (design/frame): the floating glass + sits above the tab
+// bar, and above the mini player while one shows.
+function JournalCaptureFloat() {
+  const insets = useInsetsForCapture();
+  const { currentSong } = usePlayer();
+  return <GlassCaptureButton bottom={insets.bottom + 62 + (currentSong ? 56 : 0)} />;
 }

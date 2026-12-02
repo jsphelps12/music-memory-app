@@ -103,6 +103,10 @@ interface Props {
    * then settles to a row's. The host decides when (once, in view).
    */
   arriving?: boolean;
+  /** DESIGN PROTOTYPE (design/frame): the day in a column on the left (the Journal). */
+  dateRail?: boolean;
+  /** With dateRail: false for the second moment of a day (the column stays, empty). */
+  railShowsDay?: boolean;
 }
 
 /**
@@ -145,6 +149,8 @@ function MomentCardComponent({
   onToggleSelect,
   onOpen,
   arriving = false,
+  dateRail = false,
+  railShowsDay = true,
 }: Props) {
   const theme = useTheme();
   const router = useRouter();
@@ -391,6 +397,16 @@ function MomentCardComponent({
       accessibilityLabel={`${item.songTitle} by ${item.songArtist}${formattedDate ? `, ${formattedDate}` : ""}`}
       accessibilityState={selecting ? { selected } : undefined}
     >
+      <View style={dateRail && momentDay ? styles.railRow : undefined}>
+      {dateRail && momentDay ? (
+        <View style={styles.rail}>
+          {railShowsDay ? <>
+          <Text style={styles.railDay}>{momentDay.getDate()}</Text>
+          <Text style={styles.railWeekday}>{momentDay.toLocaleDateString("en-US", { weekday: "short" })}</Text>
+          </> : null}
+        </View>
+      ) : null}
+      <View style={dateRail && momentDay ? styles.railContent : undefined}>
       <View style={styles.header}>
         {/* Tapping the artwork plays; tapping anywhere else opens the entry. */}
         <TouchableOpacity
@@ -424,7 +440,7 @@ function MomentCardComponent({
             </Text>
           )}
         </View>
-        {formattedDate ? <Text style={styles.date}>{formattedDate}</Text> : null}
+        {formattedDate && !dateRail ? <Text style={styles.date}>{formattedDate}</Text> : null}
         {selecting ? (
           <View style={styles.selectMark}>
             {selected ? (
@@ -471,6 +487,8 @@ function MomentCardComponent({
           {moodWords ? <Text style={styles.moods} numberOfLines={1}>{moodWords}</Text> : null}
         </View>
       ) : null}
+      </View>
+      </View>
     </TouchableOpacity>
   );
 
@@ -531,6 +549,29 @@ function createStyles(theme: Theme) {
     header: {
       flexDirection: "row",
       alignItems: "center",
+    },
+    railRow: {
+      flexDirection: "row",
+    },
+    rail: {
+      width: 40,
+      marginRight: theme.spacing.md,
+      alignItems: "center",
+      paddingTop: 2,
+    },
+    railDay: {
+      fontFamily: theme.fonts.display,
+      fontSize: 26,
+      lineHeight: 30,
+      color: theme.colors.text,
+    },
+    railWeekday: {
+      ...theme.typography.meta,
+      fontSize: 12,
+      color: theme.colors.textSecondary,
+    },
+    railContent: {
+      flex: 1,
     },
     artworkButton: {
       width: 56,

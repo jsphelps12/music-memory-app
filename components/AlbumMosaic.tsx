@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { View, StyleSheet, StyleProp, ViewStyle } from "react-native";
+import { View, Text, StyleSheet, StyleProp, ViewStyle } from "react-native";
 import { Icon } from "@/components/Icon";
 import { AppImage } from "@/components/AppImage";
 import { getPublicPhotoUrl } from "@/lib/storage";
@@ -13,6 +13,8 @@ interface Props {
   /** Song artworks from the album, newest first (see fetchAlbumArtworks). */
   artworks?: string[];
   style?: StyleProp<ViewStyle>;
+  /** DESIGN PROTOTYPE (design/frame): an empty album's cover is its name, set in type. */
+  name?: string;
 }
 
 /**
@@ -20,7 +22,7 @@ interface Props {
  * (one full bleed, or a 2×2 grid from two up: lib/albumMosaic.ts), else a
  * quiet empty tile. Square; size it with `style`.
  */
-export function AlbumMosaic({ coverPhotoPath, artworks = [], style }: Props) {
+export function AlbumMosaic({ coverPhotoPath, artworks = [], style, name }: Props) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
@@ -51,8 +53,19 @@ export function AlbumMosaic({ coverPhotoPath, artworks = [], style }: Props) {
     content = <AppImage source={{ uri: face.uri }} style={StyleSheet.absoluteFill} contentFit="cover" />;
   } else {
     content = (
-      <View style={styles.empty}>
-        <Icon name="albums-outline" size={28} color={theme.colors.textSecondary} />
+      <View style={[styles.empty, name ? styles.typeCover : null]}>
+        {name ? (
+          <>
+            <Text style={styles.typeName} numberOfLines={3}>
+              {name}
+            </Text>
+            <Text style={styles.typeMeta}>
+              No songs yet
+            </Text>
+          </>
+        ) : (
+          <Icon name="albums-outline" size={28} color={theme.colors.textSecondary} />
+        )}
       </View>
     );
   }
@@ -84,6 +97,21 @@ function createStyles(theme: Theme) {
       flex: 1,
       alignItems: "center",
       justifyContent: "center",
+    },
+    typeCover: {
+      alignItems: "flex-start",
+      justifyContent: "space-between",
+      padding: theme.spacing.lg,
+    },
+    typeName: {
+      fontFamily: theme.fonts.display,
+      fontSize: 26,
+      lineHeight: 30,
+      color: theme.colors.text,
+    },
+    typeMeta: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
     },
   });
 }

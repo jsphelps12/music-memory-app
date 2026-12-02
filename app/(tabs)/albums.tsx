@@ -141,7 +141,7 @@ function AlbumTile({
       accessibilityHint="Touch and hold for options"
     >
       <View style={styles.cellArt}>
-        <AlbumMosaic coverPhotoPath={album.coverPhotoUrl} artworks={artworks} style={StyleSheet.absoluteFill} />
+        <AlbumMosaic coverPhotoPath={album.coverPhotoUrl} artworks={artworks} style={StyleSheet.absoluteFill} name={album.name} />
       </View>
       <View style={styles.cellNameRow}>
         <Text style={styles.cellName} numberOfLines={1}>

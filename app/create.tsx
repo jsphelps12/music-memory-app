@@ -17,7 +17,7 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { AppImage } from "@/components/AppImage";
 import { Button } from "@/components/Button";
 import { IconButton } from "@/components/IconButton";
-import { Chip } from "@/components/Chip";
+import { CaptureToolbar } from "@/components/CaptureToolbar";
 import * as Haptics from "expo-haptics";
 import * as Crypto from "expo-crypto";
 import type { IconName } from "@/components/Icon";
@@ -101,6 +101,14 @@ import { deleteLocalVoice, restoreDraftVoice } from "@/lib/voiceFiles";
 const EDGE_SWIPE_WIDTH = 20;
 const EDGE_SWIPE_DISTANCE = 24;
 const EDGE_SWIPE_SLOP = 20;
+
+const SET_ICONS: Record<string, IconName> = {
+  photo: "image",
+  voice: "mic",
+  mood: "happy",
+  people: "people",
+  place: "location",
+};
 
 const STARTERS = [
   { label: "It takes me back to…", text: "It takes me back to " },
@@ -1052,6 +1060,10 @@ export default function CreateMomentScreen() {
     },
   ];
 
+  const attachedWords = chips
+    .filter((c) => c.set && c.key !== "photo" && c.key !== "voice")
+    .map((c) => ({ key: c.key, label: c.label, onPress: c.onPress }));
+
   return (
     <KeyboardAvoidingView
       style={styles.container}
@@ -1104,20 +1116,16 @@ export default function CreateMomentScreen() {
           lit
         />
 
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Button
-            testID="create-full-page"
-            label="Full page"
-            icon="expand-outline"
-            variant="text"
-            tone="secondary"
-            size="pill"
-            onPress={openFullPage}
-            accessibilityLabel="Write on a full page"
-            align="center"
-          />
-        </View>
+        {/* What's attached reads in the entry, in Meta (DESIGN PROTOTYPE). */}
+        {attachedWords.length ? (
+          <View style={styles.attachedRow}>
+            {attachedWords.map((w, i) => (
+              <Text key={w.key} style={styles.attachedText} onPress={w.onPress} suppressHighlighting>
+                {i > 0 ? "  ·  " : ""}{w.label}
+              </Text>
+            ))}
+          </View>
+        ) : <View style={styles.pageGap} />}
 
         {restoredDraftAt !== null ? (
           <View style={styles.draftRow} testID="create-draft-line">
@@ -1163,15 +1171,20 @@ export default function CreateMomentScreen() {
         {reflection.trim().length === 0 && (
           <View style={styles.starters}>
             {STARTERS.map((starter) => (
-              <Chip key={starter.label} label={starter.label} onPress={() => applyStarter(starter.text)} />
+              <Text key={starter.label} style={styles.starterText} onPress={() => applyStarter(starter.text)} suppressHighlighting>
+                {starter.label}
+              </Text>
             ))}
-            <Chip
-              label="More prompts"
+            <Text
+              style={styles.starterMore}
               onPress={() => {
                 Keyboard.dismiss();
                 setPromptPickerVisible(true);
               }}
-            />
+              suppressHighlighting
+            >
+              More prompts
+            </Text>
           </View>
         )}
 
@@ -1206,28 +1219,22 @@ export default function CreateMomentScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
 
-      {/* The detail bar: quiet chip-paper pills that fill with ink once they
-          hold a value, so the bar doubles as a summary of what's attached. */}
-      <View style={[styles.detailBar, { paddingBottom: keyboardVisible ? theme.spacing.md : Math.max(insets.bottom, theme.spacing.md) }]}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="always"
-          contentContainerStyle={styles.detailBarContent}
-        >
-          {chips.map((chip) => (
-            <Chip
-              key={chip.key}
-              testID={`create-detail-${chip.key}`}
-              label={chip.label}
-              icon={chip.icon}
-              variant="filled"
-              selected={chip.set}
-              onPress={chip.onPress}
-              style={styles.detailChip}
-            />
-          ))}
-        </ScrollView>
+      {/* DESIGN PROTOTYPE (design/frame): one glass capsule of icons. */}
+      <View style={[styles.detailBar, { paddingBottom: keyboardVisible ? theme.spacing.sm : Math.max(insets.bottom, theme.spacing.md) }]}>
+        <CaptureToolbar
+          tools={chips.filter((c) => c.key !== "date" && c.key !== "album").map((c) => ({
+            key: c.key,
+            icon: c.icon,
+            setIcon: SET_ICONS[c.key],
+            label: c.label,
+            set: c.set,
+            onPress: c.onPress,
+          }))}
+          more={[
+            ...chips.filter((c) => c.key === "date" || c.key === "album").map((c) => ({ key: c.key, label: c.key === "date" ? "Date" : "Add to album", icon: c.icon, onPress: c.onPress })),
+            { key: "fullpage", label: "Write on a full page", icon: "expand-outline" as IconName, onPress: openFullPage },
+          ]}
+        />
       </View>
 
       <BottomSheet visible={detailSheet === "mood"} onClose={() => setDetailSheet(null)} title="Mood" keyboardAvoiding>
@@ -1501,7 +1508,7 @@ function createStyles(theme: Theme) {
     },
     // The writer: Newsreader at 22/33 on paper, no field chrome.
     reflectionInput: {
-      minHeight: 200,
+      minHeight: 96,
       padding: 0,
       fontFamily: theme.fonts.reading,
       fontSize: theme.fontSize.xl,
@@ -1509,10 +1516,32 @@ function createStyles(theme: Theme) {
       color: theme.colors.text,
     },
     starters: {
+      marginTop: theme.spacing.md,
+      gap: theme.spacing.sm,
+    },
+    starterText: {
+      fontFamily: theme.fonts.reading,
+      fontSize: theme.fontSize.lg,
+      color: theme.colors.textTertiary,
+    },
+    starterMore: {
+      ...theme.typography.meta,
+      fontFamily: theme.fonts.bodyMedium,
+      color: theme.colors.textSecondary,
+      marginTop: theme.spacing.xs,
+    },
+    attachedRow: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: theme.spacing.sm,
-      marginTop: theme.spacing.xs,
+      marginTop: theme.spacing.lg,
+      marginBottom: theme.spacing.xl,
+    },
+    attachedText: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
+    },
+    pageGap: {
+      height: theme.spacing.xl,
     },
     photos: {
       marginTop: theme.spacing.xl,
@@ -1524,10 +1553,7 @@ function createStyles(theme: Theme) {
       marginTop: theme.spacing.lg,
     },
     detailBar: {
-      paddingTop: theme.spacing.md,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.divider,
-      backgroundColor: theme.colors.background,
+      paddingTop: theme.spacing.sm,
     },
     detailBarContent: {
       paddingHorizontal: theme.spacing.xl,

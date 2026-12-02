@@ -1,28 +1,66 @@
-import { Tabs } from "expo-router/js-tabs";
-import { TabBar } from "@/components/TabBar";
+import { NativeTabs } from "expo-router/native-tabs";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
+import { usePlayer } from "@/contexts/PlayerContext";
+import { useTheme } from "@/hooks/useTheme";
+import { fetchPendingAlbumInviteCount, fetchSharedAlbumActivity } from "@/lib/albums";
+import { MiniPlayerAccessory } from "@/components/MiniPlayerAccessory";
+import { DESIGN } from "@/lib/designVariant";
 
-// Tabs with the bar at the bottom and no pager underneath (2026-11-20).
-//
-// Until 1.4.1 the tabs were Expo Router's TopTabs (a native pager) so a swipe
-// moved between them. Swiping between tabs went away with the three-tab
-// layout, and each tab gained its own Yours / Shared pager
-// (components/PaneSwitcher), which left a native pager nested in a native
-// pager: on a phone the outer one could lose its page position and show a
-// blank Journal (no header, only the tab bar and +) after switching tabs.
-// Plain tabs do the same job with nothing to scroll.
-//
-// lazy: Albums and Rediscover don't mount (and run their queries) behind the
-// Journal at cold start; TabBar preloads them once startup settles.
+// New moments in shared albums plus friends' invites waiting in Albums →
+// Shared: one dot, never a count.
+async function fetchAlbumsBadgeCount(userId: string): Promise<number> {
+  const [albums, invites] = await Promise.all([
+    fetchSharedAlbumActivity(userId),
+    fetchPendingAlbumInviteCount(userId).catch(() => 0),
+  ]);
+  return albums.reduce((sum, c) => sum + c.newMomentCount, 0) + invites;
+}
+
+// DESIGN PROTOTYPE (design/frame): the system tab bar (iOS 26 Liquid Glass),
+// the mini player in its bottom accessory, and capture as the separate
+// circle at the trailing end (the slot iOS gives a search tab).
 export default function TabLayout() {
+  const theme = useTheme();
+  const { user } = useAuth();
+  const { currentSong } = usePlayer();
+  const { data: albumsBadge = 0 } = useQuery({
+    queryKey: ["collectionsBadge", user?.id],
+    queryFn: () => fetchAlbumsBadgeCount(user!.id),
+    enabled: !!user,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
+
   return (
-    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, lazy: true }}>
-      {/* 2026-11-20: Journal | Albums | Rediscover. You is a pushed screen
-          (app/you.tsx) opened from the avatar on the Journal header. Route
-          names stay stable so deep links and pushes keep working: /albums
-          lands on the Albums tab. */}
-      <Tabs.Screen name="index" options={{ title: "Journal" }} />
-      <Tabs.Screen name="albums" options={{ title: "Albums" }} />
-      <Tabs.Screen name="reflections" options={{ title: "Rediscover" }} />
-    </Tabs>
+    <NativeTabs
+      tintColor={theme.colors.text}
+      minimizeBehavior="onScrollDown"
+      labelStyle={{ fontFamily: theme.fonts.bodyMedium, fontSize: 10 }}
+    >
+      {currentSong ? (
+        <NativeTabs.BottomAccessory>
+          <MiniPlayerAccessory />
+        </NativeTabs.BottomAccessory>
+      ) : null}
+      <NativeTabs.Trigger name="index">
+        <NativeTabs.Trigger.Icon sf={{ default: "book.pages", selected: "book.pages.fill" }} />
+        <NativeTabs.Trigger.Label>Journal</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="albums">
+        <NativeTabs.Trigger.Icon sf={{ default: "square.stack", selected: "square.stack.fill" }} />
+        <NativeTabs.Trigger.Label>Albums</NativeTabs.Trigger.Label>
+        {albumsBadge > 0 ? <NativeTabs.Trigger.Badge> </NativeTabs.Trigger.Badge> : null}
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="reflections">
+        <NativeTabs.Trigger.Icon sf="memories" />
+        <NativeTabs.Trigger.Label>Rediscover</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="capture" role="search" hidden={DESIGN.capture !== "slot"}>
+        <NativeTabs.Trigger.Icon sf="plus" />
+        <NativeTabs.Trigger.Label>Capture</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
   );
 }
