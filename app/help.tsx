@@ -17,17 +17,17 @@ const CAPTURE_METHODS = [
   {
     icon: "add",
     label: "The + button",
-    desc: "At the bottom of your Journal. Search for any song by title or artist. If Apple Music is already playing, the song is filled in for you.",
+    desc: "The round + beside the tabs, on every tab. Search for any song by title or artist. If Apple Music is already playing, the song is filled in for you.",
   },
   {
     icon: "list-outline",
-    label: "Hold the + button",
-    desc: "On your Journal, start from Identify, Search, Last week, Your day or From before, or pick up a draft.",
+    label: "More ways to start",
+    desc: "While capture is still blank, tap More ways to start to begin from Last week, Your day or From before, or pick up a draft.",
   },
   {
     icon: "pencil-outline",
     label: "Drafts",
-    desc: "Close capture with something written and you can keep it as a draft. Hold + and choose Continue a draft to finish it.",
+    desc: "Close capture with something written and you can keep it as a draft. Tap +, then More ways to start, and choose Continue a draft to finish it.",
   },
   {
     icon: "ear-outline",
@@ -42,7 +42,7 @@ const CAPTURE_METHODS = [
   {
     icon: "journal-outline",
     label: "Your day",
-    desc: "Hold + and choose Your day (Apple) to pick from Apple's Journaling Suggestions: a song you played, photos, a place you went, who you were with. Capture opens with them filled in; nothing is saved until you do. On iOS 17.2 and later.",
+    desc: "Tap +, then More ways to start, and choose Your day (Apple) to pick from Apple's Journaling Suggestions: a song you played, photos, a place you went, who you were with. Capture opens with them filled in; nothing is saved until you do. On iOS 17.2 and later.",
   },
   {
     icon: "time-outline",

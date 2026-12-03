@@ -8,7 +8,7 @@ import { usePlayer } from "@/contexts/PlayerContext";
 import { useTheme } from "@/hooks/useTheme";
 import { fetchPendingAlbumInviteCount, fetchSharedAlbumActivity } from "@/lib/albums";
 import { MiniPlayerAccessory } from "@/components/MiniPlayerAccessory";
-import { DESIGN } from "@/lib/designVariant";
+import { useJournalSelecting } from "@/lib/journalSelecting";
 
 // New moments in shared albums plus friends' invites waiting in Albums →
 // Shared: one dot, never a count.
@@ -26,9 +26,11 @@ const IOS_MAJOR = Platform.OS === "ios" ? parseInt(String(Platform.Version), 10)
 const HAS_ACCESSORY = IOS_MAJOR >= 26;
 const CLASSIC_TAB_BAR = 49;
 
-// DESIGN PROTOTYPE (design/frame): the system tab bar (iOS 26 Liquid Glass),
-// the mini player in its bottom accessory, and capture as the separate
-// circle at the trailing end (the slot iOS gives a search tab).
+// Tabs (build 22, "the frame"): the system tab bar, so iOS 26 draws it in
+// Liquid Glass and shrinks it on scroll; the mini player in its bottom
+// accessory (where Apple Music's sits); capture as the separate circle at the
+// trailing end, the slot iOS gives a search tab (app/(tabs)/capture.tsx).
+// Journal | Albums | Rediscover; You stays a pushed screen from the avatar.
 export default function TabLayout() {
   const theme = useTheme();
   const { user } = useAuth();
@@ -43,11 +45,14 @@ export default function TabLayout() {
   });
 
   const insets = useSafeAreaInsets();
+  // Select mode's bar has the bottom to itself (lib/journalSelecting.ts).
+  const journalSelecting = useJournalSelecting();
   return (
     <View style={styles.root}>
     <NativeTabs
       tintColor={theme.colors.text}
       minimizeBehavior="onScrollDown"
+      hidden={journalSelecting}
       labelStyle={{ fontFamily: theme.fonts.bodyMedium, fontSize: 10 }}
     >
       {currentSong && HAS_ACCESSORY ? (
@@ -55,20 +60,20 @@ export default function TabLayout() {
           <MiniPlayerAccessory />
         </NativeTabs.BottomAccessory>
       ) : null}
-      <NativeTabs.Trigger name="index">
+      <NativeTabs.Trigger name="index" testID="tab-journal">
         <NativeTabs.Trigger.Icon sf={IOS_MAJOR >= 17 ? { default: "book.pages", selected: "book.pages.fill" } : { default: "book.closed", selected: "book.closed.fill" }} />
         <NativeTabs.Trigger.Label>Journal</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="albums">
+      <NativeTabs.Trigger name="albums" testID="tab-albums">
         <NativeTabs.Trigger.Icon sf={{ default: "rectangle.stack", selected: "rectangle.stack.fill" }} />
         <NativeTabs.Trigger.Label>Albums</NativeTabs.Trigger.Label>
         {albumsBadge > 0 ? <NativeTabs.Trigger.Badge> </NativeTabs.Trigger.Badge> : null}
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="reflections">
+      <NativeTabs.Trigger name="reflections" testID="tab-rediscover">
         <NativeTabs.Trigger.Icon sf="memories" />
         <NativeTabs.Trigger.Label>Rediscover</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="capture" role="search" hidden={DESIGN.capture !== "slot"}>
+      <NativeTabs.Trigger name="capture" role="search" testID="tab-create" accessibilityLabel="Capture a song">
         <NativeTabs.Trigger.Icon sf="plus" />
         <NativeTabs.Trigger.Label>Capture</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>

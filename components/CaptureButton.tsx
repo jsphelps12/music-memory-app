@@ -76,7 +76,7 @@ function createStyles(theme: Theme) {
       ...theme.shadows.float,
       zIndex: 10,
     },
-    // design/frame: Liquid Glass like the tab bar's + (iOS 26+).
+    // Liquid Glass like the tab bar's + (iOS 26+).
     captureGlass: {
       width: 56,
       height: 56,

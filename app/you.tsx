@@ -366,7 +366,7 @@ export default function YouScreen() {
           </Pressable>
         ) : null}
 
-        {/* DESIGN PROTOTYPE (design/frame): each year as a tile set in type. */}
+        {/* Each year as a tile set in type. */}
         {reviewYears.length > 0 ? (
           <View style={styles.yearTiles}>
             {reviewYears.map(({ year, count }) => (
@@ -388,7 +388,7 @@ export default function YouScreen() {
           </View>
         ) : null}
 
-        {/* DESIGN PROTOTYPE (design/frame): friends as faces, the link as a button. */}
+        {/* Friends as faces, the link as a button. */}
         <View style={styles.friendsBlock}>
           <SectionLabel>Friends</SectionLabel>
           <Pressable

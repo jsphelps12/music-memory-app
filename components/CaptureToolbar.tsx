@@ -15,8 +15,7 @@ export interface CaptureTool {
   onPress: () => void;
 }
 
-// DESIGN PROTOTYPE (design/frame): capture's details as one glass capsule of
-// icons (Apple Journal's compose bar), nothing scrolling and nothing cut off.
+// Capture's details as one glass capsule of icons (Apple Journal's compose bar), nothing scrolling and nothing cut off.
 // An icon goes ink and filled once it holds something; what it holds reads
 // in the entry itself, not in the bar. "…" has the rest.
 export function CaptureToolbar({ tools, more }: { tools: CaptureTool[]; more: MomentMenuItem[] }) {

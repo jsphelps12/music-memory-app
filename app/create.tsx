@@ -982,11 +982,6 @@ export default function CreateMomentScreen() {
     setDetailSheet(sheet);
   };
 
-  const applyStarter = (text: string) => {
-    Haptics.selectionAsync();
-    replaceReflection(text, true);
-  };
-
   const moodLabel = (value: string) =>
     [...MOODS, ...(profile?.customMoods ?? [])].find((m) => m.value === value)?.label ?? value;
 
@@ -1120,7 +1115,7 @@ export default function CreateMomentScreen() {
           lit
         />
 
-        {/* What's attached reads in the entry, in Meta (DESIGN PROTOTYPE). */}
+        {/* What's attached reads in the entry, in Meta. */}
         {attachedWords.length ? (
           <View style={styles.attachedRow}>
             {attachedWords.map((w, i) => (
@@ -1172,10 +1167,11 @@ export default function CreateMomentScreen() {
           onChangeText={setReflection}
         />
 
-        {/* DESIGN PROTOTYPE (design/frame): the other ways in (drafts, Last
+        {/* The other ways in (drafts, Last
             week, From before, Your day), while capture is still blank. */}
         {!song && reflection.trim().length === 0 && !params.draftId ? (
           <Text
+            testID="create-more-ways"
             style={styles.startFrom}
             onPress={() => {
               Keyboard.dismiss();
@@ -1222,7 +1218,7 @@ export default function CreateMomentScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
 
-      {/* DESIGN PROTOTYPE (design/frame): one glass capsule of icons. */}
+      {/* One glass capsule of icons. */}
       <View style={[styles.detailBar, { paddingBottom: keyboardVisible ? theme.spacing.sm : Math.max(insets.bottom, theme.spacing.md) }]}>
         <CaptureToolbar
           tools={[
@@ -1530,26 +1526,11 @@ function createStyles(theme: Theme) {
       lineHeight: theme.fontSize.xl * 1.5,
       color: theme.colors.text,
     },
-    starters: {
-      marginTop: theme.spacing.md,
-      gap: theme.spacing.sm,
-    },
     startFrom: {
       ...theme.typography.meta,
       fontFamily: theme.fonts.bodyMedium,
       color: theme.colors.textSecondary,
       marginTop: theme.spacing.lg,
-    },
-    starterText: {
-      fontFamily: theme.fonts.reading,
-      fontSize: theme.fontSize.lg,
-      color: theme.colors.textTertiary,
-    },
-    starterMore: {
-      ...theme.typography.meta,
-      fontFamily: theme.fonts.bodyMedium,
-      color: theme.colors.textSecondary,
-      marginTop: theme.spacing.xs,
     },
     attachedRow: {
       flexDirection: "row",

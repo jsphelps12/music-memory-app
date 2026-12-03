@@ -229,7 +229,7 @@ export default function InsightsScreen() {
         testID="insights"
       >
         {!enough ? <Text style={styles.empty}>Insights show up as your journal grows.</Text> : null}
-        {/* DESIGN PROTOTYPE (design/frame): the page opens with a sentence, not a stat row. */}
+        {/* The page opens with a sentence, not a stat row. */}
         {insights && enough ? <Text style={styles.hero}>{heroLine(insights.moments, insightsSummary(insights))}</Text> : null}
 
         {enough && artists.length > 0 ? (

@@ -68,7 +68,7 @@ export function CaptureMenu({
   visible: boolean;
   onClose: () => void;
   drafts: readonly CaptureDraft[];
-  /** Opened from inside a blank capture (design/frame): a choice replaces it, and Identify / Search are already there. */
+  /** Opened from inside a blank capture: a choice replaces it, and Identify / Search are already there. */
   inCapture?: boolean;
 }) {
   const router = useRouter();

@@ -40,13 +40,18 @@ env:
       id: "journal-empty-capture"
     timeout: 10000
 
-# --- Long-press + → Continue a draft ----------------------------------------
-# By id: the + now lives in a layer whose bounds contain it
-# (components/TabBar.tsx), so its accessibility frame is where it is drawn.
-# Until build 12's OTA of 2026-11-18 it overflowed the tab bar and was
-# long-pressed here by screen position instead.
-- longPressOn:
+# --- + → More ways to start → Continue a draft -------------------------------
+# Build 22: the + is the tab bar's trailing circle (a native tab item, matched
+# by its accessibility identifier) and can't be held, so the ways in live in a
+# blank capture behind "More ways to start".
+- tapOn:
     id: "tab-create"
+- extendedWaitUntil:
+    visible:
+      id: "create-more-ways"
+    timeout: 10000
+- tapOn:
+    id: "create-more-ways"
 - extendedWaitUntil:
     visible:
       id: "capture-menu-continue-draft"
@@ -79,17 +84,26 @@ env:
       id: "journal-empty-capture"
     timeout: 10000
 
-- longPressOn:
+- tapOn:
     id: "tab-create"
 - extendedWaitUntil:
     visible:
-      id: "capture-menu-identify"
+      id: "create-more-ways"
+    timeout: 10000
+- tapOn:
+    id: "create-more-ways"
+- extendedWaitUntil:
+    visible:
+      id: "capture-menu-last-week"
     timeout: 5000
 - assertNotVisible:
     id: "capture-menu-continue-draft"
 - waitForAnimationToEnd
 - takeScreenshot: 04-start-from-no-draft
 - tapOn: "Done"
+- waitForAnimationToEnd
+- tapOn:
+    id: "create-close"
 - waitForAnimationToEnd
 
 # A plain capture opens blank now, and closing it with nothing written
@@ -160,8 +174,14 @@ env:
       id: "journal-empty-capture"
     timeout: 10000
 
-- longPressOn:
+- tapOn:
     id: "tab-create"
+- extendedWaitUntil:
+    visible:
+      id: "create-more-ways"
+    timeout: 10000
+- tapOn:
+    id: "create-more-ways"
 - extendedWaitUntil:
     visible: "Continue a draft, 2 drafts"
     timeout: 5000

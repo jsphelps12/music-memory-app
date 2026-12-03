@@ -728,7 +728,7 @@ export default function ReflectionsScreen() {
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>From {rewindLabel}</Text>
               </View>
-              {/* DESIGN PROTOTYPE (design/frame): a shelf of covers to flip through. */}
+              {/* A shelf of covers to flip through. */}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -765,7 +765,7 @@ export default function ReflectionsScreen() {
           {browseRows.length > 0 && (
             <View style={styles.sectionSpaced}>
               <Text style={styles.sectionTitle}>Browse by</Text>
-              {/* DESIGN PROTOTYPE (design/frame): tiles, not settings rows. */}
+              {/* Tiles, not settings rows. */}
               <View style={styles.browseTiles}>
                 {browseRows.map((row) => (
                   <Pressable

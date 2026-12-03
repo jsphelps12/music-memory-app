@@ -1299,7 +1299,7 @@ function MomentPage({
 
             {/* With photos the song steps back to a compact row; without, the
                 title leads. Title, artist and album each open their pages. */}
-            {/* DESIGN PROTOTYPE (design/frame): the day heads the entry, like a journal page. */}
+            {/* The day heads the entry, like a journal page. */}
             {(moment.momentDate || moment.timeOfDay || moment.location) ? (
               <Text style={[styles.whenLine, styles.whenLineTop]}>
                 {formatWhen(moment.momentDate, moment.timeOfDay ?? null, moment.location ?? null)}

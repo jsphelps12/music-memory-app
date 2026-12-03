@@ -31,7 +31,7 @@ interface Props extends Omit<TextInputProps, "style"> {
    * "The Who's Speaking Rule"), e.g. editing a reflection.
    */
   variant?: "ui" | "reading";
-  /** "search" (design/frame): a capsule with no focus edge, like the system search field. */
+  /** "search": a capsule with no focus edge, like the system search field. */
   shape?: "field" | "search";
   containerStyle?: StyleProp<ViewStyle>;
 }

@@ -30,10 +30,7 @@ import { useRouter } from "expo-router";
 import { useFocusEffect, useIsFocused, useNavigation } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
-import { usePlayerActions, usePlayer } from "@/contexts/PlayerContext";
-import { DESIGN } from "@/lib/designVariant";
-import { GlassCaptureButton } from "@/components/GlassCaptureButton";
-import { useSafeAreaInsets as useInsetsForCapture } from "react-native-safe-area-context";
+import { usePlayerActions } from "@/contexts/PlayerContext";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
 import { claimArrival, consumeListNotice, consumeTimelineStale, planFocusFetch } from "@/lib/timelineRefresh";
@@ -86,7 +83,6 @@ import {
 } from "@/lib/momentSelection";
 import { invalidateMomentCaches } from "@/lib/cacheInvalidation";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SectionLabel } from "@/components/SectionLabel";
 import { Icon } from "@/components/Icon";
 import { CalendarView, type CalendarMoment } from "@/components/CalendarView";
 import { EmptyState } from "@/components/EmptyState";
@@ -389,7 +385,7 @@ export default function TimelineScreen() {
     { key: "calendar", label: "Calendar", icon: "calendar-outline", onPress: () => chooseView("calendar") },
     { key: "map", label: "Map", icon: "map-outline", onPress: () => chooseView("map") },
   ];
-  const viewIcon = viewMode === "list" ? "view-list" : "calendar-outline";
+  const viewIcon = viewMode === "list" ? "reorder-two-outline" : "calendar-outline";
   const [viewMenuAnchor, setViewMenuAnchor] = useState<MenuAnchor | null>(null);
   const viewButtonRef = useRef<ViewInstance>(null);
   // The JS fallback, anchored under the button.
@@ -1012,7 +1008,7 @@ export default function TimelineScreen() {
                     keyExtractor={(item) => item.id}
                     renderItem={renderMoment}
                     renderSectionHeader={({ section: { title } }) => {
-                      // DESIGN PROTOTYPE (design/frame): the month as a chapter, in serif;
+                      // The month as a chapter, in serif;
                       // the year only when it isn't this one.
                       const [month, year] = title.split(" ");
                       const thisYear = year === String(new Date().getFullYear());
@@ -1129,9 +1125,6 @@ export default function TimelineScreen() {
           />
         </>
       ) : null}
-      {DESIGN.capture === "float" && !selecting ? (
-        <JournalCaptureFloat />
-      ) : null}
     </View>
   );
 }
@@ -1240,10 +1233,3 @@ function createStyles(theme: Theme) {
   });
 }
 
-// DESIGN PROTOTYPE (design/frame): the floating glass + sits above the tab
-// bar, and above the mini player while one shows.
-function JournalCaptureFloat() {
-  const insets = useInsetsForCapture();
-  const { currentSong } = usePlayer();
-  return <GlassCaptureButton bottom={insets.bottom + 62 + (currentSong ? 56 : 0)} />;
-}

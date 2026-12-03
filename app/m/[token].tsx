@@ -18,6 +18,7 @@ import { Theme } from "@/constants/theme";
 import { MOODS } from "@/constants/Moods";
 import { moodWords } from "@/lib/moodLabels";
 import { Button } from "@/components/Button";
+import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { AppImage } from "@/components/AppImage";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
@@ -174,7 +175,12 @@ export default function SharedMomentLinkScreen() {
         {state === "error" ? (
           <ErrorState message={error} onRetry={load} onBack={close} />
         ) : (
-          <ErrorState message="This link doesn't work anymore. It may have been turned off." onBack={close} />
+          <EmptyState
+            icon="link-outline"
+            title="This link doesn't work anymore"
+            subtitle="It may have been turned off."
+            action={{ label: "Go back", onPress: close }}
+          />
         )}
       </View>
     );

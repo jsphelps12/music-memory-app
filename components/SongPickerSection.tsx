@@ -3,7 +3,6 @@ import { usePostHog } from "posthog-react-native";
 import { View, Text, Pressable, TouchableOpacity, ActivityIndicator, StyleSheet } from "react-native";
 import { AppImage } from "@/components/AppImage";
 import { SongArtLight } from "@/components/ArtLight";
-import { Button } from "@/components/Button";
 import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
 import { useRouter } from "expo-router";
@@ -207,6 +206,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
         <View style={styles.headMain}>
       {song ? (
             <Pressable
+              testID="create-change-song"
               style={({ pressed }) => [styles.songRow, pressed && styles.pressed]}
               onPress={goToSongSearch}
               accessibilityRole="button"
@@ -232,6 +232,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
             </Pressable>
           ) : (
             <Pressable
+              testID="create-select-song"
               style={({ pressed }) => [styles.songRow, pressed && styles.pressed]}
               onPress={goToSongSearch}
               accessibilityRole="button"
@@ -247,7 +248,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
             </Pressable>
           )}
         </View>
-        {/* DESIGN PROTOTYPE (design/frame): the song row changes the song;
+        {/* The song row changes the song;
             Identify is one round button beside it. */}
         <TouchableOpacity
           testID="create-identify"

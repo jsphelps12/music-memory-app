@@ -200,9 +200,9 @@ export default function SongSearchScreen() {
   }
 
   return (
-    // design/frame: the results end where the keyboard starts.
+    // The results end where the keyboard starts.
     <KeyboardAvoidingView style={styles.container} behavior="padding">
-      {/* DESIGN PROTOTYPE (design/frame): iOS search: the field and Cancel on one row. */}
+      {/* IOS search: the field and Cancel on one row. */}
       <View style={[styles.searchRow, { paddingTop: insets.top + 8 }]}>
         <TextField
           testID="song-search-input"

@@ -13,7 +13,7 @@ interface Props {
   /** Song artworks from the album, newest first (see fetchAlbumArtworks). */
   artworks?: string[];
   style?: StyleProp<ViewStyle>;
-  /** DESIGN PROTOTYPE (design/frame): an empty album's cover is its name, set in type. */
+  /** An empty album's cover is its name, set in type. */
   name?: string;
 }
 

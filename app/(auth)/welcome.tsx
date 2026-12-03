@@ -5,7 +5,6 @@ import * as Haptics from "expo-haptics";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon } from "@/components/Icon";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
@@ -15,20 +14,6 @@ import { Button } from "@/components/Button";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ICON = require("@/assets/images/app-icon.png");
 
-const FEATURES = [
-  {
-    icon: "musical-notes-outline" as const,
-    text: "Search and save the songs that matter",
-  },
-  {
-    icon: "journal-outline" as const,
-    text: "Write reflections tied to each song",
-  },
-  {
-    icon: "time-outline" as const,
-    text: "Build a timeline of musical memories",
-  },
-];
 
 export default function WelcomeScreen() {
   const router = useRouter();
@@ -64,28 +49,15 @@ export default function WelcomeScreen() {
 
         <Text style={styles.title}>Soundtracks</Text>
         <Text style={styles.tagline}>
-          Capture the songs behind your memories
+          Keep the songs behind your memories.
         </Text>
 
-        <View style={styles.features}>
-          {FEATURES.map((feature) => (
-            <View key={feature.icon} style={styles.featureRow}>
-              <Icon
-                name={feature.icon}
-                size={22}
-                color={theme.colors.textSecondary}
-                style={styles.featureIcon}
-              />
-              <Text style={styles.featureText}>{feature.text}</Text>
-            </View>
-          ))}
-        </View>
       </View>
 
       <View style={[styles.bottom, { paddingBottom: insets.bottom + theme.spacing.xl }]}>
         {appleAvailable && (
           <AppleAuthentication.AppleAuthenticationButton
-            buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
+            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
             buttonStyle={
               theme.isDark
                 ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
@@ -99,7 +71,11 @@ export default function WelcomeScreen() {
 
         {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
 
-        <Button label="Get started" onPress={() => router.replace("/(auth)/sign-up")} />
+        <Button
+          label="Continue with email"
+          variant={appleAvailable ? "secondary" : "primary"}
+          onPress={() => router.replace("/(auth)/sign-up")}
+        />
 
         <TouchableOpacity
           onPress={() => router.replace("/(auth)/sign-in")}
@@ -141,10 +117,12 @@ function createStyles(theme: Theme) {
       marginBottom: theme.spacing.sm,
     },
     tagline: {
-      ...theme.typography.body,
+      fontFamily: theme.fonts.reading,
+      fontSize: theme.fontSize.xl,
+      lineHeight: theme.fontSize.xl * 1.4,
       color: theme.colors.textSecondary,
       textAlign: "center",
-      marginBottom: theme.spacing["4xl"],
+      marginTop: theme.spacing.sm,
     },
     features: {
       alignSelf: "stretch",

@@ -8,6 +8,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { Button } from "@/components/Button";
+import { EmptyState } from "@/components/EmptyState";
 import { getPublicPhotoUrl } from "@/lib/storage";
 import { friendlyError } from "@/lib/errors";
 import { useQueryClient } from "@tanstack/react-query";
@@ -143,12 +144,12 @@ export default function FriendInviteScreen() {
       {state === "error" && <ErrorState message={error} onRetry={loadProfile} onBack={handleClose} />}
 
       {state === "not_found" && (
-        <View style={styles.center}>
-          <Icon name="link-outline" size={40} color={theme.colors.textSecondary} />
-          <Text style={[styles.title, styles.titleSpaced]}>This link doesn&apos;t work anymore</Text>
-          <Text style={styles.sub}>Ask your friend to send you a new one.</Text>
-          <Button label="Go back" onPress={handleClose} />
-        </View>
+        <EmptyState
+          icon="link-outline"
+          title="This link doesn't work anymore"
+          subtitle="Ask your friend to send you a new one."
+          action={{ label: "Go back", onPress: handleClose }}
+        />
       )}
 
       {state === "already_self" && (

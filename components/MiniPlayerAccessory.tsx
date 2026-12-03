@@ -10,7 +10,7 @@ import { useArtLightStrength } from "@/hooks/useArtLightStrength";
 import { artworkUrlAtSize } from "@/lib/itunes";
 import { Theme } from "@/constants/theme";
 
-// DESIGN PROTOTYPE (design/frame): the mini player inside the tab bar's
+// The mini player inside the tab bar's
 // bottom accessory (the glass capsule Apple Music uses). The system draws
 // the glass; this draws the song on it, lit by its cover. "inline" is the
 // smaller form beside a minimized tab bar.

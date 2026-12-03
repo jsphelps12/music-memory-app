@@ -424,7 +424,7 @@ export default function AlbumDetailScreen() {
 
       {/* Square artwork, lifted (the shadow sits on a wrapper so the
           mosaic's clipping doesn't cut it off) */}
-      {/* DESIGN PROTOTYPE (design/frame): an empty album's cover is the
+      {/* An empty album's cover is the
           place the first song goes. */}
       {artworks.length === 0 && !collection?.coverPhotoUrl && collection && canAdd ? (
         <Pressable

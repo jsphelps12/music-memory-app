@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { Stack, useRouter } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
-import { Button } from "@/components/Button";
+import { EmptyState } from "@/components/EmptyState";
 
 export default function NotFoundScreen() {
   const theme = useTheme();
@@ -12,16 +12,13 @@ export default function NotFoundScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title: "Not found" }} />
+      <Stack.Screen options={{ title: "Not found", headerShown: false }} />
       <View style={styles.container}>
-        <Text style={styles.title}>This page doesn&apos;t exist</Text>
-        <Text style={styles.body}>The link may be old, or the page has moved.</Text>
-        <Button
-          label="Go to your journal"
-          onPress={() => router.replace("/")}
-          fullWidth={false}
-          align="center"
-          style={styles.button}
+        <EmptyState
+          icon="link-outline"
+          title="This page doesn't exist"
+          subtitle="The link may be old, or the page has moved."
+          action={{ label: "Go to your journal", onPress: () => router.replace("/") }}
         />
       </View>
     </>

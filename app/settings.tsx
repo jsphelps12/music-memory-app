@@ -334,7 +334,7 @@ function createStyles(theme: Theme) {
     groupLabelSpaced: {
       marginTop: theme.spacing["2xl"],
     },
-    // design/frame: each group a rounded card, like iOS Settings.
+    // Each group a rounded card, like iOS Settings.
     list: {
       backgroundColor: theme.colors.fill,
       borderRadius: theme.radii.lg,

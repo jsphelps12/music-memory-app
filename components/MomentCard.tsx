@@ -103,7 +103,7 @@ interface Props {
    * then settles to a row's. The host decides when (once, in view).
    */
   arriving?: boolean;
-  /** DESIGN PROTOTYPE (design/frame): the day in a column on the left (the Journal). */
+  /** The day in a column on the left (the Journal). */
   dateRail?: boolean;
   /** With dateRail: false for the second moment of a day (the column stays, empty). */
   railShowsDay?: boolean;
