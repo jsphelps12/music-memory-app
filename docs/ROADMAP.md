@@ -551,7 +551,29 @@ The starred ones bring the app to you, which serves the north star:
   stock Camera reads, or the custom mark plus a short URL under it. Each
   code maps to the moment's existing share token.
 
-## Where things stand (2026-11-26)
+## Where things stand (2026-12-03)
+
+- **Store:** 1.4.1 (build 16) live, OTAs from `main`. **1.5.0 build 21**
+  (runtime `5f681df2…`) is on TestFlight and passed Josh's device checks,
+  but Josh held submission until the UX/UI pass was done.
+- **The frame (build 22, `design/frame` → `native/1.5`, 2026-12-02/03):**
+  every screen reviewed against Apple Journal, Day One, Apple Music, Retro,
+  Threads and the HIG, and rebuilt where it fell short: the system tab bar
+  (Liquid Glass on iOS 26) with capture as its trailing circle and the mini
+  player as its bottom accessory; one SF Symbols family; the Journal's
+  serif months and day column; capture's glass toolbar (prompts in it,
+  details read in the entry, "More ways to start" instead of holding +);
+  song search (capsule field, top result, list above the keyboard); You,
+  Insights and Rediscover as pages, not settings rows; real glass buttons;
+  the dashed "Add the first song" album; grouped Settings; Apple first on
+  sign-in; one link-error pattern. Same native fingerprint as build 21: no
+  new native code, but it ships as build 22 so the reviewed binary carries
+  it. Not seen yet: onboarding (needs a fresh account) and the pre-iOS 26
+  fallbacks (the classic tab bar and the floating mini player).
+- **Next, in order:** Josh's device pass on build 22 → App Store privacy
+  label adds Audio Data → What's New → submit 1.5.
+
+## Where things stood (2026-11-26)
 
 - **Store:** 1.4.1 (build 16) live since 2026-11-23, with OTAs from `main`
   (by hand, `scripts/publish-ota.sh`). The min-build gate is 16 on

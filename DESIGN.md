@@ -246,7 +246,7 @@ Flat by default, with depth by tonal step: paper, deep paper, raised white; nigh
 ### Shadow Vocabulary
 - **Segment lift** (`0 1px 2px rgba(0,0,0,0.08)`, none in dark): the selected segment in a segmented control.
 - **Card hint** (`0 1px 4px rgba(0,0,0,0.08)`): the theme's card shadow; rarely used now that rows replaced cards.
-- **Float** (`0 8px 12px rgba(0,0,0,0.2)`, 0.5 in dark; `theme.shadows.float`): things that hover over the page: the capture button, the tab bar, the mini player, a card over the map.
+- **Float** (`0 8px 12px rgba(0,0,0,0.2)`, 0.5 in dark; `theme.shadows.float`): things that hover over the page and aren't glass: menus, a card over the map, the mini player before iOS 26.
 - **Artwork lift** (`0 18px 24px rgba(0,0,0,0.25)`, 0.5 in dark; `theme.shadows.artworkLift`): album artwork shown large on an entry, an album's cover, the share card.
 - **Device** (`inset 0 0 0 1.5px #3b3a40, 0 2px 4px rgba(0,0,0,0.18), 0 34px 70px -18px rgba(0,0,0,0.55)`): the iPhone drawn on web.
 - **Night scrim** (gradients of `rgba(14,11,10,0.08 to 0.94)`): over photographs so night text holds contrast; directional on wide screens, near-solid on small.
@@ -257,7 +257,7 @@ Flat by default, with depth by tonal step: paper, deep paper, raised white; nigh
 
 ## Shapes
 
-Gently rounded, never sharp and never bubbly. Artwork thumbnails and photo tiles use 6 to 10px corners (`sm` 8px typical); search fields and quiet panels 12px (`md`); full-width primary buttons 14px (`button`); bottom sheets round only their top corners at 20px (`lg`). Anything compact and tappable (chips, the save pill, the capture button, segmented controls, glass buttons over imagery) is a full pill or circle. Dots are 8px circles. Borders are hairlines; the only heavier rule is a 2px ink top border that heads a tracklist.
+Gently rounded, never sharp and never bubbly. Artwork thumbnails and photo tiles use 6 to 10px corners (`sm` 8px typical); quiet panels and form fields 12px (`md`); search fields are capsules; full-width primary buttons 14px (`button`); bottom sheets round only their top corners at 20px (`lg`). Anything compact and tappable (chips, the save pill, the capture button, segmented controls, glass buttons over imagery) is a full pill or circle. Dots are 8px circles. Borders are hairlines; the only heavier rule is a 2px ink top border that heads a tracklist.
 
 ## Components
 
@@ -282,7 +282,7 @@ Type roles come from `theme.typography` (headline, title, reading, body, bodyStr
 Quiet, solid, ink.
 - **Shape:** full-width primary at 14px radius and 52px tall; header actions (Save) are pills, 18px horizontal padding.
 - **Primary:** ink fill with paper text in DM Sans 600 at 15 to 16px; inverts to Night Button with near-black text in dark mode.
-- **Capture:** a 60px ink circle floating above the tab bar on the right, with the Float shadow. The app's one persistent call to action.
+- **Capture:** the round glass + at the trailing end of the tab bar (the slot iOS gives search), on every tab: the app's one persistent call to action. Inside an album it floats on the lower right as a 56px glass circle (`CaptureButton`). Never a solid ink disc with a shadow (the Material floating button it replaced, build 22).
 - **Disabled:** 0.6 opacity. Button-embedded spinners take the button's text color; all other spinners are Graphite, never terracotta.
 - **Text links:** inherit color, 1px underline offset 3px; on night, underline at 40% then full on hover.
 
@@ -294,6 +294,18 @@ Quiet, solid, ink.
 ### Entry Row (signature)
 The core unit of the journal. Full width, 16px vertical padding, hairline bottom divider. Artwork thumbnail at 8px radius, song in Body Strong with artist in Graphite, the reflection in Newsreader, then Meta (date, contributor, mood words in Umber Gray). On web the same row becomes a two-column ruled list: a short descriptor left, song, reflection at reading size, and date right.
 
+### Journal (build 22)
+Months are chapters: the month in DM Serif at 28px ("November"), the year beside it in Umber Gray only when it isn't this one. Each row carries its day in a column on the left (the day in DM Serif, the weekday in Meta), only on the first moment of that day; lists that span years (browse, search, Shared) keep the date on the right instead.
+
+### Capture (build 22)
+The page is the song, then the writing. The song row changes the song; Identify is one round Fill button beside it. Details live in one glass capsule of icons above the keyboard (`CaptureToolbar`): prompts (lightbulb), photo, part, voice, mood, people, place, then "…" for date, album and the full-page writer. Nothing scrolls sideways and nothing is cut off. An icon goes ink and filled once it holds something, and what it holds reads in the entry as a Meta line under the song ("Nostalgic · With Sam"), not in the bar. While capture is blank, "More ways to start" opens the other ways in (drafts, Last week, From before, Your day).
+
+### Empty states and errors
+Empty is structure, not an illustration: an empty album's cover is a dashed "Add the first song" tile; an empty album in the grid shows its name in serif as its cover. Broken links, missing pages and the like share `EmptyState`: an icon, a serif title, one line, one button.
+
+### Search
+A capsule field (`TextField shape="search"`), no focus edge, with Cancel beside it on one row. Results end where the keyboard starts; the first is a larger "Top result". Covers carry no play badge until that one is loading or playing.
+
 ### Tracklist
 A shared album shown as a record's tracklist: 2px ink top rule, serif title with a Meta count ("4 songs · 4 people"), numbered rows in tabular figures, song then artist, and the contributor's words in Newsreader.
 
@@ -303,7 +315,9 @@ A shared album shown as a record's tracklist: 2px ink top rule, serif title with
 - **Focus (web):** 2px terracotta outline, 4px offset, 6px radius.
 
 ### Navigation
-- **Tab bar:** paper ground, hairline top border, four slots with 11px DM Sans labels (500, 600 when active); active in ink, inactive in warm gray. New activity is an 8px terracotta dot on the icon, never a count.
+- **Tab bar (build 22):** the system tab bar (`NativeTabs`): Liquid Glass on iOS 26, which floats clear of the home indicator and shrinks to the current tab while you scroll down; the classic bar before iOS 26. Three tabs (Journal, Albums, Rediscover) in SF Symbols, filled when selected, tinted ink; capture is the separate circle. New activity is a badge on Albums, never a count in the label.
+- **Mini player:** in the tab bar's bottom accessory, Apple Music's slot (`MiniPlayerAccessory`): cover, song, artist, play/pause and ✕, a hairline of progress, lit by the cover. Beside a minimized bar it shrinks to cover, song and play. Before iOS 26 it floats above the classic bar (`MiniPlayer`).
+- **Glass:** `IconButton variant="glass"`, the capture circle and capture's toolbar use real Liquid Glass (`expo-glass-effect`) where the system has it, and the old frosted paper disc before iOS 26. Glass is for controls that float; content stays on paper.
 - **Web nav:** the app icon tile (30px, 22.5% corners) beside the serif wordmark (24px DM Serif Display), on the night hero. Once the hero scrolls away, a frosted paper bar slides in with the same lockup and the App Store badge.
 - **Record mark (web):** the icon's record (ink disc, terracotta label, serif S) drawn without its tile. The hero shows it sliding out of a song's sleeve; keep the S label visible whenever it appears.
 - **Surfaces:** every surface is a full screen or a compact bottom sheet sized to content (Deep Paper, 20px top radius, grabber in Edge). No page-sheet cards that cover most of a screen.
