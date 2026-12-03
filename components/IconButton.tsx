@@ -1,5 +1,9 @@
 import { TouchableOpacity, StyleSheet, ViewStyle } from "react-native";
 import { Icon, type IconName } from "@/components/Icon";
+import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+
+// Real Liquid Glass for the glass variant where the system has it (iOS 26+).
+const LIQUID_GLASS = isLiquidGlassAvailable();
 import { useTheme } from "@/hooks/useTheme";
 
 interface Props {
@@ -41,7 +45,7 @@ export function IconButton({
       style={[
         glass ? styles.glass : filled ? styles.filled : styles.plain,
         filled && { backgroundColor: theme.colors.fill },
-        glass && { backgroundColor: theme.colors.glass },
+        glass && !LIQUID_GLASS && { backgroundColor: theme.colors.glass },
         style,
       ]}
       onPress={onPress}
@@ -51,12 +55,15 @@ export function IconButton({
       accessibilityLabel={accessibilityLabel}
       testID={testID}
     >
+      {glass && LIQUID_GLASS ? (
+        <GlassView glassEffectStyle="regular" isInteractive style={styles.glassFill} pointerEvents="none" />
+      ) : null}
       <Icon
         name={name}
         size={size ?? (filled || glass ? 20 : 22)}
         color={
           color ??
-          (glass ? theme.colors.onGlass : filled ? theme.colors.textSecondary : theme.colors.text)
+          (glass ? (LIQUID_GLASS ? theme.colors.text : theme.colors.onGlass) : filled ? theme.colors.textSecondary : theme.colors.text)
         }
       />
     </TouchableOpacity>
@@ -76,6 +83,14 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
+  },
+  glassFill: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 20,
   },
   filled: {
     width: 32,

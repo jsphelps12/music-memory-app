@@ -31,6 +31,8 @@ interface Props extends Omit<TextInputProps, "style"> {
    * "The Who's Speaking Rule"), e.g. editing a reflection.
    */
   variant?: "ui" | "reading";
+  /** "search" (design/frame): a capsule with no focus edge, like the system search field. */
+  shape?: "field" | "search";
   containerStyle?: StyleProp<ViewStyle>;
 }
 
@@ -49,6 +51,7 @@ export const TextField = forwardRef<TextInputInstance, Props>(function TextField
     clearable = false,
     multiline = false,
     variant = "ui",
+    shape = "field",
     containerStyle,
     onFocus,
     onBlur,
@@ -66,7 +69,7 @@ export const TextField = forwardRef<TextInputInstance, Props>(function TextField
       style={[
         styles.container,
         multiline && styles.multiline,
-        focused && styles.focused,
+        shape === "search" ? styles.search : focused && styles.focused,
         containerStyle,
       ]}
     >
@@ -131,6 +134,11 @@ function createStyles(theme: Theme) {
     },
     focused: {
       borderColor: theme.colors.textTertiary,
+    },
+    search: {
+      minHeight: 44,
+      borderRadius: theme.radii.full,
+      paddingHorizontal: theme.spacing.lg,
     },
     icon: {
       marginLeft: 2,

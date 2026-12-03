@@ -1299,6 +1299,12 @@ function MomentPage({
 
             {/* With photos the song steps back to a compact row; without, the
                 title leads. Title, artist and album each open their pages. */}
+            {/* DESIGN PROTOTYPE (design/frame): the day heads the entry, like a journal page. */}
+            {(moment.momentDate || moment.timeOfDay || moment.location) ? (
+              <Text style={[styles.whenLine, styles.whenLineTop]}>
+                {formatWhen(moment.momentDate, moment.timeOfDay ?? null, moment.location ?? null)}
+              </Text>
+            ) : null}
             <View style={hasPhotos ? styles.songRow : undefined}>
               {hasPhotos ? (
                 moment.songArtworkUrl ? (
@@ -1340,12 +1346,6 @@ function MomentPage({
               </View>
             </View>
 
-            {/* When and where, as a quiet line under the song. */}
-            {(moment.momentDate || moment.timeOfDay || moment.location) ? (
-              <Text style={styles.whenLine}>
-                {formatWhen(moment.momentDate, moment.timeOfDay ?? null, moment.location ?? null)}
-              </Text>
-            ) : null}
 
             {/* Player: one compact row. Seeking only while this song plays. */}
             {(moment.songAppleMusicId || moment.songSpotifyId) ? (
@@ -1743,6 +1743,10 @@ function createStyles(theme: Theme) {
     scrollBody: {
       paddingHorizontal: 24,
       paddingTop: 24,
+    },
+    whenLineTop: {
+      marginTop: 0,
+      marginBottom: theme.spacing.sm,
     },
     whenLine: {
       fontSize: theme.fontSize.sm,

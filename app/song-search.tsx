@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePostHog } from "posthog-react-native";
 import {
+  KeyboardAvoidingView,
   View,
   Text,
   FlatList,
@@ -199,13 +200,15 @@ export default function SongSearchScreen() {
   }
 
   return (
-    <View style={styles.container}>
+    // design/frame: the results end where the keyboard starts.
+    <KeyboardAvoidingView style={styles.container} behavior="padding">
       {/* DESIGN PROTOTYPE (design/frame): iOS search: the field and Cancel on one row. */}
       <View style={[styles.searchRow, { paddingTop: insets.top + 8 }]}>
         <TextField
           testID="song-search-input"
           icon="search"
           containerStyle={styles.searchFieldRow}
+          shape="search"
           placeholder="Search for a song"
           accessibilityLabel="Search for a song"
           // Uncontrolled on purpose: no `value` prop. Nothing ever sets this
@@ -253,12 +256,13 @@ export default function SongSearchScreen() {
           data={results}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           renderItem={({ item, index }) => (
             <TouchableOpacity
               // Indexed so the E2E flow can tap the first result deterministically
               // without depending on which song the Apple Music catalog returns.
               testID={`song-search-result-${index}`}
-              style={styles.row}
+              style={[styles.row, index === 0 && styles.rowTop]}
               onPress={() => handleSelect(item)}
               activeOpacity={0.7}
             >
@@ -271,12 +275,13 @@ export default function SongSearchScreen() {
                 {item.artworkUrl ? (
                   <AppImage
                     source={{ uri: artworkUrlAtSize(item.artworkUrl, 160) }}
-                    style={styles.artwork}
+                    style={index === 0 ? styles.artworkTop : styles.artwork}
                   />
                 ) : (
-                  <ArtworkPlaceholder style={styles.artwork} />
+                  <ArtworkPlaceholder style={index === 0 ? styles.artworkTop : styles.artwork} />
                 )}
-                {previewUnavailable[item.id] ? null : (
+                {previewUnavailable[item.id] ||
+                !(previewLoadingId === item.id || (player.isPreview && player.currentSong?.id === item.id)) ? null : (
                   <View style={styles.previewBadge}>
                     {previewLoadingId === item.id ? (
                       <ActivityIndicator size={10} color={overArtworkInk} />
@@ -297,6 +302,7 @@ export default function SongSearchScreen() {
                 )}
               </TouchableOpacity>
               <View style={styles.songInfo}>
+                {index === 0 ? <Text style={styles.topLabel}>Top result</Text> : null}
                 <Text style={styles.songTitle} numberOfLines={1}>
                   {item.title}
                 </Text>
@@ -308,7 +314,7 @@ export default function SongSearchScreen() {
           )}
         />
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -378,6 +384,19 @@ function createStyles(theme: Theme) {
       width: 48,
       height: 48,
       borderRadius: theme.radii.sm,
+    },
+    rowTop: {
+      paddingBottom: theme.spacing.lg,
+    },
+    artworkTop: {
+      width: 80,
+      height: 80,
+      borderRadius: theme.radii.md,
+    },
+    topLabel: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
+      marginBottom: 2,
     },
     // Over artwork, so warm ink rather than a theme surface.
     previewBadge: {

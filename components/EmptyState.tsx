@@ -6,7 +6,7 @@ import { Theme } from "@/constants/theme";
 import { Button } from "@/components/Button";
 
 interface Props {
-  icon: IconName;
+  icon?: IconName;
   title: string;
   subtitle?: string;
   action?: { label: string; onPress: () => void; testID?: string };
@@ -17,7 +17,7 @@ export function EmptyState({ icon, title, subtitle, action }: Props) {
   const styles = useMemo(() => createStyles(theme), [theme]);
   return (
     <View style={styles.container}>
-      <Icon name={icon} size={40} color={theme.colors.textSecondary} />
+      {icon ? <Icon name={icon} size={40} color={theme.colors.textSecondary} /> : null}
       <Text style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       {action ? (

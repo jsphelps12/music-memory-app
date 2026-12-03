@@ -600,6 +600,7 @@ export default function ReflectionsScreen() {
         ref={searchInputRef}
         icon="search"
         placeholder="Search songs, people, places, words"
+        shape="search"
         value={searchText}
         onChangeText={(t) => { setSearchText(t); if (!searchActive) setSearchActive(true); }}
         onFocus={() => setSearchActive(true)}

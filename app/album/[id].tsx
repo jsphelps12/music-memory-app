@@ -10,6 +10,7 @@ import {
   Dimensions,
   Alert,
   AccessibilityInfo,
+  Pressable,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -353,7 +354,7 @@ export default function AlbumDetailScreen() {
       pointerEvents="box-none"
     >
       <IconButton
-        variant="filled"
+        variant="glass"
         name="chevron-back"
         accessibilityLabel="Back"
         onPress={() => router.back()}
@@ -361,7 +362,7 @@ export default function AlbumDetailScreen() {
       {collection ? (
         <View style={styles.floatingRight}>
           <IconButton
-            variant="filled"
+            variant="glass"
             name={collection.role === "owner" ? "settings-outline" : "ellipsis-horizontal"}
             accessibilityLabel={collection.role === "owner" ? "Album settings" : "Album options"}
             onPress={() => setShareSheetVisible(true)}
@@ -423,13 +424,28 @@ export default function AlbumDetailScreen() {
 
       {/* Square artwork, lifted (the shadow sits on a wrapper so the
           mosaic's clipping doesn't cut it off) */}
-      <View style={styles.artLift}>
-        <AlbumMosaic
-          coverPhotoPath={collection?.coverPhotoUrl}
-          artworks={artworks}
-          style={styles.art}
-        />
-      </View>
+      {/* DESIGN PROTOTYPE (design/frame): an empty album's cover is the
+          place the first song goes. */}
+      {artworks.length === 0 && !collection?.coverPhotoUrl && collection && canAdd ? (
+        <Pressable
+          style={({ pressed }) => [styles.art, styles.emptyCover, pressed && { opacity: 0.7 }]}
+          onPress={() => router.push({ pathname: "/create", params: { collectionId: id! } })}
+          accessibilityRole="button"
+          accessibilityLabel="Add the first song to this album"
+          testID="album-add-first"
+        >
+          <Icon name="add" size={30} color={theme.colors.textSecondary} />
+          <Text style={styles.emptyCoverText}>Add the first song</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.artLift}>
+          <AlbumMosaic
+            coverPhotoPath={collection?.coverPhotoUrl}
+            artworks={artworks}
+            style={styles.art}
+          />
+        </View>
+      )}
 
       <Text style={styles.collectionTitle} accessibilityRole="header" numberOfLines={3}>
         {collection?.name ?? "Album"}
@@ -451,11 +467,7 @@ export default function AlbumDetailScreen() {
         )}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
-          <EmptyState
-            icon="albums-outline"
-            title="Nothing in this album yet"
-            subtitle={isShared ? "Tap + to add the first moment — members can contribute too." : "Tap + to add your first moment to this album."}
-          />
+          isShared ? <EmptyState title="Nothing here yet" subtitle="Everyone in the album can add songs." /> : undefined
         }
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + CAPTURE_CLEARANCE }]}
         stickySectionHeadersEnabled={false}
@@ -605,6 +617,18 @@ function createStyles(theme: Theme) {
       width: ART_SIZE,
       height: ART_SIZE,
       borderRadius: theme.radii.md,
+    },
+    emptyCover: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: theme.spacing.sm,
+      borderWidth: 1.5,
+      borderStyle: "dashed",
+      borderColor: theme.colors.textTertiary,
+    },
+    emptyCoverText: {
+      ...theme.typography.bodyStrong,
+      color: theme.colors.textSecondary,
     },
     collectionTitle: {
       ...theme.typography.headline,

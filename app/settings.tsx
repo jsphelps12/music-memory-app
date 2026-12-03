@@ -214,7 +214,7 @@ export default function SettingsScreen() {
         <SectionLabel style={styles.groupLabel}>Account</SectionLabel>
         <View style={styles.list}>
           <ListRow label="Edit profile" onPress={() => router.push("/profile-edit")} />
-          <ListRow label="Invite a friend" onPress={handleInvite} />
+          <ListRow label="Invite a friend" onPress={handleInvite} last />
         </View>
 
         <SectionLabel style={[styles.groupLabel, styles.groupLabelSpaced]}>Journal</SectionLabel>
@@ -259,7 +259,7 @@ export default function SettingsScreen() {
         <SectionLabel style={[styles.groupLabel, styles.groupLabelSpaced]}>Support</SectionLabel>
         <View style={styles.list}>
           <ListRow label="Help" onPress={() => router.push("/help")} />
-          <ListRow label="Share feedback" onPress={handleFeedback} />
+          <ListRow label="Share feedback" onPress={handleFeedback} last />
         </View>
 
         {signOutError ? <Text style={styles.signOutErrorText}>{signOutError}</Text> : null}
@@ -332,11 +332,14 @@ function createStyles(theme: Theme) {
       marginBottom: theme.spacing.xs,
     },
     groupLabelSpaced: {
-      marginTop: theme.spacing["3xl"],
+      marginTop: theme.spacing["2xl"],
     },
+    // design/frame: each group a rounded card, like iOS Settings.
     list: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.divider,
+      backgroundColor: theme.colors.fill,
+      borderRadius: theme.radii.lg,
+      paddingHorizontal: theme.spacing.lg,
+      overflow: "hidden",
     },
     expandBody: {
       paddingBottom: theme.spacing.md,

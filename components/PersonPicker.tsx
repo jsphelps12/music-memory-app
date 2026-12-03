@@ -339,7 +339,9 @@ export function PersonRow({
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const label = personLabel(person);
-  const handle = showHandle && !!person.username && !!person.displayName?.trim() ? `@${person.username}` : undefined;
+  // design/frame: a handle only when someone chose it, never the generated user_xxxxxxxx.
+  const chosenHandle = !!person.username && !/^user_[0-9a-f]{6,}$/i.test(person.username);
+  const handle = showHandle && chosenHandle && !!person.displayName?.trim() ? `@${person.username}` : undefined;
   return (
     <ListRow
       label={label}
