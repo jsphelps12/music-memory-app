@@ -9,11 +9,13 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
+  Pressable,
 } from "react-native";
 import type { TextInputInstance } from "react-native";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router";
 import { AppImage } from "@/components/AppImage";
+import { Icon, type IconName } from "@/components/Icon";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
@@ -721,13 +723,40 @@ export default function ReflectionsScreen() {
 
           {/* ── Weekly Rewind ── */}
           {rewindLabel && rewindMoments.length > 0 && (
-            <View style={onThisDaySorted.length > 0 && styles.sectionSpaced}>
+            <View style={styles.sectionSpaced}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>From {rewindLabel}</Text>
               </View>
-              {rewindMoments.map((m) => (
-                <MomentCard key={m.id} item={m} allMoods={allMoods} />
-              ))}
+              {/* DESIGN PROTOTYPE (design/frame): a shelf of covers to flip through. */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.shelf}
+                style={styles.shelfScroll}
+                decelerationRate="fast"
+                snapToInterval={SHELF_CARD + 14}
+              >
+                {rewindMoments.map((m) => (
+                  <Pressable
+                    key={m.id}
+                    style={({ pressed }) => [styles.shelfCard, pressed && { opacity: 0.85 }]}
+                    onPress={() => router.push({ pathname: "/moment/[id]", params: { id: m.id } })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${m.songTitle} by ${m.songArtist}`}
+                  >
+                    {m.songArtworkUrl ? (
+                      <AppImage source={{ uri: artworkUrlAtSize(m.songArtworkUrl, 600) }} style={styles.shelfArt} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.shelfArt, styles.shelfArtEmpty]} />
+                    )}
+                    <Text style={styles.shelfTitle} numberOfLines={1}>{m.songTitle}</Text>
+                    <Text style={styles.shelfArtist} numberOfLines={1}>{m.songArtist}</Text>
+                    {m.reflectionText ? (
+                      <Text style={styles.shelfReflection} numberOfLines={2}>{m.reflectionText.replace(/\s+/g, " ").trim()}</Text>
+                    ) : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
             </View>
           )}
 
@@ -735,16 +764,22 @@ export default function ReflectionsScreen() {
           {browseRows.length > 0 && (
             <View style={styles.sectionSpaced}>
               <Text style={styles.sectionTitle}>Browse by</Text>
-              <View style={styles.browseList}>
-                {browseRows.map((row, i) => (
-                  <ListRow
+              {/* DESIGN PROTOTYPE (design/frame): tiles, not settings rows. */}
+              <View style={styles.browseTiles}>
+                {browseRows.map((row) => (
+                  <Pressable
                     key={row.kind}
-                    label={row.label}
-                    detail={row.detail}
-                    accessibilityLabel={`Browse by ${row.label.toLowerCase()}${row.detail ? `, ${row.detail}` : ""}`}
-                    last={i === browseRows.length - 1}
+                    style={({ pressed }) => [styles.browseTile, pressed && { opacity: 0.7 }]}
                     onPress={() => setBrowseSheet(row.kind)}
-                  />
+                    accessibilityRole="button"
+                    accessibilityLabel={`Browse by ${row.label.toLowerCase()}${row.detail ? `, ${row.detail}` : ""}`}
+                  >
+                    <Icon name={BROWSE_ICONS[row.kind]} size={22} color={theme.colors.text} />
+                    <View>
+                      <Text style={styles.browseLabel}>{row.label}</Text>
+                      <Text style={styles.browseDetail}>{row.detail}</Text>
+                    </View>
+                  </Pressable>
                 ))}
               </View>
             </View>
@@ -877,6 +912,14 @@ export default function ReflectionsScreen() {
   );
 }
 
+const SHELF_CARD = 220;
+const BROWSE_ICONS: Record<BrowseKind, IconName> = {
+  mood: "happy-outline",
+  people: "people-outline",
+  year: "calendar-outline",
+  album: "albums-outline",
+};
+
 function createStyles(theme: Theme) {
   return StyleSheet.create({
     container: {
@@ -934,6 +977,64 @@ function createStyles(theme: Theme) {
       justifyContent: "center",
       marginRight: -12,
       marginVertical: -12,
+    },
+    shelfScroll: {
+      marginHorizontal: -theme.spacing.xl,
+      marginTop: theme.spacing.md,
+    },
+    shelf: {
+      paddingHorizontal: theme.spacing.xl,
+      gap: 14,
+    },
+    shelfCard: {
+      width: SHELF_CARD,
+    },
+    shelfArt: {
+      width: SHELF_CARD,
+      height: SHELF_CARD,
+      borderRadius: theme.radii.md,
+    },
+    shelfArtEmpty: {
+      backgroundColor: theme.colors.fill,
+    },
+    shelfTitle: {
+      ...theme.typography.bodyStrong,
+      color: theme.colors.text,
+      marginTop: theme.spacing.md,
+    },
+    shelfArtist: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
+    },
+    shelfReflection: {
+      fontFamily: theme.fonts.reading,
+      fontSize: theme.fontSize.reading,
+      lineHeight: theme.fontSize.reading * 1.4,
+      color: theme.colors.text,
+      marginTop: theme.spacing.xs,
+    },
+    browseTiles: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: theme.spacing.md,
+      marginTop: theme.spacing.md,
+    },
+    browseTile: {
+      flexGrow: 1,
+      flexBasis: "40%",
+      height: 96,
+      justifyContent: "space-between",
+      padding: theme.spacing.lg,
+      borderRadius: theme.radii.lg,
+      backgroundColor: theme.colors.fill,
+    },
+    browseLabel: {
+      ...theme.typography.bodyStrong,
+      color: theme.colors.text,
+    },
+    browseDetail: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
     },
     sectionTitle: {
       ...theme.typography.title,

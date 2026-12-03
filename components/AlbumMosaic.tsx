@@ -59,9 +59,6 @@ export function AlbumMosaic({ coverPhotoPath, artworks = [], style, name }: Prop
             <Text style={styles.typeName} numberOfLines={3}>
               {name}
             </Text>
-            <Text style={styles.typeMeta}>
-              No songs yet
-            </Text>
           </>
         ) : (
           <Icon name="albums-outline" size={28} color={theme.colors.textSecondary} />

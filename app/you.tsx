@@ -28,6 +28,9 @@ import { INSIGHTS_MIN_MOMENTS, artistHighlights, insightsSummary, journalInsight
 import { artworkUrlAtSize } from "@/lib/itunes";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { Icon } from "@/components/Icon";
+import { Avatar } from "@/components/Avatar";
+import { Button } from "@/components/Button";
+import { useFriends } from "@/hooks/useFriends";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { useAuth } from "@/contexts/AuthContext";
@@ -250,6 +253,8 @@ export default function YouScreen() {
         : `${entryCount} ${entryCount === 1 ? "entry" : "entries"}`;
 
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const { data: friendList } = useFriends();
+  const friendFaces = (friendList ?? []).filter((f) => f.status === "accepted").slice(0, 5);
 
   return (
     <View style={styles.outer}>
@@ -361,35 +366,63 @@ export default function YouScreen() {
           </Pressable>
         ) : null}
 
-        {/* Year in review, any year with enough moments */}
+        {/* DESIGN PROTOTYPE (design/frame): each year as a tile set in type. */}
         {reviewYears.length > 0 ? (
-          <View style={styles.rows}>
-            <SectionLabel>Your years</SectionLabel>
+          <View style={styles.yearTiles}>
             {reviewYears.map(({ year, count }) => (
-              <ListRow
+              <Pressable
                 key={year}
-                label={`Your ${year} in songs`}
-                detail={`${count} moments`}
+                style={({ pressed }) => [styles.yearTile, pressed && styles.pressed]}
                 onPress={() => router.push(`/year/${year}`)}
-              />
+                accessibilityRole="button"
+                accessibilityLabel={`Your ${year} in songs, ${count} moments`}
+              >
+                <Text style={styles.yearNumber}>{year}</Text>
+                <View style={styles.yearText}>
+                  <Text style={styles.yearTitle}>Your year in songs</Text>
+                  <Text style={styles.yearMeta}>{count} moments</Text>
+                </View>
+                <Icon name="chevron-forward" size={16} color={theme.colors.textSecondary} />
+              </Pressable>
             ))}
           </View>
         ) : null}
 
-        {/* Friends · your friend link · Music service */}
-        <View style={styles.rows}>
-          <ListRow
-            label="Friends"
-            detail={summary.data ? String(summary.data.friendCount) : undefined}
+        {/* DESIGN PROTOTYPE (design/frame): friends as faces, the link as a button. */}
+        <View style={styles.friendsBlock}>
+          <SectionLabel>Friends</SectionLabel>
+          <Pressable
+            style={({ pressed }) => [styles.friendsRow, pressed && styles.pressed]}
             onPress={() => router.push("/friends-list")}
-          />
+            accessibilityRole="button"
+            accessibilityLabel={`Friends, ${summary.data?.friendCount ?? 0}`}
+          >
+            <View style={styles.faces}>
+              {friendFaces.map((f, i) => (
+                <View key={f.otherUserId} style={[styles.face, i > 0 && styles.faceOverlap]}>
+                  <Avatar path={f.otherUserAvatarUrl} name={f.otherUserDisplayName} size={40} />
+                </View>
+              ))}
+            </View>
+            <Text style={styles.friendsText}>
+              {summary.data ? `${summary.data.friendCount} ${summary.data.friendCount === 1 ? "friend" : "friends"}` : "Friends"}
+            </Text>
+            <Icon name="chevron-forward" size={16} color={theme.colors.textSecondary} />
+          </Pressable>
           {friendToken ? (
-            <ListRow
+            <Button
               label="Share your friend link"
+              icon="share-outline"
+              variant="secondary"
+              size="pill"
               onPress={handleShareFriendLink}
-              accessibilityHint="Anyone who opens it becomes your friend"
+              fullWidth={false}
+              style={styles.friendLink}
             />
           ) : null}
+        </View>
+
+        <View style={styles.rows}>
           <ListRow
             label="Music service"
             detail={switchingProvider ? "Connecting…" : preferredProvider === "spotify" ? "Spotify" : "Apple Music"}
@@ -495,15 +528,15 @@ function createStyles(theme: Theme) {
       paddingTop: theme.spacing.xs,
     },
     header: {
-      flexDirection: "row",
       alignItems: "center",
-      gap: theme.spacing.md + 2,
+      gap: theme.spacing.md,
       paddingHorizontal: theme.spacing.xl,
+      paddingTop: theme.spacing.sm,
     },
     avatar: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
+      width: 96,
+      height: 96,
+      borderRadius: 48,
     },
     avatarEmpty: {
       backgroundColor: theme.colors.fill,
@@ -517,19 +550,82 @@ function createStyles(theme: Theme) {
       color: theme.colors.text,
     },
     headerText: {
-      flex: 1,
+      alignItems: "center",
     },
     name: {
       ...theme.typography.headline,
-      fontSize: theme.fontSize["2xl"],
-      lineHeight: 32,
+      fontSize: 32,
+      lineHeight: 38,
       color: theme.colors.text,
+      textAlign: "center",
     },
     subtitle: {
       ...theme.typography.meta,
       fontSize: theme.fontSize.sm,
       marginTop: 2,
       color: theme.colors.textSecondary,
+      textAlign: "center",
+    },
+    yearTiles: {
+      paddingHorizontal: theme.spacing.xl,
+      marginTop: theme.spacing["2xl"],
+      gap: theme.spacing.sm,
+    },
+    yearTile: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.lg,
+      paddingVertical: theme.spacing.lg,
+      paddingHorizontal: theme.spacing.xl,
+      borderRadius: theme.radii.lg,
+      backgroundColor: theme.colors.fill,
+    },
+    yearNumber: {
+      fontFamily: theme.fonts.display,
+      fontSize: 40,
+      lineHeight: 46,
+      color: theme.colors.text,
+    },
+    yearText: {
+      flex: 1,
+    },
+    yearTitle: {
+      ...theme.typography.bodyStrong,
+      color: theme.colors.text,
+    },
+    yearMeta: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
+    },
+    friendsBlock: {
+      paddingHorizontal: theme.spacing.xl,
+      marginTop: theme.spacing["2xl"],
+    },
+    friendsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.md,
+      paddingVertical: theme.spacing.md,
+    },
+    faces: {
+      flexDirection: "row",
+    },
+    face: {
+      borderRadius: 22,
+      borderWidth: 2,
+      borderColor: theme.colors.background,
+    },
+    faceOverlap: {
+      marginLeft: -12,
+    },
+    friendsText: {
+      ...theme.typography.body,
+      flex: 1,
+      color: theme.colors.text,
+    },
+    friendLink: {
+      alignSelf: "flex-start",
+      marginTop: theme.spacing.xs,
     },
     banner: {
       paddingHorizontal: theme.spacing.xl,

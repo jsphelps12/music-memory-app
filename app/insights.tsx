@@ -223,41 +223,42 @@ export default function InsightsScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Insights" subtitle={insights && enough ? insightsSummary(insights) : undefined} />
+      <ScreenHeader title="Insights" />
       <ScrollView
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + theme.spacing["3xl"] }]}
         testID="insights"
       >
         {!enough ? <Text style={styles.empty}>Insights show up as your journal grows.</Text> : null}
+        {/* DESIGN PROTOTYPE (design/frame): the page opens with a sentence, not a stat row. */}
+        {insights && enough ? <Text style={styles.hero}>{heroLine(insights.moments, insightsSummary(insights))}</Text> : null}
 
         {enough && artists.length > 0 ? (
           <View style={styles.section}>
             <SectionLabel>{highlights?.kind === "repeats" ? "Most written about" : "Artists so far"}</SectionLabel>
-            {artists.map((a, i) => (
-              <ListRow
-                key={a.name}
-                label={a.name}
-                strong
-                // A count once it means something; before that, the song.
-                subtitle={a.count > 1 ? plural(a.count) : a.latestSong || plural(a.count)}
-                leading={
-                  a.artworkUrl ? (
-                    <AppImage
-                      source={{ uri: artworkUrlAtSize(a.artworkUrl, ART * 3) }}
-                      style={styles.art}
-                      contentFit="cover"
-                    />
+            <View style={styles.coverRow}>
+              {artists.slice(0, 3).map((a) => (
+                <Pressable
+                  key={a.name}
+                  style={({ pressed }) => [styles.coverCell, pressed && styles.pressed]}
+                  onPress={() => {
+                    tapped("artists");
+                    router.push({ pathname: "/artist", params: { name: a.name } });
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${a.name}, ${plural(a.count)}`}
+                >
+                  {a.artworkUrl ? (
+                    <AppImage source={{ uri: artworkUrlAtSize(a.artworkUrl, 300) }} style={styles.coverArt} contentFit="cover" />
                   ) : (
-                    <ArtworkPlaceholder style={styles.art} />
-                  )
-                }
-                onPress={() => {
-                  tapped("artists");
-                  router.push({ pathname: "/artist", params: { name: a.name } });
-                }}
-                last={i === artists.length - 1}
-              />
-            ))}
+                    <ArtworkPlaceholder style={styles.coverArt} />
+                  )}
+                  <Text style={styles.coverName} numberOfLines={1}>{a.name}</Text>
+                  <Text style={styles.coverMeta} numberOfLines={1}>
+                    {a.count > 1 ? plural(a.count) : a.latestSong || plural(a.count)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
         ) : null}
 
@@ -403,6 +404,14 @@ export default function InsightsScreen() {
   );
 }
 
+// "28 moments · 27 songs · 25 artists" as a sentence: the moments lead, the rest follows.
+function heroLine(moments: number, summary: string): string {
+  const parts = summary.split(" · ");
+  const rest = parts.slice(1);
+  const lead = parts[0] ?? `${moments} moments`;
+  return rest.length ? `${lead}, ${rest.join(" and ")}.` : `${lead}.`;
+}
+
 function createStyles(theme: Theme) {
   return StyleSheet.create({
     container: {
@@ -432,10 +441,42 @@ function createStyles(theme: Theme) {
     },
     // A section's one glanceable line ("Mostly pop and hip-hop/rap"), above its rows.
     headline: {
-      ...theme.typography.bodyStrong,
+      fontFamily: theme.fonts.display,
+      fontSize: 24,
+      lineHeight: 30,
       color: theme.colors.text,
       paddingTop: theme.spacing.sm,
       paddingBottom: theme.spacing.xs,
+    },
+    hero: {
+      fontFamily: theme.fonts.display,
+      fontSize: 30,
+      lineHeight: 37,
+      color: theme.colors.text,
+      marginTop: theme.spacing.sm,
+    },
+    coverRow: {
+      flexDirection: "row",
+      gap: theme.spacing.md,
+      marginTop: theme.spacing.md,
+    },
+    coverCell: {
+      flex: 1,
+      minWidth: 0,
+    },
+    coverArt: {
+      width: "100%",
+      aspectRatio: 1,
+      borderRadius: theme.radii.sm,
+    },
+    coverName: {
+      ...theme.typography.bodyStrong,
+      color: theme.colors.text,
+      marginTop: theme.spacing.sm,
+    },
+    coverMeta: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
     },
     // A second line in the same section starts a new group.
     headlineNext: {
@@ -471,15 +512,15 @@ function createStyles(theme: Theme) {
       color: theme.colors.textSecondary,
     },
     barTrack: {
-      height: 3,
+      height: 4,
       borderRadius: 2,
       backgroundColor: theme.colors.fill,
       overflow: "hidden",
     },
     bar: {
-      height: 3,
+      height: 4,
       borderRadius: 2,
-      backgroundColor: theme.colors.text,
+      backgroundColor: theme.colors.textSecondary,
     },
   });
 }

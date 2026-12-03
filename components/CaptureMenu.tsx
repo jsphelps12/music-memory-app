@@ -63,10 +63,13 @@ export function CaptureMenu({
   visible,
   onClose,
   drafts,
+  inCapture = false,
 }: {
   visible: boolean;
   onClose: () => void;
   drafts: readonly CaptureDraft[];
+  /** Opened from inside a blank capture (design/frame): a choice replaces it, and Identify / Search are already there. */
+  inCapture?: boolean;
 }) {
   const router = useRouter();
   const posthog = usePostHog();
@@ -88,7 +91,8 @@ export function CaptureMenu({
   const go = (choice: string, href: Href) => {
     posthog?.capture("capture_menu_choice", { choice });
     onClose();
-    router.push(href);
+    if (inCapture) router.replace(href);
+    else router.push(href);
   };
 
   // Apple's picker opens over this sheet; closing it leaves the sheet up. A
@@ -117,7 +121,9 @@ export function CaptureMenu({
     // Counts and flags only: no titles, names or places leave the phone.
     posthog?.capture("your_day_picked", yourDayEventProps(result.suggestion, match));
     onClose();
-    router.push({ pathname: "/create", params: yourDayCaptureParams(result.suggestion, match) });
+    const yourDayHref = { pathname: "/create" as const, params: yourDayCaptureParams(result.suggestion, match) };
+    if (inCapture) router.replace(yourDayHref);
+    else router.push(yourDayHref);
   };
 
   const yourDaySubtitle =
@@ -156,7 +162,7 @@ export function CaptureMenu({
           },
         ]
       : []),
-    {
+    ...(inCapture ? [] : [{
       key: "identify",
       label: "Identify",
       subtitle: "Listen for what's playing nearby",
@@ -169,7 +175,7 @@ export function CaptureMenu({
       subtitle: "Find a song by name or artist",
       icon: "search",
       onPress: () => go("search", { pathname: "/create", params: { search: "1", source: "capture_menu" } }),
-    },
+    }] as { key: string; label: string; subtitle: string; icon: IconName; onPress: () => void }[]),
     {
       key: "last_week",
       label: "Last week",
@@ -244,7 +250,8 @@ export function CaptureMenu({
               onPress={() => {
                 posthog?.capture("capture_menu_draft_opened", { index: i, drafts: drafts.length });
                 setListOpen(false);
-                router.push(draftHref(draft));
+                if (inCapture) router.replace(draftHref(draft));
+                else router.push(draftHref(draft));
               }}
             />
           ))}

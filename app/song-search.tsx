@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { AppImage } from "@/components/AppImage";
 import { ScreenHeader } from "@/components/ScreenHeader";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { TextField } from "@/components/TextField";
 import { Icon } from "@/components/Icon";
@@ -30,6 +31,7 @@ import type { Song } from "@/types";
 
 export default function SongSearchScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   // Paper on the warm-ink preview badge, in either theme.
@@ -198,34 +200,35 @@ export default function SongSearchScreen() {
 
   return (
     <View style={styles.container}>
-      {/* A task presented full screen: one ✕, on the left (DESIGN.md). */}
-      <ScreenHeader leading="close" />
-
-      <TextField
-        testID="song-search-input"
-        icon="search"
-        containerStyle={styles.searchField}
-        placeholder="Search for a song"
-        accessibilityLabel="Search for a song"
-        // Uncontrolled on purpose: no `value` prop. Nothing ever sets this
-        // text except typing, and a controlled input lets a stale value from a
-        // busy JS thread (re-rendering results mid-word) overwrite keystrokes
-        // native already accepted. E2E typed "Bohemian Rhapsody" and got
-        // "Bdy" and "Bohemian Rhapysod". Native owns the text; we only listen.
-        onChangeText={setQuery}
-        autoFocus
-        autoCorrect={false}
-        autoCapitalize="words"
-        returnKeyType="search"
-      />
+      {/* DESIGN PROTOTYPE (design/frame): iOS search: the field and Cancel on one row. */}
+      <View style={[styles.searchRow, { paddingTop: insets.top + 8 }]}>
+        <TextField
+          testID="song-search-input"
+          icon="search"
+          containerStyle={styles.searchFieldRow}
+          placeholder="Search for a song"
+          accessibilityLabel="Search for a song"
+          // Uncontrolled on purpose: no `value` prop. Nothing ever sets this
+          // text except typing, and a controlled input lets a stale value from a
+          // busy JS thread (re-rendering results mid-word) overwrite keystrokes
+          // native already accepted. E2E typed "Bohemian Rhapsody" and got
+          // "Bdy" and "Bohemian Rhapysod". Native owns the text; we only listen.
+          onChangeText={setQuery}
+          autoFocus
+          autoCorrect={false}
+          autoCapitalize="words"
+          returnKeyType="search"
+        />
+        <Button label="Cancel" variant="text" size="pill" onPress={() => router.back()} />
+      </View>
 
       {!!fallbackNotice && (
         <ErrorBanner message={fallbackNotice} onDismiss={() => setFallbackNotice("")} />
       )}
 
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={theme.colors.textSecondary} />
+        <View style={styles.topState}>
+          <ActivityIndicator color={theme.colors.textSecondary} />
         </View>
       ) : error ? (
         <View style={styles.centered}>
@@ -239,14 +242,12 @@ export default function SongSearchScreen() {
           />
         </View>
       ) : results.length === 0 && query.trim().length >= 2 ? (
-        <View style={styles.centered}>
+        <View style={styles.topState}>
           <Text style={styles.emptyText}>No results for "{query.trim()}"</Text>
           <Text style={styles.emptySubtext}>Try a different search</Text>
         </View>
       ) : results.length === 0 ? (
-        <View style={styles.centered}>
-          <Text style={styles.hintText}>Search by song title or artist</Text>
-        </View>
+        null
       ) : (
         <FlatList
           data={results}
@@ -320,6 +321,22 @@ function createStyles(theme: Theme) {
     searchField: {
       marginHorizontal: theme.spacing.lg,
       marginBottom: theme.spacing.md,
+    },
+    searchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.sm,
+      paddingLeft: theme.spacing.lg,
+      paddingRight: theme.spacing.sm,
+      marginBottom: theme.spacing.md,
+    },
+    searchFieldRow: {
+      flex: 1,
+    },
+    topState: {
+      alignItems: "center",
+      paddingTop: theme.spacing["2xl"],
+      paddingHorizontal: theme.spacing.xl,
     },
     centered: {
       flex: 1,

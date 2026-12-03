@@ -18,6 +18,7 @@ import { AppImage } from "@/components/AppImage";
 import { Button } from "@/components/Button";
 import { IconButton } from "@/components/IconButton";
 import { CaptureToolbar } from "@/components/CaptureToolbar";
+import { CaptureMenu } from "@/components/CaptureMenu";
 import * as Haptics from "expo-haptics";
 import * as Crypto from "expo-crypto";
 import type { IconName } from "@/components/Icon";
@@ -78,6 +79,7 @@ import {
   isWorthKeeping,
   draftWhenLabel,
   newDraftId,
+  listCaptureDrafts,
   type CaptureDraft,
   type DraftAlbum,
   type DraftContent,
@@ -426,6 +428,8 @@ export default function CreateMomentScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [promptPickerVisible, setPromptPickerVisible] = useState(false);
+  const [startMenuOpen, setStartMenuOpen] = useState(false);
+  const [startDrafts, setStartDrafts] = useState<CaptureDraft[]>([]);
 
   const loadAlbums = useCallback(() => {
     if (user && albums.length === 0) fetchAlbums(user.id).then(setAlbums).catch(() => {});
@@ -1168,25 +1172,24 @@ export default function CreateMomentScreen() {
           onChangeText={setReflection}
         />
 
-        {reflection.trim().length === 0 && (
-          <View style={styles.starters}>
-            {STARTERS.map((starter) => (
-              <Text key={starter.label} style={styles.starterText} onPress={() => applyStarter(starter.text)} suppressHighlighting>
-                {starter.label}
-              </Text>
-            ))}
-            <Text
-              style={styles.starterMore}
-              onPress={() => {
-                Keyboard.dismiss();
-                setPromptPickerVisible(true);
-              }}
-              suppressHighlighting
-            >
-              More prompts
-            </Text>
-          </View>
-        )}
+        {/* DESIGN PROTOTYPE (design/frame): the other ways in (drafts, Last
+            week, From before, Your day), while capture is still blank. */}
+        {!song && reflection.trim().length === 0 && !params.draftId ? (
+          <Text
+            style={styles.startFrom}
+            onPress={() => {
+              Keyboard.dismiss();
+              const read = user ? listCaptureDrafts(user.id) : Promise.resolve([]);
+              void read.then((d) => {
+                setStartDrafts(d);
+                setStartMenuOpen(true);
+              });
+            }}
+            suppressHighlighting
+          >
+            More ways to start
+          </Text>
+        ) : null}
 
         {params.photosDay ? (
           <DayPhotosSuggestion
@@ -1222,14 +1225,25 @@ export default function CreateMomentScreen() {
       {/* DESIGN PROTOTYPE (design/frame): one glass capsule of icons. */}
       <View style={[styles.detailBar, { paddingBottom: keyboardVisible ? theme.spacing.sm : Math.max(insets.bottom, theme.spacing.md) }]}>
         <CaptureToolbar
-          tools={chips.filter((c) => c.key !== "date" && c.key !== "album").map((c) => ({
+          tools={[
+            {
+              key: "prompt",
+              icon: "bulb-outline" as IconName,
+              label: "Prompts",
+              set: false,
+              onPress: () => {
+                Keyboard.dismiss();
+                setPromptPickerVisible(true);
+              },
+            },
+            ...chips.filter((c) => c.key !== "date" && c.key !== "album").map((c) => ({
             key: c.key,
             icon: c.icon,
             setIcon: SET_ICONS[c.key],
             label: c.label,
             set: c.set,
             onPress: c.onPress,
-          }))}
+          }))]}
           more={[
             ...chips.filter((c) => c.key === "date" || c.key === "album").map((c) => ({ key: c.key, label: c.key === "date" ? "Date" : "Add to album", icon: c.icon, onPress: c.onPress })),
             { key: "fullpage", label: "Write on a full page", icon: "expand-outline" as IconName, onPress: openFullPage },
@@ -1354,6 +1368,7 @@ export default function CreateMomentScreen() {
         />
       ) : null}
 
+      <CaptureMenu visible={startMenuOpen} onClose={() => setStartMenuOpen(false)} drafts={startDrafts} inCapture />
       <PromptPickerModal
         visible={promptPickerVisible}
         onSelect={(prompt) => {
@@ -1518,6 +1533,12 @@ function createStyles(theme: Theme) {
     starters: {
       marginTop: theme.spacing.md,
       gap: theme.spacing.sm,
+    },
+    startFrom: {
+      ...theme.typography.meta,
+      fontFamily: theme.fonts.bodyMedium,
+      color: theme.colors.textSecondary,
+      marginTop: theme.spacing.lg,
     },
     starterText: {
       fontFamily: theme.fonts.reading,

@@ -54,6 +54,8 @@ export const ICON_SYMBOLS = {
   "happy-outline": { symbol: "face.smiling", dark: "face.smiling.fill", box: 1.03 },
   "image-outline": { symbol: "photo", box: 1.06 },
   image: { symbol: "photo.fill", box: 1.06 },
+  "bulb-outline": { symbol: "lightbulb", box: 1.05 },
+  bulb: { symbol: "lightbulb.fill", box: 1.05 },
   "view-list": { symbol: "rectangle.grid.1x2", box: 1.0 },
   people: { symbol: "person.2.fill", box: 1.11, y: 0.02 },
   happy: { symbol: "face.smiling.fill", dark: "face.smiling", box: 1.03 },
