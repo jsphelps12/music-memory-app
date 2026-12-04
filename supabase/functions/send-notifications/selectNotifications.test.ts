@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSelectionInputs,
-  computeStreak,
   frequencyOf,
   localDay,
   monthYear,
@@ -92,20 +91,6 @@ function streakMoments(userId: string, n: number): UserMomentRow[] {
   );
 }
 
-describe("computeStreak", () => {
-  const today = "2026-07-15";
-  it("is 0 with no moments", () => expect(computeStreak([], today)).toBe(0));
-  it("is 0 when the newest moment is not today", () => {
-    expect(computeStreak(["2026-07-14", "2026-07-13"], today)).toBe(0);
-  });
-  it("counts consecutive days and dedupes same-day moments", () => {
-    expect(computeStreak(["2026-07-15", "2026-07-15", "2026-07-14", "2026-07-13"], today)).toBe(3);
-  });
-  it("stops at the first gap", () => {
-    expect(computeStreak(["2026-07-15", "2026-07-14", "2026-07-12"], today)).toBe(2);
-  });
-});
-
 describe("selectNotifications cascade", () => {
   it("sends nothing when there is nothing to say", () => {
     // A recent moment only: too new to come back, no anniversary, no milestone.
@@ -158,19 +143,12 @@ describe("selectNotifications cascade", () => {
     });
   });
 
-  describe("2 — streak milestone", () => {
-    it("fires on a milestone day the user logged", () => {
-      const { messages } = selectNotifications(buildInput([user("u1")], streakMoments("u1", 5)));
-      expect(messages[0].title).toBe("5-Day Streak 🔥");
-    });
-
-    it("respects notif_milestones=false, but not a merely-missing pref", () => {
-      const off = selectNotifications(
-        buildInput([user("u1", { notif_milestones: false })], streakMoments("u1", 10))
-      );
-      expect(off.messages.every((m) => !m.title.includes("Streak"))).toBe(true);
-      const missing = selectNotifications(buildInput([user("u1")], streakMoments("u1", 10)));
-      expect(missing.messages[0].title).toBe("10-Day Streak 🔥");
+  describe("2 — streaks are gone (2026-12-04)", () => {
+    it("never sends a streak push, however long the run", () => {
+      for (const n of [5, 10, 25, 50]) {
+        const { messages } = selectNotifications(buildInput([user("u1")], streakMoments("u1", n)));
+        expect(messages.every((m) => !/streak/i.test(m.title))).toBe(true);
+      }
     });
 
     it("no longer reminds anyone to keep a streak going", () => {
@@ -319,9 +297,10 @@ describe("selectNotifications cascade", () => {
         moment("spaced", { id: "s1", created_at: ago(40) }),
       ];
       const { messages, notifiedUserIds } = selectNotifications(buildInput(users, moments));
-      expect(messages.map((m) => m.to)).toEqual(["tok-newbie", "tok-streaker", "tok-nostalgic", "tok-dormant"]);
-      expect(messages[3].title).toBe("Remember this? 🎵");
-      expect(new Set(notifiedUserIds)).toEqual(new Set(["newbie", "streaker", "nostalgic", "dormant"]));
+      // A 10-day run earns nothing now; only memories and getting started.
+      expect(messages.map((m) => m.to)).toEqual(["tok-newbie", "tok-nostalgic", "tok-dormant"]);
+      expect(messages[2].title).toBe("Remember this? 🎵");
+      expect(new Set(notifiedUserIds)).toEqual(new Set(["newbie", "nostalgic", "dormant"]));
     });
   });
 
@@ -390,7 +369,7 @@ describe("local-day inputs (users' own calendar, not UTC)", () => {
     expect(selectNotifications(byUser.west).messages[0]?.title ?? "").not.toMatch(/ago today$/);
   });
 
-  it("streak milestones count local logging days", () => {
+  it("logging days are local days (and a run of them earns no push)", () => {
     // Tokyo (UTC+9), now = 10am Jul 15 local. Five consecutive local days,
     // most of them at 23:30 local, which UTC files under the same date but
     // one of them (01:00 local Jul 15) UTC files under Jul 14.
@@ -405,6 +384,6 @@ describe("local-day inputs (users' own calendar, not UTC)", () => {
     ];
     const [input] = buildSelectionInputs([tk], rows, now, () => 0);
     expect(input.loggedTodaySet.has("tk")).toBe(true);
-    expect(selectNotifications(input).messages[0]?.title).toBe("5-Day Streak 🔥");
+    expect(selectNotifications(input).messages).toEqual([]);
   });
 });

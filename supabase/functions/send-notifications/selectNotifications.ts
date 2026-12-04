@@ -73,8 +73,6 @@ export interface SelectNotificationsResult {
   notifiedUserIds: string[];
 }
 
-export const STREAK_MILESTONES = new Set([5, 10, 25, 50]);
-
 // ── How often (1.4) ──────────────────────────────────────────────────────────
 // One setting, "How often", spaces out memories coming back (On this day,
 // random memories): at least this many days between them. "off" sends
@@ -107,19 +105,6 @@ export function spacingAllows(user: EligibleUser | undefined, now: Date): boolea
   return now.getTime() - last >= FREQUENCY_GAP_DAYS[f] * 86400000 - GAP_SLACK_MS;
 }
 
-export function computeStreak(momentDates: string[], todayStr: string): number {
-  if (!momentDates.length) return 0;
-  const dates = [...new Set(momentDates.map(d => d.slice(0, 10)))].sort().reverse();
-  if (dates[0] !== todayStr) return 0;
-  let streak = 1;
-  for (let i = 1; i < dates.length; i++) {
-    const diff = (new Date(dates[i - 1]).getTime() - new Date(dates[i]).getTime()) / 86400000;
-    if (diff === 1) streak++;
-    else break;
-  }
-  return streak;
-}
-
 const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
@@ -137,12 +122,13 @@ export function monthYear(momentDate: string): string {
  * earlier priorities are more timely or personal.
  *
  * 1. Lifecycle (days 1, 3, 7 after signing up): getting started. Not spaced.
- * 2. Streak milestone, on a day you logged: earned, so not spaced.
+ * 2. (Retired 2026-12-04: streak milestones.)
  * 3. On this day: spaced by "How often".
  * 4. A random memory at least a month old: spaced by "How often".
  *
  * "How often: Off" stops all of them. Retired in 1.4 (principle 3, never
- * notify about absence): streak reminders, "still there?" re-engagement,
+ * notify about absence): streak reminders and (2026-12-04) streak
+ * milestones, "still there?" re-engagement,
  * the day-7/day-14 "we miss you" lifecycle pushes, and the Tue/Thu journal
  * prompts (the daily check-in, which people choose, replaces them).
  * Notifications never carry the user's own words: a push can show on the
@@ -152,10 +138,8 @@ export function selectNotifications(input: SelectNotificationsInput): SelectNoti
   const {
     eligibleUsers,
     momentsByUser,
-    loggedTodaySet,
     allMoments,
     now,
-    todayStr,
     todayYear,
     todayMM,
     todayDD,
@@ -199,32 +183,9 @@ export function selectNotifications(input: SelectNotificationsInput): SelectNoti
     }
   }
 
-  // ── 2: STREAK MILESTONE ────────────────────────────────────────────────────
-  const milestoneCopyMap: Record<number, string> = {
-    5: "5-day streak 🔥 — Your music story is taking shape.",
-    10: "10 days straight. You're on a roll.",
-    25: "25-day streak — your timeline is something worth looking back on.",
-    50: "50 days. That's real dedication.",
-  };
-
-  for (const { id: userId } of eligibleUsers) {
-    if (assigned.has(userId) || isOff(userId)) continue;
-    if (prefsByUserId[userId]?.notif_milestones === false) continue;
-    // Streak can only be non-zero if user logged today
-    if (!loggedTodaySet.has(userId)) continue;
-
-    const dates = (momentsByUser[userId] ?? []).map(
-      m => m.local_created_date ?? m.created_at.slice(0, 10)
-    );
-    const streak = computeStreak(dates, todayStr);
-    if (!STREAK_MILESTONES.has(streak)) continue;
-
-    send(userId, {
-      title: `${streak}-Day Streak 🔥`,
-      body: milestoneCopyMap[streak],
-      data: { type: "tabs", streak },
-    });
-  }
+  // ── 2: (retired) STREAK MILESTONE ─────────────────────────────────────────
+  // Removed 2026-12-04: a streak counts the days you didn't write, which the
+  // app never does (principle 3). The notif_milestones column stays unread.
 
   // ── 3: ON THIS DAY ─────────────────────────────────────────────────────────
   // The title is the anniversary, the body is the song, and a tap opens the
