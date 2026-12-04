@@ -1392,7 +1392,7 @@ export default function CreateMomentScreen() {
         testID="capture-draft-sheet"
       >
         <View style={styles.keepBody}>
-          <Text style={styles.keepMessage}>You can finish it from + later.</Text>
+          <Text style={styles.keepMessage}>Pick it up later from +, under More ways to start.</Text>
           <Button testID="capture-draft-keep" label="Keep draft" onPress={() => chooseKeep("keep")} />
           <Button
             testID="capture-draft-discard"

@@ -30,8 +30,10 @@ appId: com.joshuaphelps.musicmemory.preview
     visible: "Settings"
     timeout: 10000
 - tapOn: "Settings"
+# Settings has loaded once its first row shows; Sign out sits below the
+# fold since the grouped cards (build 22), so scroll to it.
 - extendedWaitUntil:
-    visible: "Sign out"
+    visible: "Edit profile"
     timeout: 10000
 - scrollUntilVisible:
     element: "Sign out"

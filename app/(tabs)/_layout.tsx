@@ -1,5 +1,6 @@
 import { Platform, View, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { MiniPlayer } from "@/components/MiniPlayer";
 import { useQuery } from "@tanstack/react-query";
@@ -29,7 +30,8 @@ const CLASSIC_TAB_BAR = 49;
 // Tabs (build 22, "the frame"): the system tab bar, so iOS 26 draws it in
 // Liquid Glass and shrinks it on scroll; the mini player in its bottom
 // accessory (where Apple Music's sits); capture as the separate circle at the
-// trailing end, the slot iOS gives a search tab (app/(tabs)/capture.tsx).
+// trailing end, the slot iOS gives a search tab: a disabled tab whose tap
+// opens /create (app/(tabs)/capture.tsx is only the route it needs).
 // Journal | Albums | Rediscover; You stays a pushed screen from the avatar.
 export default function TabLayout() {
   const theme = useTheme();
@@ -45,6 +47,11 @@ export default function TabLayout() {
   });
 
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const openCapture = () => {
+    router.navigate("/");
+    router.push("/create");
+  };
   // Select mode's bar has the bottom to itself (lib/journalSelecting.ts).
   const journalSelecting = useJournalSelecting();
   return (
@@ -73,7 +80,17 @@ export default function TabLayout() {
         <NativeTabs.Trigger.Icon sf="memories" />
         <NativeTabs.Trigger.Label>Rediscover</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="capture" role="search" testID="tab-create" accessibilityLabel="Capture a song">
+      <NativeTabs.Trigger
+        name="capture"
+        role="search"
+        testID="tab-create"
+        accessibilityLabel="Capture a song"
+        // Never selected: iOS refuses a disabled tab but still reports the
+        // tap (isPrevented), so the + can't become "the selected tab" and get
+        // out of step with the router; the tap opens capture over the Journal.
+        disabled
+        listeners={{ tabPress: openCapture }}
+      >
         <NativeTabs.Trigger.Icon sf="plus" />
         <NativeTabs.Trigger.Label>Capture</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
