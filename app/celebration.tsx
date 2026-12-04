@@ -102,7 +102,7 @@ export default function CelebrationScreen() {
           loading={continuing}
         />
         <Text style={styles.notifHint}>
-          We&apos;ll resurface old memories, nudge you to capture new ones, and celebrate milestones along the way.
+          Songs come back on their anniversaries, and Last week is ready on Sundays. Never more than one a day.
         </Text>
       </View>
     </View>

@@ -129,8 +129,9 @@ export default function NotificationSettingsScreen() {
 
         <SectionLabel style={styles.groupLabel}>Your check-in</SectionLabel>
         <View style={styles.list}>
-          {user ? <DailyCheckInRow userId={user.id} /> : null}
-          {toggle("notifMilestones", "Streak milestones", "On a day you hit 5, 10, 25 or 50 days in a row", { last: true })}
+          {/* Streak milestones are gone (2026-12-04): a streak counts the days
+              you didn't write, which the app never does (principle 3). */}
+          {user ? <DailyCheckInRow userId={user.id} last /> : null}
         </View>
 
         <SectionLabel style={[styles.groupLabel, styles.groupLabelSpaced]}>Things coming back</SectionLabel>

@@ -597,6 +597,11 @@ The starred ones bring the app to you, which serves the north star:
 
 ## Where things stood (2026-11-20)
 
+- **Streak milestones retired (2026-12-04):** no streak pushes from
+  `send-notifications`, the switch is gone from Notifications, and the
+  celebration screen promises only what's sent (anniversaries, Last week,
+  at most one a day). A streak counts the days you didn't write.
+
 - **Store:** 1.4.0 (build 12) live since 2026-11-19, with OTAs from `main`
   (blank-Journal fix 73bdcb83). **1.4.1 (build 16) submitted to App Review
   2026-11-20** from `native/1.4.1`, new 6.3" screenshots with photos.
