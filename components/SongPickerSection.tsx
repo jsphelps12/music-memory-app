@@ -219,7 +219,12 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
               )}
               <View style={styles.songInfo}>
                 <Text style={styles.songTitle} numberOfLines={2}>{song.title}</Text>
-                {subtitle ? <Text style={styles.songArtist} numberOfLines={1}>{subtitle}</Text> : null}
+                {/* Listening shows in place of the subtitle, so nothing below moves. */}
+                {isShazaming ? (
+                  <Text style={styles.songArtist} numberOfLines={1}>Listening…</Text>
+                ) : subtitle ? (
+                  <Text style={styles.songArtist} numberOfLines={1}>{subtitle}</Text>
+                ) : null}
                 {/* A quiet meta line, not an eyebrow: the dot is the view's one
                     terracotta signal. */}
                 {isPlayingNow ? (
@@ -243,7 +248,9 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
               </View>
               <View style={styles.songInfo}>
                 <Text style={styles.songTitle}>Choose a song</Text>
-                <Text style={styles.songArtist}>Search, or identify what&apos;s playing nearby</Text>
+                <Text style={styles.songArtist}>
+                  {isShazaming ? "Listening…" : "Search, or identify what's playing nearby"}
+                </Text>
               </View>
             </Pressable>
           )}
@@ -264,7 +271,6 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
           )}
         </TouchableOpacity>
       </View>
-      {isShazaming ? <Text style={styles.listening}>Listening…</Text> : null}
 
 
       {shazamError ? <Text style={styles.shazamError}>{shazamError}</Text> : null}
@@ -343,11 +349,6 @@ function createStyles(theme: Theme) {
       backgroundColor: theme.colors.fill,
       alignItems: "center",
       justifyContent: "center",
-    },
-    listening: {
-      ...theme.typography.meta,
-      color: theme.colors.textSecondary,
-      marginTop: theme.spacing.sm,
     },
     shazamError: {
       ...theme.typography.body,

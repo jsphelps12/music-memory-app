@@ -21,6 +21,7 @@ import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
 import { MOMENT_CARD_COLUMNS } from "@/lib/momentColumns";
 import { fetchBrowseMetadata, BrowseMeta } from "@/lib/browse";
+import { pickRewindMonth } from "@/lib/rewindMonth";
 import { rediscoverComingUp } from "@/lib/comingUp";
 import { MOODS } from "@/constants/Moods";
 import { useTheme } from "@/hooks/useTheme";
@@ -410,20 +411,16 @@ export default function ReflectionsScreen() {
   const topArtists = useMemo(() => deriveTopArtists(meta), [meta]);
   const topPeopleNames = useMemo(() => topPeople(meta), [meta]);
 
-  // Weekly Rewind: the ISO-week seed picks one past month from the library.
-  const rewindMonthKey = useMemo(() => {
-    const months = [
-      ...new Set(
-        meta
-          .filter((m) => m.momentDate)
-          .map((m) => m.momentDate!.slice(0, 7))
+  // Weekly Rewind: the ISO-week seed picks one past month (lib/rewindMonth.ts).
+  const rewindMonthKey = useMemo(
+    () =>
+      pickRewindMonth(
+        meta.filter((m) => m.momentDate).map((m) => m.momentDate!.slice(0, 7)),
+        currentMonthKey,
+        weekSeed
       ),
-    ]
-      .filter((mm) => mm !== currentMonthKey)
-      .sort();
-    if (months.length === 0) return null;
-    return months[weekSeed % months.length];
-  }, [meta, currentMonthKey, weekSeed]);
+    [meta, currentMonthKey, weekSeed]
+  );
 
   const rewindLabel = useMemo(
     () =>
@@ -728,7 +725,35 @@ export default function ReflectionsScreen() {
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>From {rewindLabel}</Text>
               </View>
-              {/* A shelf of covers to flip through. */}
+              {/* One moment: a single wide card, not a shelf of one. */}
+              {rewindMoments.length === 1 ? (
+                <Pressable
+                  style={({ pressed }) => [styles.rewindSingle, pressed && { opacity: 0.85 }]}
+                  onPress={() => router.push({ pathname: "/moment/[id]", params: { id: rewindMoments[0].id } })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${rewindMoments[0].songTitle} by ${rewindMoments[0].songArtist}`}
+                >
+                  {rewindMoments[0].songArtworkUrl ? (
+                    <AppImage
+                      source={{ uri: artworkUrlAtSize(rewindMoments[0].songArtworkUrl, 400) }}
+                      style={styles.rewindSingleArt}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <View style={[styles.rewindSingleArt, styles.shelfArtEmpty]} />
+                  )}
+                  <View style={styles.rewindSingleText}>
+                    <Text style={[styles.shelfTitle, styles.rewindSingleTitle]} numberOfLines={2}>{rewindMoments[0].songTitle}</Text>
+                    <Text style={styles.shelfArtist} numberOfLines={1}>{rewindMoments[0].songArtist}</Text>
+                    {rewindMoments[0].reflectionText ? (
+                      <Text style={styles.shelfReflection} numberOfLines={4}>
+                        {rewindMoments[0].reflectionText.replace(/\s+/g, " ").trim()}
+                      </Text>
+                    ) : null}
+                  </View>
+                </Pressable>
+              ) : (
+              /* A shelf of covers to flip through. */
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -758,6 +783,7 @@ export default function ReflectionsScreen() {
                   </Pressable>
                 ))}
               </ScrollView>
+              )}
             </View>
           )}
 
@@ -1006,6 +1032,23 @@ function createStyles(theme: Theme) {
     shelfArtist: {
       ...theme.typography.meta,
       color: theme.colors.textSecondary,
+    },
+    rewindSingle: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: theme.spacing.lg,
+      marginTop: theme.spacing.md,
+    },
+    rewindSingleArt: {
+      width: 132,
+      height: 132,
+      borderRadius: theme.radii.md,
+    },
+    rewindSingleText: {
+      flex: 1,
+    },
+    rewindSingleTitle: {
+      marginTop: 0,
     },
     shelfReflection: {
       fontFamily: theme.fonts.reading,
