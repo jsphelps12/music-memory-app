@@ -590,8 +590,16 @@ The starred ones bring the app to you, which serves the north star:
   all nine retaken on the redesign except Year in review. Song search
   replaces the "Start from" frame, Insights is the page itself, and the
   widget frame keeps its card over the new capture.
-- **Next, in order:** swap the screenshots into the submission, then fold
-  the fixes in (build 24) or ship them as an OTA after approval.
+- **Small fixes for build 24** (2026-12-08): capture shows "Listening…" in
+  the song block instead of a line that pushed the writing down;
+  Rediscover's "From <month>" prefers months with two or more moments but
+  rotates through all of them until there are four (`lib/rewindMonth.ts`),
+  and a one-moment month is a single wide card, not a shelf of one; Journal
+  rows' cover light is centered behind the cover and title instead of hard
+  against the left edge. "Closing a moment stops the song" was the
+  simulator's 30-second preview ending, not a bug.
+- **Next, in order:** build 24 from `native/1.5` and submit it with the new
+  screenshots (Josh pulled 23 to swap them).
 
 ## Where things stood (2026-11-26)
 

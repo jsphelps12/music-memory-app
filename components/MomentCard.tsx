@@ -495,8 +495,8 @@ function MomentCardComponent({
   return (
     <Animated.View ref={animatedRef} style={[styles.row, animatedStyle]}>
       {/* The cover's light (lib/artLight.ts): faint on every row, stronger
-          on the one playing. Bleeds to the screen edges past the list's
-          xl gutter. */}
+          on the one playing, centered behind the cover and title. Bleeds to
+          the screen edges past the list's xl gutter. */}
       {item.songArtworkUrl ? (
         <View style={styles.light}>
           <ArtLight
@@ -504,6 +504,7 @@ function MomentCardComponent({
             strength={lightStrength}
             surface={theme.colors.background}
             fadeMs={lightFadeMs}
+            shape="centered"
           />
         </View>
       ) : null}
