@@ -52,7 +52,7 @@ import { Theme } from "@/constants/theme";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { Song, Album, type PersonLink } from "@/types";
 import { GeoResult } from "@/lib/geocoding";
-import { friendlyError } from "@/lib/errors";
+import { errorKind, friendlyError } from "@/lib/errors";
 import { checkAndNotifyMilestone } from "@/lib/notifications";
 import { cancelTodaysCheckIn } from "@/lib/dailyCheckIn";
 import { expectArrival, markTimelineStale, setListNotice, takeUnclaimedArrival } from "@/lib/timelineRefresh";
@@ -785,9 +785,38 @@ export default function CreateMomentScreen() {
     .failOffsetY([-EDGE_SWIPE_SLOP, EDGE_SWIPE_SLOP])
     .onStart(askBeforeLeaving);
 
+  // A capture that closes without a moment sends capture_abandoned on the
+  // way out: what it held and for how long, never the words (retention
+  // diagnosis, 2026-12-08: people picked a song and left, and nothing said
+  // why). Saved or queued sets endedInMoment first.
+  const endedInMoment = useRef(false);
+  const lastKeepChoice = useRef<"keep" | "discard" | null>(null);
+  const abandonState = useRef({ hasSong: false, hasReflection: false, photoCount: 0 });
+  useEffect(() => {
+    abandonState.current = { hasSong: !!song, hasReflection: reflection.trim().length > 0, photoCount: photos.length };
+  }, [song, reflection, photos]);
+  useEffect(
+    () => () => {
+      if (endedInMoment.current) return;
+      const held = abandonState.current;
+      posthog.capture("capture_abandoned", {
+        has_song: held.hasSong,
+        has_reflection: held.hasReflection,
+        photo_count: held.photoCount,
+        open_ms: sinceOpen(),
+        source: params.source ?? null,
+        draft: lastKeepChoice.current,
+      });
+    },
+    // Once, on leaving; everything it reads is a ref or fixed for the screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
   const chooseKeep = (choice: "keep" | "discard") => {
     Haptics.selectionAsync();
     keepChoice.current = choice;
+    lastKeepChoice.current = choice;
     if (choice === "discard") {
       const current = draftSession.current;
       if (current) {
@@ -823,6 +852,7 @@ export default function CreateMomentScreen() {
       draftSession.current = afterMomentSaved(session);
       void discardCaptureDraft(user.id, session.id);
     }
+    endedInMoment.current = true;
     posthog.capture("moment_queued_offline", momentQueuedProperties(input, reason));
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setListNotice(QUEUED_NOTICE);
@@ -966,10 +996,12 @@ export default function CreateMomentScreen() {
 
       // Saved: nothing left to ask about. Lift the close guard now; the
       // reset above only lands on the next render.
+      endedInMoment.current = true;
       allowLeave();
       close();
     } catch (e: any) {
       Sentry.captureException(e);
+      posthog.capture("moment_save_failed", { where: "capture", kind: errorKind(e) });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setError(friendlyError(e));
       setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);

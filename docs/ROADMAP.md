@@ -598,6 +598,22 @@ The starred ones bring the app to you, which serves the north star:
   rows' cover light is centered behind the cover and title instead of hard
   against the left edge (the playing row keeps the side light). "Closing a moment stops the song" was the
   simulator's 30-second preview ending, not a bug.
+- **Retention diagnosis and first-run signals** (2026-12-08). Of 86 people,
+  41 never saved a moment, 35 saved on one day only and 10 wrote on two or
+  more days (mostly the first friends-and-family cohort). Fixes and
+  measurement for build 24:
+  - Song search no longer dead-ends when Apple Music access is denied: it
+    searches the iTunes catalog instead (no permission, same songs and ids,
+    previews still play). Before, it showed a full screen saying "Music
+    access is required" with only a Settings button.
+  - New events, never with anyone's words: `music_access_result`,
+    `capture_abandoned` (song/reflection/photos held, time open, the draft
+    choice), `moment_save_failed` (a coarse kind, `errorKind()` in
+    `lib/errors.ts`), `notification_opened` (type and source),
+    `onboarding_capture_skipped`, and `moment_created` for onboarding's two
+    saves, which never sent it. `song_searched` says which catalog answered.
+  - Measure: new signups who save in their first session, and how many
+    deny Apple Music.
 - **Next, in order:** build 24 from `native/1.5` and submit it with the new
   screenshots (Josh pulled 23 to swap them).
 

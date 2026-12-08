@@ -72,3 +72,27 @@ export function friendlyError(err: unknown): string {
 
   return "Something went wrong. Please try again.";
 }
+
+export type ErrorKind = "network" | "busy" | "permission" | "too_large" | "not_found" | "other";
+
+/**
+ * A coarse category for analytics (moment_save_failed). Never the message
+ * itself: a database error can quote row values, and events never carry
+ * what a person wrote. Follows friendlyError, so the two can't drift.
+ */
+export function errorKind(err: unknown): ErrorKind {
+  switch (friendlyError(err)) {
+    case "No connection. Check your internet and try again.":
+      return "network";
+    case "Server is busy. Please try again in a moment.":
+      return "busy";
+    case "You don't have permission to do that.":
+      return "permission";
+    case "That file is too large. Please try a smaller one.":
+      return "too_large";
+    case "This moment could not be found.":
+      return "not_found";
+    default:
+      return "other";
+  }
+}

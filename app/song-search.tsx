@@ -7,11 +7,9 @@ import {
   FlatList,
   TouchableOpacity,
   ActivityIndicator,
-  Linking,
   StyleSheet,
 } from "react-native";
 import { AppImage } from "@/components/AppImage";
-import { ScreenHeader } from "@/components/ScreenHeader";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { TextField } from "@/components/TextField";
@@ -20,6 +18,7 @@ import * as Haptics from "expo-haptics";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { getProvider } from "@/lib/providers";
 import { searchItunes, artworkUrlAtSize } from "@/lib/itunes";
+import { rankSongResults } from "@/lib/musicSearch";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { spotifyFailureOf, spotifySearchFallbackNotice } from "@/lib/providers/spotifyErrors";
 import { emitSongSelected } from "@/lib/songEvents";
@@ -47,7 +46,12 @@ export default function SongSearchScreen() {
   const [error, setError] = useState("");
   // Set when Spotify search failed and iTunes results are shown instead.
   const [fallbackNotice, setFallbackNotice] = useState("");
-  const [authorized, setAuthorized] = useState(true);
+  // No Apple Music access (the person said no, or never uses Apple Music):
+  // search the iTunes catalog instead, which needs no permission. Same songs
+  // and ids, so the moment is no different. This used to be a full-screen
+  // "Music access is required" dead end, and half the people who opened
+  // search never typed (retention diagnosis, 2026-12-08).
+  const [itunesOnly, setItunesOnly] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Controls only: this screen draws no progress, and with it the whole
@@ -105,10 +109,21 @@ export default function SongSearchScreen() {
     // with fallback results, so a lapsed Spotify session never dead-ends here
     // on a screen telling the user to fix an Apple setting.
     if (preferredProvider === "spotify") {
-      setAuthorized(true);
+      setItunesOnly(false);
       return;
     }
-    provider.isAvailable().then((ok) => setAuthorized(ok)).catch(() => setAuthorized(false));
+    // A refusal can come back as false or as a thrown error; both search
+    // iTunes and both are recorded.
+    const answer = (granted: boolean) => {
+      setItunesOnly(!granted);
+      posthog.capture("music_access_result", { granted, where: "song_search" });
+    };
+    provider
+      .isAvailable()
+      .then(answer)
+      .catch(() => answer(false));
+    // posthog and provider are stable for a given preferredProvider.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferredProvider]);
 
   useEffect(() => {
@@ -130,11 +145,18 @@ export default function SongSearchScreen() {
     let stale = false;
     timerRef.current = setTimeout(async () => {
       try {
-        const songs = await provider.search(trimmed);
+        const songs = itunesOnly
+          ? rankSongResults(trimmed, await searchItunes(trimmed))
+          : await provider.search(trimmed);
         if (stale) return;
         setResults(songs);
         setFallbackNotice("");
-        posthog.capture("song_searched", { query_length: trimmed.length, result_count: songs.length, provider: preferredProvider });
+        posthog.capture("song_searched", {
+          query_length: trimmed.length,
+          result_count: songs.length,
+          provider: preferredProvider,
+          catalog: itunesOnly ? "itunes" : preferredProvider,
+        });
       } catch (e) {
         // Spotify failing must not stop someone capturing a moment: answer
         // from iTunes (no auth needed) and say why.
@@ -146,6 +168,18 @@ export default function SongSearchScreen() {
             setResults(songs);
             setFallbackNotice(spotifySearchFallbackNotice(reason));
             posthog.capture("song_search_fallback", { reason, result_count: songs.length });
+            return;
+          } catch {
+            // fall through to the error state
+          }
+        } else if (!itunesOnly) {
+          // Apple Music search failing (access withdrawn, a MusicKit error)
+          // answers from iTunes too, without a notice: same catalog.
+          try {
+            const songs = await searchItunes(trimmed);
+            if (stale) return;
+            setResults(songs);
+            posthog.capture("song_search_fallback", { reason: "apple_music_error", result_count: songs.length });
             return;
           } catch {
             // fall through to the error state
@@ -163,7 +197,7 @@ export default function SongSearchScreen() {
       stale = true;
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [query, retryKey, preferredProvider]);
+  }, [query, retryKey, preferredProvider, itunesOnly]);
 
   function handleSelect(song: Song) {
     if (startedPreviewRef.current) {
@@ -174,29 +208,6 @@ export default function SongSearchScreen() {
     posthog.capture("song_selected", { song_title: song.title, song_artist: song.artistName });
     emitSongSelected(song);
     router.back();
-  }
-
-  if (!authorized) {
-    return (
-      <View style={styles.container}>
-        <ScreenHeader leading="close" />
-        <View style={styles.centered}>
-          <Text style={styles.emptyText}>
-            Music access is required to search songs.
-          </Text>
-          <Text style={styles.emptySubtext}>
-            Please enable Music access in Settings.
-          </Text>
-          <Button
-            label="Open Settings"
-            onPress={() => Linking.openSettings()}
-            fullWidth={false}
-            align="center"
-            style={styles.centeredButton}
-          />
-        </View>
-      </View>
-    );
   }
 
   return (
