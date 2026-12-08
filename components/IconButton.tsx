@@ -56,14 +56,22 @@ export function IconButton({
       testID={testID}
     >
       {glass && LIQUID_GLASS ? (
-        <GlassView glassEffectStyle="regular" isInteractive style={styles.glassFill} pointerEvents="none" />
+        // Tinted with the frosted disc's own color, so the ink icon reads over
+        // anything: a dark photo turned untinted glass dark and hid it.
+        <GlassView
+          glassEffectStyle="regular"
+          tintColor={theme.colors.glass}
+          isInteractive
+          style={styles.glassFill}
+          pointerEvents="none"
+        />
       ) : null}
       <Icon
         name={name}
         size={size ?? (filled || glass ? 20 : 22)}
         color={
           color ??
-          (glass ? (LIQUID_GLASS ? theme.colors.text : theme.colors.onGlass) : filled ? theme.colors.textSecondary : theme.colors.text)
+          (glass ? theme.colors.onGlass : filled ? theme.colors.textSecondary : theme.colors.text)
         }
       />
     </TouchableOpacity>

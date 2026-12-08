@@ -650,7 +650,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const current = profileRef.current;
     if (current && current.id === userId) setProfile({ ...current, ...local });
-    await fetchProfile(userId);
+    // The write landed; a failed read-back must not wipe what's on screen.
+    await fetchProfile(userId, { keepOnError: true });
   };
 
   /** Edit a list stored on the profile, one edit at a time, from the latest list. */
@@ -676,7 +677,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = async () => {
     const userId = sessionRef.current?.user?.id;
-    if (userId) await fetchProfile(userId);
+    // A refresh of a loaded profile keeps it when the read fails: without
+    // this, opening You on a bad connection blanked the name and photo
+    // ("Add your name") until the next good fetch.
+    if (userId) await fetchProfile(userId, { keepOnError: true });
   };
 
   const saveOnboardingData = async (data: { displayName: string; username?: string; birthYear?: number | null; country?: string | null }) => {

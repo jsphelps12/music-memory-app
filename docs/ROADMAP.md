@@ -570,8 +570,28 @@ The starred ones bring the app to you, which serves the north star:
   new native code, but it ships as build 22 so the reviewed binary carries
   it. Not seen yet: onboarding (needs a fresh account) and the pre-iOS 26
   fallbacks (the classic tab bar and the floating mini player).
-- **Next, in order:** Josh's device pass on build 22 → App Store privacy
-  label adds Audio Data → What's New → submit 1.5.
+- **Submitted (2026-12-08):** 1.5.0 build 23 (build 22 had bundled before
+  the last fix) is in App Review.
+- **Found while making the 1.5 screenshots (2026-12-08, `fix/glass-legible`,
+  JS only):** over a moment's photo hero the glass buttons nearly vanished
+  and the status bar stayed dark. Glass buttons now carry a paper tint with
+  an ink icon (`glass`/`onGlass` tokens), and the status bar turns light
+  while the hero is under it (`lib/heroStatusBar.ts`: the moment is a
+  transparentModal, so the screen underneath has to carry the style).
+  Capture's writing didn't grow: the field is uncontrolled (the RN crash
+  workaround from October) and stayed at its minimum height, so every line
+  past the third was hidden while typing (past the sixth in 1.4, whose
+  minimum was taller). The text was always saved. An unseen copy of the
+  writing now sets the height. And a failed profile refresh (opening You on
+  a bad connection, or the read-back after a profile edit) wiped the
+  loaded profile, so You read "Add your name" with no photo or friend link
+  until the next good fetch; a refresh now keeps what's loaded.
+- **App Store screenshots for 1.5** (2026-12-08, `docs/app-store/screenshots`):
+  all nine retaken on the redesign except Year in review. Song search
+  replaces the "Start from" frame, Insights is the page itself, and the
+  widget frame keeps its card over the new capture.
+- **Next, in order:** swap the screenshots into the submission, then fold
+  the fixes in (build 24) or ship them as an OTA after approval.
 
 ## Where things stood (2026-11-26)
 
