@@ -200,10 +200,8 @@ function MomentCardComponent({
     return () => clearTimeout(t);
   }, [arriving, arrival]);
   const arrivingLit = arriving && !settled;
-  const lightStrength = useArtLightStrength(
-    item.songArtworkUrl,
-    isThisPlaying || arrivingLit ? "playing" : "row"
-  );
+  const lightLit = isThisPlaying || arrivingLit;
+  const lightStrength = useArtLightStrength(item.songArtworkUrl, lightLit ? "playing" : "row");
   const lightFadeMs = arriving ? (arrivingLit ? ARRIVAL_SLIDE_MS : ARRIVAL_SETTLE_MS) : undefined;
 
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
@@ -494,17 +492,25 @@ function MomentCardComponent({
 
   return (
     <Animated.View ref={animatedRef} style={[styles.row, animatedStyle]}>
-      {/* The cover's light (lib/artLight.ts): faint on every row, stronger
-          on the one playing, centered behind the cover and title. Bleeds to
-          the screen edges past the list's xl gutter. */}
+      {/* The cover's light (lib/artLight.ts): faint on every row, centered
+          behind the cover and title; stronger on the one playing (or just
+          saved), from the side, since the stronger light centered left a
+          smudge behind the words. The two cross-fade. Bleeds to the screen
+          edges past the list's xl gutter. */}
       {item.songArtworkUrl ? (
         <View style={styles.light}>
           <ArtLight
             uri={item.songArtworkUrl}
-            strength={lightStrength}
+            strength={lightLit ? 0 : lightStrength}
             surface={theme.colors.background}
             fadeMs={lightFadeMs}
             shape="centered"
+          />
+          <ArtLight
+            uri={item.songArtworkUrl}
+            strength={lightLit ? lightStrength : 0}
+            surface={theme.colors.background}
+            fadeMs={lightFadeMs}
           />
         </View>
       ) : null}

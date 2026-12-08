@@ -596,7 +596,7 @@ The starred ones bring the app to you, which serves the north star:
   rotates through all of them until there are four (`lib/rewindMonth.ts`),
   and a one-moment month is a single wide card, not a shelf of one; Journal
   rows' cover light is centered behind the cover and title instead of hard
-  against the left edge. "Closing a moment stops the song" was the
+  against the left edge (the playing row keeps the side light). "Closing a moment stops the song" was the
   simulator's 30-second preview ending, not a bug.
 - **Next, in order:** build 24 from `native/1.5` and submit it with the new
   screenshots (Josh pulled 23 to swap them).
