@@ -112,13 +112,16 @@ export default function SongSearchScreen() {
       setItunesOnly(false);
       return;
     }
+    // A refusal can come back as false or as a thrown error; both search
+    // iTunes and both are recorded.
+    const answer = (granted: boolean) => {
+      setItunesOnly(!granted);
+      posthog.capture("music_access_result", { granted, where: "song_search" });
+    };
     provider
       .isAvailable()
-      .then((ok) => {
-        setItunesOnly(!ok);
-        posthog.capture("music_access_result", { granted: ok, where: "song_search" });
-      })
-      .catch(() => setItunesOnly(true));
+      .then(answer)
+      .catch(() => answer(false));
     // posthog and provider are stable for a given preferredProvider.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preferredProvider]);
