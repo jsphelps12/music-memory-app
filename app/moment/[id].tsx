@@ -47,6 +47,8 @@ import { useFocusEffect } from "expo-router";
 import { setHeroStatusBarLight } from "@/lib/heroStatusBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
+import { useListeningService } from "@/hooks/useListeningService";
+import { openInLabel, openInUrl } from "@/lib/listeningService";
 import { usePlayerActions, usePlayerControls, usePlayerProgress } from "@/contexts/PlayerContext";
 import { playAction } from "@/lib/playerAction";
 import { formatSongTime, partFraction, partStartSeconds } from "@/lib/songPart";
@@ -533,6 +535,7 @@ function MomentPage({
 }: MomentPageProps) {
   const router = useRouter();
   const { user, profile } = useAuth();
+  const listening = useListeningService();
   const userId = user?.id;
   const { currentSong, isPlaying, playError, playFull, pause, resume, seekTo } = usePlayerControls();
   const playerActions = usePlayerActions();
@@ -1089,8 +1092,27 @@ function MomentPage({
   // Report for non-own, non-guest moments (guests are managed by the owner directly)
   const canReport = !isOwnMoment && !isGuest;
   // No Share row: the glass Share button beside the "…" does that.
+  // "Open in Spotify": the song in the service this person listens on
+  // (lib/listeningService.ts), so nobody is held to Apple Music.
+  const openInLabelText = openInLabel(listening.service);
+  const handleOpenIn = () => {
+    if (!moment) return;
+    const url = openInUrl(listening.service, {
+      title: moment.songTitle,
+      artistName: moment.songArtist,
+      appleMusicId: moment.songAppleMusicId,
+      spotifyId: moment.songSpotifyId,
+    });
+    if (!url) return;
+    posthog?.capture("song_opened_in", { service: listening.service, own: isOwnMoment });
+    Linking.openURL(url).catch(() => {});
+  };
+
   const menuItems: MomentMenuItem[] = moment
     ? [
+        ...(openInLabelText && moment.songTitle
+          ? ([{ key: "open_in", label: openInLabelText, icon: "musical-notes-outline", onPress: handleOpenIn }] satisfies MomentMenuItem[])
+          : []),
         ...(isOwnMoment
           ? ([
               { key: "edit", label: "Edit", icon: "pencil-outline", onPress: handleEdit },

@@ -27,6 +27,7 @@ import { clearYourDayFiles } from "@/modules/journaling-suggestions";
 import { resetTimelineRefresh } from "@/lib/timelineRefresh";
 import { isAccountBoundary, mayClearOnLeave } from "@/lib/accountBoundary";
 import { clearLegacyAlbumCaches } from "@/lib/albums";
+import { clearListeningService } from "@/lib/listeningServiceStore";
 import { readProfileCache, writeProfileCache, clearProfileCache } from "@/lib/profileCache";
 import { fetchBrowseMetadata, readBrowseCache, writeBrowseCache, clearBrowseCache } from "@/lib/browse";
 import {
@@ -83,7 +84,12 @@ interface AuthState {
   saveCustomPromptCategory: (category: CustomPromptCategory) => Promise<void>;
   deleteCustomPromptCategory: (id: string) => Promise<void>;
   preferredProvider: MusicProviderType;
-  setPreferredProvider: (type: MusicProviderType) => Promise<ProviderSwitchResult>;
+  /**
+   * Switch the catalog. Spotify connects first; Apple Music asks for Music
+   * access unless `askAccess` is false (someone who listens elsewhere moving
+   * off Spotify: the open catalog needs no permission).
+   */
+  setPreferredProvider: (type: MusicProviderType, options?: { askAccess?: boolean }) => Promise<ProviderSwitchResult>;
 }
 
 /**
@@ -540,6 +546,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Their in-memory copies too, or the next write would put them back.
     await Promise.all([clearPhotoAnalysisStore(), clearNudgeQuestions()]).catch(() => {});
     clearLibraryCache();
+    // What they listen on (its key went with the sign-out prefixes above).
+    clearListeningService();
     // How colorful this person's covers measured (the cover light).
     clearArtColorCache();
     // The widget's file, Your day's photo copies and the voice URL cache (the
@@ -725,7 +733,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       customPromptCategories: p.customPromptCategories.filter((c) => c.id !== id),
     }));
 
-  const setPreferredProvider = async (type: MusicProviderType): Promise<ProviderSwitchResult> => {
+  const setPreferredProvider = async (
+    type: MusicProviderType,
+    options?: { askAccess?: boolean }
+  ): Promise<ProviderSwitchResult> => {
     if (!sessionRef.current?.user) return { ok: false, reason: "save_failed" };
     // Authorize (and for Spotify, prove the account can use the API) before
     // persisting, so a failed or cancelled connect leaves the old provider.
@@ -734,7 +745,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const connected = await connectSpotify();
       if (!connected.ok) return connected;
       premium = connected.premium;
-    } else {
+    } else if (options?.askAccess !== false) {
       try {
         const authorized = await getProvider(type).authorize();
         if (!authorized) return { ok: false, reason: "apple_denied" };

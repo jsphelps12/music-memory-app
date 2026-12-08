@@ -15,7 +15,7 @@ export default function PrivacyPolicy() {
         <h1 className={s.headline}>
           Privacy Policy
         </h1>
-        <p className={`${s.meta} ${s.legalUpdated}`}>Last updated: May 2026</p>
+        <p className={`${s.meta} ${s.legalUpdated}`}>Last updated: December 2026</p>
 
         <Section>
           <p>
@@ -86,6 +86,7 @@ export default function PrivacyPolicy() {
             <li><strong>Push notification token</strong> — if you enable notifications, we store a token to send them to your device. No notification content is stored on our servers after delivery.</li>
             <li><strong>Notification preferences</strong> — which notification types you&apos;ve enabled or disabled.</li>
             <li><strong>App usage data</strong> — anonymous events like &quot;moment created&quot; or &quot;notification opened&quot; to help us understand how the app is used. Collected via PostHog. No personally identifiable information is attached.</li>
+            <li><strong>Screen recordings</strong>: recordings of how you move through the app (which screens you open and where you tap), collected via PostHog to find what&apos;s confusing. All text and every image is hidden before a recording leaves your phone, so your words, photos, songs and the names of people never appear in them.</li>
             <li><strong>Crash reports</strong> — anonymized technical data when the app crashes, collected via Sentry. Helps us fix bugs.</li>
             <li><strong>Deep link data</strong> — if you arrive at Soundtracks via an invite link, the invite code is temporarily stored in your device clipboard so it can be retrieved after app install. This data never leaves your device.</li>
           </ul>
@@ -122,7 +123,7 @@ export default function PrivacyPolicy() {
                 ["Apple (Sign In with Apple, MusicKit, APNs)", "Authentication, song catalog, push notification delivery"],
                 ["Expo / Expo Push Notifications", "Push notification infrastructure"],
                 ["Clipboard (device)", "Deferred deep links for invite codes (no external service)"],
-                ["PostHog", "Anonymous usage analytics"],
+                ["PostHog", "Anonymous usage analytics and screen recordings with all text and images hidden"],
                 ["Sentry", "Crash reporting"],
                 ["Vercel", "Web app hosting"],
                 ["iTunes Search API", "Song metadata lookup"],

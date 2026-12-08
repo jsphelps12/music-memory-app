@@ -34,6 +34,8 @@ import { useFriends } from "@/hooks/useFriends";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { useAuth } from "@/contexts/AuthContext";
+import { useListeningService } from "@/hooks/useListeningService";
+import { LISTENING_SERVICES, listeningServiceLabel, type ListeningService } from "@/lib/listeningService";
 import type { ProviderSwitchResult } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { getPublicPhotoUrl, avatarFullPathFor } from "@/lib/storage";
@@ -56,11 +58,6 @@ const STALE_TIME = PROFILE_STATS_STALE;
 // BottomSheet's close animation is 220ms; wait a beat past it.
 const SHEET_CLOSE_MS = 280;
 
-const MUSIC_SERVICES = [
-  { type: "apple_music", label: "Apple Music" },
-  { type: "spotify", label: "Spotify" },
-] as const;
-
 async function fetchYouSummary(userId: string) {
   const [{ count: entryCount, error }, { count: friendCount }] = await Promise.all([
     supabase.from("moments").select("id", { count: "exact", head: true }).eq("user_id", userId),
@@ -77,6 +74,7 @@ async function fetchYouSummary(userId: string) {
 export default function YouScreen() {
   const router = useRouter();
   const { user, profile, refreshProfile, preferredProvider, setPreferredProvider } = useAuth();
+  const listening = useListeningService();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
@@ -181,12 +179,12 @@ export default function YouScreen() {
     void Share.share(Platform.OS === "ios" ? { url } : { message: url });
   }, [friendToken]);
 
-  async function switchProvider(type: "apple_music" | "spotify") {
+  async function switchProvider(type: "apple_music" | "spotify", options?: { askAccess?: boolean }) {
     setSwitchingProvider(true);
     let result: ProviderSwitchResult;
     // No finally: the React Compiler skips a component that has one.
     try {
-      result = await setPreferredProvider(type);
+      result = await setPreferredProvider(type, options);
     } catch {
       result = { ok: false, reason: "failed" };
     }
@@ -196,6 +194,7 @@ export default function YouScreen() {
       ok: result.ok,
       reason: result.ok ? null : result.reason,
       premium: result.ok ? result.premium ?? null : null,
+      where: "you",
     });
     if (result.ok) {
       if (type === "spotify" && result.premium === false) {
@@ -224,15 +223,26 @@ export default function YouScreen() {
     setMusicSheetVisible(true);
   };
 
-  // A quick pick: tapping a service applies it and closes the sheet. The
-  // Spotify sign-in (and any failure alert) follows once the sheet is away.
-  const chooseProvider = (type: "apple_music" | "spotify") => {
+  // A quick pick: tapping a service applies it and closes the sheet. What you
+  // listen on is kept at once; the catalog follows. Apple Music asks for
+  // Music access, Spotify tries to sign in (a failed sign-in keeps Spotify as
+  // where songs open, with the open catalog), and anything else leaves
+  // Spotify without asking for Music access. The sign-in, prompt or alert
+  // follows once the sheet is away.
+  const chooseService = (type: ListeningService) => {
     setMusicSheetVisible(false);
-    if (preferredProvider === type) return;
+    if (listening.answered === type && (type !== "spotify" || preferredProvider === "spotify")) return;
     Haptics.selectionAsync();
+    void listening.setService(type, "you");
+    let next: (() => Promise<void>) | null = null;
+    if (type === "apple_music") next = () => switchProvider("apple_music");
+    else if (type === "spotify") next = preferredProvider === "spotify" ? null : () => switchProvider("spotify");
+    else if (preferredProvider === "spotify") next = () => switchProvider("apple_music", { askAccess: false });
+    if (!next) return;
     // Let the sheet's Modal finish closing first: iOS won't present the
     // Spotify sign-in or an alert over a Modal that's mid-dismiss.
-    setTimeout(() => void switchProvider(type), SHEET_CLOSE_MS);
+    const run = next;
+    setTimeout(() => void run(), SHEET_CLOSE_MS);
   };
 
   const displayName = profile?.displayName || null;
@@ -425,7 +435,7 @@ export default function YouScreen() {
         <View style={styles.rows}>
           <ListRow
             label="Music service"
-            detail={switchingProvider ? "Connecting…" : preferredProvider === "spotify" ? "Spotify" : "Apple Music"}
+            detail={switchingProvider ? "Connecting…" : listeningServiceLabel(listening.service)}
             onPress={handleMusicService}
           />
         </View>
@@ -438,16 +448,16 @@ export default function YouScreen() {
       >
         <View style={styles.sheetBody}>
           <Text style={styles.sheetNote}>
-            Where your songs open and play.
+            What you listen on. Your songs open there.
           </Text>
           <View style={styles.sheetList}>
-            {MUSIC_SERVICES.map(({ type, label }) => (
+            {LISTENING_SERVICES.map(({ type, label }) => (
               <ListRow
                 key={type}
                 label={label}
                 accessory="check"
-                selected={preferredProvider === type}
-                onPress={() => chooseProvider(type)}
+                selected={listening.service === type}
+                onPress={() => chooseService(type)}
               />
             ))}
           </View>

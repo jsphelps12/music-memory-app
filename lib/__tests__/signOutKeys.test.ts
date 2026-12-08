@@ -81,6 +81,11 @@ describe("SIGN_OUT_KEYS", () => {
     expect(SIGN_OUT_PREFIXES).toContain(OUTBOX_KEY_PREFIX);
   });
 
+  it("covers what they listen on", async () => {
+    const { LISTENING_SERVICE_PREFIX } = await import("../listeningServiceStore");
+    expect(isSignOutKey(LISTENING_SERVICE_PREFIX + "u1")).toBe(true);
+  });
+
   it("keeps the device-wide keys", () => {
     for (const key of DEVICE_WIDE) expect(isSignOutKey(key)).toBe(false);
   });

@@ -1,4 +1,6 @@
 import { getProvider } from "@/lib/providers";
+import { searchItunes } from "@/lib/itunes";
+import { rankSongResults } from "@/lib/musicSearch";
 import type { Song, MusicProviderType } from "@/types";
 
 interface ParsedMusicUrl {
@@ -96,6 +98,33 @@ async function lookupSpotifyNative(spotifyId: string): Promise<SongLookupResult>
   return { song };
 }
 
+/** The artist from a Spotify track page's `music:musician_description` meta tag, or "". */
+export function spotifyArtistFromHtml(html: string): string {
+  const m = html.match(/<meta[^>]+name="music:musician_description"[^>]+content="([^"]*)"/i);
+  return m ? decodeHtmlEntities(m[1]).trim() : "";
+}
+
+function decodeHtmlEntities(text: string): string {
+  return text
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+async function spotifyArtistFromPage(spotifyUrl: string): Promise<string> {
+  try {
+    const res = await fetch(spotifyUrl);
+    if (!res.ok) return "";
+    return spotifyArtistFromHtml(await res.text());
+  } catch {
+    return "";
+  }
+}
+
 /**
  * Look up a Spotify track via oEmbed, then cross-search Apple Music.
  * Used when the user's preferred provider is Apple Music.
@@ -112,12 +141,19 @@ async function lookupSpotifyViaAppleMusic(spotifyId: string): Promise<SongLookup
 
     const oembed = await oembedResponse.json();
     const title: string = oembed.title ?? "";
-    const artist: string = oembed.author_name ?? "";
+    // oEmbed stopped naming the artist (checked 2026-12-08); the track page
+    // still does, and without it a title alone often finds the wrong song.
+    const artist: string = oembed.author_name || (await spotifyArtistFromPage(spotifyUrl));
 
     if (!title) return { song: null };
 
     const query = artist ? `${title} ${artist}` : title;
-    const results = await getProvider("apple_music").search(query);
+    // MusicKit's catalog needs Music access, which only Apple Music listeners
+    // are asked for (1.5); the open iTunes catalog has the same songs and ids.
+    let results = await getProvider("apple_music")
+      .search(query)
+      .catch(() => [] as Song[]);
+    if (results.length === 0) results = rankSongResults(query, await searchItunes(query));
 
     if (results.length === 0) return { song: null };
 

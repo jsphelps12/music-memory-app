@@ -18,6 +18,8 @@ import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { Song } from "@/types";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useListeningService } from "@/hooks/useListeningService";
+import { asksForMusicAccess } from "@/lib/listeningService";
 import { Theme } from "@/constants/theme";
 
 interface SongPickerSectionProps {
@@ -46,6 +48,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
   const styles = useMemo(() => createStyles(theme), [theme]);
   const posthog = usePostHog();
   const { preferredProvider } = useAuth();
+  const listening = useListeningService();
 
   // The song we filled in from the system player, so the header can say
   // "Playing now" until the user picks something else.
@@ -98,8 +101,9 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
   }, [onChange]);
 
   useEffect(() => {
-    // MPMusicPlayerController only reflects Apple Music system player
-    if (song || !suggestNowPlaying || preferredProvider !== 'apple_music') return;
+    // MPMusicPlayerController only reflects Apple Music system player, and
+    // someone who listens elsewhere isn't asked for Music access (1.5).
+    if (song || !suggestNowPlaying || preferredProvider !== 'apple_music' || !asksForMusicAccess(listening.service)) return;
 
     let cancelled = false;
     const use = (nowPlaying: Song | null) => {
@@ -112,7 +116,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
       cancelled = true;
       subscription.remove();
     };
-  }, [song, suggestNowPlaying, preferredProvider, applyNowPlaying]);
+  }, [song, suggestNowPlaying, preferredProvider, applyNowPlaying, listening.service]);
 
   const handleIdentify = async () => {
     if (isShazaming) {
