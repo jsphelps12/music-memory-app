@@ -614,6 +614,28 @@ The starred ones bring the app to you, which serves the north star:
     saves, which never sent it. `song_searched` says which catalog answered.
   - Measure: new signups who save in their first session, and how many
     deny Apple Music.
+- **Not only Apple Music** (2026-12-08, build 24). Onboarding asks "What do
+  you listen on?" (Apple Music, Spotify, YouTube Music, Amazon Music, Tidal,
+  Something else; `app/onboarding/listen.tsx`, after the promise). Kept on the
+  phone per account (`lib/listeningServiceStore.ts`), changed in You → Music
+  service, which now lists all six. Only an Apple Music listener is asked for
+  Music access (in onboarding, with the reason on screen); everyone else
+  searches the open iTunes catalog with no prompt, hears previews unless they
+  already allowed Music, and gets "Open in <service>" on a moment (a search
+  link, or the song itself for Apple Music and Spotify ids; checked by hand
+  2026-12-08). Spotify sign-in is off everywhere (`SPOTIFY_SIGN_IN`): Spotify's
+  Personal tier serves five allowlisted accounts and needs the owner to have
+  Premium (lapsed 2026-12-08); Business needs a registered company
+  (deferred). No one on production was connected to Spotify. Spotify
+  fixes: search asks for 10 results (Spotify's new cap; 20 failed every
+  search), and Premium reads as unknown now that `/me` has no `product`.
+  Events: `listening_service_chosen` (+ person property
+  `listening_service`), `song_opened_in`.
+- **Screen recordings** (build 24, native: `@posthog/react-native-plugin`
+  3.0, posthog-react-native 4.90). All text and every image masked, system
+  pickers masked, no console or network logs. They start only once
+  recording is on in the PostHog project. Privacy policy updated; the App
+  Store privacy label needs "Product Interaction" checked for it.
 - **Next, in order:** build 24 from `native/1.5` and submit it with the new
   screenshots (Josh pulled 23 to swap them).
 

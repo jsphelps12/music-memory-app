@@ -6,7 +6,7 @@ vi.mock("@/lib/providers", () => ({
   getProvider: vi.fn(),
 }));
 
-import { parseMusicUrl, extractMusicUrl } from "../music-url";
+import { parseMusicUrl, extractMusicUrl, spotifyArtistFromHtml } from "../music-url";
 
 describe("parseMusicUrl", () => {
   describe("Apple Music URLs", () => {
@@ -126,5 +126,21 @@ describe("extractMusicUrl", () => {
 
   it("returns null for empty text", () => {
     expect(extractMusicUrl("")).toBeNull();
+  });
+});
+
+describe("spotifyArtistFromHtml", () => {
+  it("reads the artist Spotify's track page names", () => {
+    const html = '<meta property="og:title" content="Lovely Day"/><meta name="music:musician_description" content="Bill Withers"/>';
+    expect(spotifyArtistFromHtml(html)).toBe("Bill Withers");
+  });
+
+  it("decodes entities", () => {
+    expect(spotifyArtistFromHtml('<meta name="music:musician_description" content="Simon &amp; Garfunkel"/>')).toBe("Simon & Garfunkel");
+    expect(spotifyArtistFromHtml('<meta name="music:musician_description" content="Guns N&#x27; Roses"/>')).toBe("Guns N' Roses");
+  });
+
+  it("is empty when the page doesn't say", () => {
+    expect(spotifyArtistFromHtml("<html></html>")).toBe("");
   });
 });

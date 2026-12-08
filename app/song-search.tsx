@@ -28,6 +28,8 @@ import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import type { Song } from "@/types";
+import { useListeningService } from "@/hooks/useListeningService";
+import { asksForMusicAccess } from "@/lib/listeningService";
 
 export default function SongSearchScreen() {
   const router = useRouter();
@@ -40,6 +42,10 @@ export default function SongSearchScreen() {
   const { photos } = useLocalSearchParams<{ photos?: string }>();
   const { preferredProvider } = useAuth();
   const provider = getProvider(preferredProvider);
+  const listening = useListeningService();
+  // Only an Apple Music listener is asked for Music access (1.5); everyone
+  // else searches the open catalog with no prompt (lib/listeningService.ts).
+  const asksAccess = asksForMusicAccess(listening.service);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Song[]>([]);
   const [loading, setLoading] = useState(false);
@@ -51,7 +57,7 @@ export default function SongSearchScreen() {
   // and ids, so the moment is no different. This used to be a full-screen
   // "Music access is required" dead end, and half the people who opened
   // search never typed (retention diagnosis, 2026-12-08).
-  const [itunesOnly, setItunesOnly] = useState(false);
+  const [itunesOnly, setItunesOnly] = useState(preferredProvider !== "spotify" && !asksAccess);
   const [retryKey, setRetryKey] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Controls only: this screen draws no progress, and with it the whole
@@ -112,6 +118,12 @@ export default function SongSearchScreen() {
       setItunesOnly(false);
       return;
     }
+    // Wait for the stored answer before deciding whether to ask.
+    if (!listening.loaded) return;
+    if (!asksAccess) {
+      setItunesOnly(true);
+      return;
+    }
     // A refusal can come back as false or as a thrown error; both search
     // iTunes and both are recorded.
     const answer = (granted: boolean) => {
@@ -124,7 +136,7 @@ export default function SongSearchScreen() {
       .catch(() => answer(false));
     // posthog and provider are stable for a given preferredProvider.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preferredProvider]);
+  }, [preferredProvider, listening.loaded, asksAccess]);
 
   useEffect(() => {
     if (timerRef.current) clearTimeout(timerRef.current);

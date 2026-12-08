@@ -12,6 +12,9 @@ import React, {
 import { AppState } from "react-native";
 import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
 import { getProvider } from "@/lib/providers";
+import { asksForMusicAccess } from "@/lib/listeningService";
+import { listeningServiceSnapshot } from "@/lib/listeningServiceStore";
+import { libraryAccessStatus } from "@/modules/now-playing";
 import type { MusicProvider } from "@/lib/providers";
 import { Song } from "@/types";
 import { DUCK_LEVEL, DUCK_MS, fadeVolume, RESTORE_MS } from "@/lib/audioMix";
@@ -182,9 +185,15 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // not start an OAuth sheet: moment detail autoplays, so an Apple Music user
     // opening a Spotify moment someone shared with them would get a Spotify
     // login popping up unprompted. Not signed in → straight to the preview.
+    // The same goes for Music access (1.5): only someone who listens on
+    // Apple Music is asked for it. Anyone else plays full songs only if they
+    // already allowed it, and otherwise hears the preview.
+    const listensOn = listeningServiceSnapshot().service;
     const authorized = await (song.provider === "spotify"
       ? provider.isAvailable()
-      : provider.authorize()
+      : listensOn && !asksForMusicAccess(listensOn)
+        ? Promise.resolve(libraryAccessStatus() === "authorized")
+        : provider.authorize()
     ).catch(() => false);
 
     if (gen !== playGenRef.current) return;
