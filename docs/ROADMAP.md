@@ -623,9 +623,10 @@ The starred ones bring the app to you, which serves the north star:
   searches the open iTunes catalog with no prompt, hears previews unless they
   already allowed Music, and gets "Open in <service>" on a moment (a search
   link, or the song itself for Apple Music and Spotify ids; checked by hand
-  2026-12-08). Spotify sign-in stays off in onboarding
-  (`SPOTIFY_OPEN_TO_ALL`) while the app is on Spotify's five-account
-  Personal tier: Business needs a registered company (deferred). Spotify
+  2026-12-08). Spotify sign-in is off everywhere (`SPOTIFY_SIGN_IN`): Spotify's
+  Personal tier serves five allowlisted accounts and needs the owner to have
+  Premium (lapsed 2026-12-08); Business needs a registered company
+  (deferred). No one on production was connected to Spotify. Spotify
   fixes: search asks for 10 results (Spotify's new cap; 20 failed every
   search), and Premium reads as unknown now that `/me` has no `product`.
   Events: `listening_service_chosen` (+ person property

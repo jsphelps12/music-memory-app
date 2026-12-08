@@ -35,7 +35,7 @@ import { PhotoViewer } from "@/components/PhotoViewer";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useListeningService } from "@/hooks/useListeningService";
-import { LISTENING_SERVICES, listeningServiceLabel, type ListeningService } from "@/lib/listeningService";
+import { LISTENING_SERVICES, SPOTIFY_SIGN_IN, listeningServiceLabel, type ListeningService } from "@/lib/listeningService";
 import type { ProviderSwitchResult } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { getPublicPhotoUrl, avatarFullPathFor } from "@/lib/storage";
@@ -225,9 +225,9 @@ export default function YouScreen() {
 
   // A quick pick: tapping a service applies it and closes the sheet. What you
   // listen on is kept at once; the catalog follows. Apple Music asks for
-  // Music access, Spotify tries to sign in (a failed sign-in keeps Spotify as
-  // where songs open, with the open catalog), and anything else leaves
-  // Spotify without asking for Music access. The sign-in, prompt or alert
+  // Music access; Spotify signs in only while SPOTIFY_SIGN_IN is on (a failed
+  // sign-in keeps Spotify as where songs open, with the open catalog); and
+  // anything else leaves Spotify without asking for Music access. The sign-in, prompt or alert
   // follows once the sheet is away.
   const chooseService = (type: ListeningService) => {
     setMusicSheetVisible(false);
@@ -236,7 +236,8 @@ export default function YouScreen() {
     void listening.setService(type, "you");
     let next: (() => Promise<void>) | null = null;
     if (type === "apple_music") next = () => switchProvider("apple_music");
-    else if (type === "spotify") next = preferredProvider === "spotify" ? null : () => switchProvider("spotify");
+    else if (type === "spotify")
+      next = !SPOTIFY_SIGN_IN || preferredProvider === "spotify" ? null : () => switchProvider("spotify");
     else if (preferredProvider === "spotify") next = () => switchProvider("apple_music", { askAccess: false });
     if (!next) return;
     // Let the sheet's Modal finish closing first: iOS won't present the

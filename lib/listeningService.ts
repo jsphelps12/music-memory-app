@@ -36,14 +36,15 @@ export function listeningServiceLabel(service: ListeningService): string {
 }
 
 /**
- * Spotify sign-in for everyone. Spotify's Personal (development) tier lets
- * only five allowlisted accounts connect; everyone else's sign-in fails. Until
- * the app is approved for more, onboarding doesn't send a Spotify listener
- * into a sign-in that would fail: they search the open catalog and open songs
- * in Spotify. You → Music service still tries to connect (that's how the
- * allowlisted testers do), and falls back the same way when it fails.
+ * Whether the app offers Spotify sign-in at all (onboarding and You → Music
+ * service). Off since 2026-12-08: Spotify's Personal tier serves only five
+ * allowlisted accounts and needs the app owner to have Premium, which lapsed,
+ * so a sign-in would fail for everyone. A Spotify listener searches the open
+ * catalog and opens songs in Spotify. Turn on once the app has Spotify's
+ * Business tier (needs a registered company) or the owner has Premium again
+ * and wants to test with allowlisted accounts.
  */
-export const SPOTIFY_OPEN_TO_ALL = false;
+export const SPOTIFY_SIGN_IN = false;
 
 /**
  * Before someone has answered (everyone who joined before 1.5): a connected

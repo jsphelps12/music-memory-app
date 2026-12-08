@@ -14,7 +14,7 @@ import { useListeningService } from "@/hooks/useListeningService";
 import { getProvider } from "@/lib/providers";
 import {
   LISTENING_SERVICES,
-  SPOTIFY_OPEN_TO_ALL,
+  SPOTIFY_SIGN_IN,
   listeningServiceLabel,
   type ListeningService,
 } from "@/lib/listeningService";
@@ -32,7 +32,7 @@ function noteFor(service: ListeningService | null): string {
     case "apple_music":
       return "Next, iPhone asks to let Soundtracks use Apple Music, so you can find songs from your library and play them here.";
     case "spotify":
-      return SPOTIFY_OPEN_TO_ALL
+      return SPOTIFY_SIGN_IN
         ? "Next, you'll sign in to Spotify, so you can find songs and play them here."
         : "You'll find songs in our catalog, and open them in Spotify.";
     case "other":
@@ -71,7 +71,7 @@ export default function ListenScreen() {
         granted = await getProvider("apple_music").authorize();
       } catch {}
       posthog.capture("music_access_result", { granted, where: "onboarding" });
-    } else if (choice === "spotify" && SPOTIFY_OPEN_TO_ALL) {
+    } else if (choice === "spotify" && SPOTIFY_SIGN_IN) {
       // A failed or cancelled sign-in leaves the open catalog, and You →
       // Music service can try again.
       const result = await setPreferredProvider("spotify").catch(() => ({ ok: false as const, reason: "failed" as const }));
