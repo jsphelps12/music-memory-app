@@ -103,6 +103,8 @@ import { deleteLocalVoice, restoreDraftVoice } from "@/lib/voiceFiles";
 const EDGE_SWIPE_WIDTH = 20;
 const EDGE_SWIPE_DISTANCE = 24;
 const EDGE_SWIPE_SLOP = 20;
+// About three lines of the reading face: the page starts small and grows.
+const WRITING_MIN_HEIGHT = 96;
 
 const SET_ICONS: Record<string, IconName> = {
   photo: "image",
@@ -1145,27 +1147,39 @@ export default function CreateMomentScreen() {
         ) : null}
 
         {/* Borderless, in the reading face: this is a page, not a form
-            field, so it is the writer exception to TextField. */}
-        <TextInput
-          key={reflectionSeed.key}
-          testID="create-reflection"
-          style={styles.reflectionInput}
-          // A pairing's question ("What was playing on the drive to Kona?")
-          // asks; it never answers. Otherwise the usual prompt.
-          placeholder={params.promptQuestion || "What's this song doing for you?"}
-          placeholderTextColor={theme.colors.placeholder}
-          cursorColor={theme.colors.accent}
-          selectionColor={theme.colors.accentText}
-          accessibilityLabel="Write about this song"
-          multiline
-          scrollEnabled={false}
-          textAlignVertical="top"
-          autoCapitalize="sentences"
-          autoCorrect
-          defaultValue={reflectionSeed.text}
-          autoFocus={reflectionSeed.focus}
-          onChangeText={setReflection}
-        />
+            field, so it is the writer exception to TextField.
+            An uncontrolled multiline input doesn't grow with its text (it
+            stayed at minHeight and hid every line past it), so an unseen
+            copy of the writing sets the height and the input fills it. */}
+        <View style={styles.writingWrap}>
+          <Text
+            style={[styles.reflectionInput, styles.writingSizer]}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+          >
+            {reflection + " "}
+          </Text>
+          <TextInput
+            key={reflectionSeed.key}
+            testID="create-reflection"
+            style={[styles.reflectionInput, StyleSheet.absoluteFill]}
+            // A pairing's question ("What was playing on the drive to Kona?")
+            // asks; it never answers. Otherwise the usual prompt.
+            placeholder={params.promptQuestion || "What's this song doing for you?"}
+            placeholderTextColor={theme.colors.placeholder}
+            cursorColor={theme.colors.accent}
+            selectionColor={theme.colors.accentText}
+            accessibilityLabel="Write about this song"
+            multiline
+            scrollEnabled={false}
+            textAlignVertical="top"
+            autoCapitalize="sentences"
+            autoCorrect
+            defaultValue={reflectionSeed.text}
+            autoFocus={reflectionSeed.focus}
+            onChangeText={setReflection}
+          />
+        </View>
 
         {/* The other ways in (drafts, Last
             week, From before, Your day), while capture is still blank. */}
@@ -1518,8 +1532,14 @@ function createStyles(theme: Theme) {
       color: theme.colors.textSecondary,
     },
     // The writer: Newsreader at 22/33 on paper, no field chrome.
+    writingWrap: {
+      minHeight: WRITING_MIN_HEIGHT,
+    },
+    writingSizer: {
+      opacity: 0,
+    },
     reflectionInput: {
-      minHeight: 96,
+      minHeight: WRITING_MIN_HEIGHT,
       padding: 0,
       fontFamily: theme.fonts.reading,
       fontSize: theme.fontSize.xl,

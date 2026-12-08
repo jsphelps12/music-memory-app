@@ -578,6 +578,11 @@ The starred ones bring the app to you, which serves the north star:
   an ink icon (`glass`/`onGlass` tokens), and the status bar turns light
   while the hero is under it (`lib/heroStatusBar.ts`: the moment is a
   transparentModal, so the screen underneath has to carry the style).
+  Capture's writing didn't grow: the field is uncontrolled (the RN crash
+  workaround from October) and stayed at its minimum height, so every line
+  past the third was hidden while typing (past the sixth in 1.4, whose
+  minimum was taller). The text was always saved. An unseen copy of the
+  writing now sets the height.
 - **Next, in order:** new App Store screenshots → fold the fix into the
   submission (build 24) or ship it as an OTA after approval.
 
