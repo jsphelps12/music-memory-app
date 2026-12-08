@@ -24,6 +24,7 @@ import Animated, {
   withTiming,
   Easing,
   runOnJS,
+  useAnimatedReaction,
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -43,6 +44,7 @@ import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router";
+import { setHeroStatusBarLight } from "@/lib/heroStatusBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePlayerActions, usePlayerControls, usePlayerProgress } from "@/contexts/PlayerContext";
@@ -546,6 +548,17 @@ function MomentPage({
   // `bounces` mid-bounce would snap the page.
   const [atTop, setAtTop] = useState(true);
   const atTopNow = useSharedValue(true);
+  // A photo hero sits under the status bar until the paper bar fades in
+  // (scrolled past ~30pt): light status text over the photo, the usual dark
+  // text over paper.
+  const [overHero, setOverHero] = useState(true);
+  useAnimatedReaction(
+    () => scrollY.get() < 30,
+    (now, prev) => {
+      if (now !== prev) runOnJS(setOverHero)(now);
+    },
+    [scrollY]
+  );
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (e) => {
       scrollY.set(e.contentOffset.y);
@@ -1105,6 +1118,15 @@ function MomentPage({
     : [];
 
   const hasPhotos = photoUrls.length > 0;
+
+  // Light status bar over a photo hero, the usual dark over paper. This
+  // screen is a transparentModal, so the screen underneath has to carry it
+  // (lib/heroStatusBar.ts).
+  const lightStatusBar = hasPhotos && overHero && !theme.isDark;
+  useEffect(() => {
+    setHeroStatusBarLight(lightStatusBar);
+    return () => setHeroStatusBarLight(false);
+  }, [lightStatusBar]);
 
   // "Tuesday, Oct 14 · Morning · Lake Dillon". The year appears only when it
   // isn't this year: old memories need it, today's entries don't.

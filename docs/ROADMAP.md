@@ -570,8 +570,16 @@ The starred ones bring the app to you, which serves the north star:
   new native code, but it ships as build 22 so the reviewed binary carries
   it. Not seen yet: onboarding (needs a fresh account) and the pre-iOS 26
   fallbacks (the classic tab bar and the floating mini player).
-- **Next, in order:** Josh's device pass on build 22 → App Store privacy
-  label adds Audio Data → What's New → submit 1.5.
+- **Submitted (2026-12-08):** 1.5.0 build 23 (build 22 had bundled before
+  the last fix) is in App Review.
+- **Found while making the 1.5 screenshots (2026-12-08, `fix/glass-legible`,
+  JS only):** over a moment's photo hero the glass buttons nearly vanished
+  and the status bar stayed dark. Glass buttons now carry a paper tint with
+  an ink icon (`glass`/`onGlass` tokens), and the status bar turns light
+  while the hero is under it (`lib/heroStatusBar.ts`: the moment is a
+  transparentModal, so the screen underneath has to carry the style).
+- **Next, in order:** new App Store screenshots → fold the fix into the
+  submission (build 24) or ship it as an OTA after approval.
 
 ## Where things stood (2026-11-26)
 

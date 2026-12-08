@@ -41,6 +41,7 @@ import { PostHogProvider } from "posthog-react-native";
 import { posthog } from "@/lib/posthog";
 import { View, ActivityIndicator } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { useHeroStatusBarLight } from "@/lib/heroStatusBar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import "react-native-reanimated";
 import * as Notifications from "expo-notifications";
@@ -335,6 +336,7 @@ export default Sentry.wrap(RootLayout);
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
+  const heroStatusBarLight = useHeroStatusBarLight();
   const router = useRouter();
   const { user, profile } = useAuth();
   useDeepLinkHandler();
@@ -483,7 +485,14 @@ function RootLayoutNav() {
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <StatusBar style="auto" />
       <AuthGate>
-        <Stack screenOptions={{ contentStyle: { backgroundColor: colorScheme === "dark" ? darkColors.background : lightColors.background } }}>
+        <Stack
+          screenOptions={{
+            contentStyle: { backgroundColor: colorScheme === "dark" ? darkColors.background : lightColors.background },
+            // A moment's photo hero is a transparentModal over these screens;
+            // iOS takes its status bar from them (lib/heroStatusBar.ts).
+            ...(heroStatusBarLight ? { statusBarStyle: "light" as const } : {}),
+          }}
+        >
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="celebration" options={{ headerShown: false, gestureEnabled: false }} />
