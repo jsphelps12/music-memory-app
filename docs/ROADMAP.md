@@ -582,7 +582,10 @@ The starred ones bring the app to you, which serves the north star:
   workaround from October) and stayed at its minimum height, so every line
   past the third was hidden while typing (past the sixth in 1.4, whose
   minimum was taller). The text was always saved. An unseen copy of the
-  writing now sets the height.
+  writing now sets the height. And a failed profile refresh (opening You on
+  a bad connection, or the read-back after a profile edit) wiped the
+  loaded profile, so You read "Add your name" with no photo or friend link
+  until the next good fetch; a refresh now keeps what's loaded.
 - **Next, in order:** new App Store screenshots → fold the fix into the
   submission (build 24) or ship it as an OTA after approval.
 
