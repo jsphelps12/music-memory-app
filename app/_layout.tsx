@@ -447,9 +447,14 @@ function RootLayoutNav() {
       const id = response.notification.request.identifier;
       if (handledNotificationIds.has(id)) return;
       handledNotificationIds.add(id);
-      handleNotificationData(
-        response.notification.request.content.data as Record<string, any> | undefined
-      );
+      const data = response.notification.request.content.data as Record<string, any> | undefined;
+      // Which kind of push brought someone in: its type and source only,
+      // never its text (pushes, and analytics, never carry a person's words).
+      posthog.capture("notification_opened", {
+        type: typeof data?.type === "string" ? data.type : null,
+        source: typeof data?.source === "string" ? data.source : null,
+      });
+      handleNotificationData(data);
     }
 
     // Handle tap when app was cold-launched from a notification.

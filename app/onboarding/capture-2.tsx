@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import * as Sentry from "@sentry/react-native";
+import { usePostHog } from "posthog-react-native";
 import * as Haptics from "expo-haptics";
 import {
   View,
@@ -25,7 +26,8 @@ import { MoodSelector } from "@/components/MoodSelector";
 import { PeopleInput } from "@/components/PeopleInput";
 import { saveMoment } from "@/lib/saveMoment";
 import { captureSourceFor, type SongPick } from "@/lib/captureSource";
-import { friendlyError } from "@/lib/errors";
+import { errorKind, friendlyError } from "@/lib/errors";
+import { momentCreatedProperties } from "@/lib/outboxUi";
 import { cancelTodaysCheckIn } from "@/lib/dailyCheckIn";
 import { markTimelineStale } from "@/lib/timelineRefresh";
 import { invalidateMomentCaches } from "@/lib/cacheInvalidation";
@@ -34,6 +36,7 @@ import { Song } from "@/types";
 
 export default function OnboardingCapture2Screen() {
   const router = useRouter();
+  const posthog = usePostHog();
   const { user, profile, saveCustomMood, deleteCustomMood } = useAuth();
   const queryClient = useQueryClient();
   const theme = useTheme();
@@ -70,7 +73,7 @@ export default function OnboardingCapture2Screen() {
     setError("");
     setLoading(true);
     try {
-      const { id } = await saveMoment({
+      const input = {
         userId: user.id,
         song,
         reflection,
@@ -80,7 +83,9 @@ export default function OnboardingCapture2Screen() {
         locationResult,
         momentDate,
         captureSource: captureSourceFor({}, songPick),
-      });
+      };
+      const { id } = await saveMoment(input);
+      posthog.capture("moment_created", { ...momentCreatedProperties(input), where: "onboarding", step: 2 });
       markTimelineStale();
       // Today is logged: its check-in reminder has nothing left to ask.
       void cancelTodaysCheckIn();
@@ -97,6 +102,7 @@ export default function OnboardingCapture2Screen() {
       } as any);
     } catch (e: any) {
       Sentry.captureException(e);
+      posthog.capture("moment_save_failed", { where: "onboarding", step: 2, kind: errorKind(e) });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setError(friendlyError(e));
     } finally {
@@ -105,6 +111,7 @@ export default function OnboardingCapture2Screen() {
   };
 
   const handleSkip = () => {
+    posthog.capture("onboarding_capture_skipped", { step: 2, has_song: !!song });
     if (moment1Id) {
       // At least one moment exists — show the preview
       router.replace({
