@@ -586,8 +586,12 @@ The starred ones bring the app to you, which serves the north star:
   a bad connection, or the read-back after a profile edit) wiped the
   loaded profile, so You read "Add your name" with no photo or friend link
   until the next good fetch; a refresh now keeps what's loaded.
-- **Next, in order:** new App Store screenshots → fold the fix into the
-  submission (build 24) or ship it as an OTA after approval.
+- **App Store screenshots for 1.5** (2026-12-08, `docs/app-store/screenshots`):
+  all nine retaken on the redesign except Year in review. Song search
+  replaces the "Start from" frame, Insights is the page itself, and the
+  widget frame keeps its card over the new capture.
+- **Next, in order:** swap the screenshots into the submission, then fold
+  the fixes in (build 24) or ship them as an OTA after approval.
 
 ## Where things stood (2026-11-26)
 
