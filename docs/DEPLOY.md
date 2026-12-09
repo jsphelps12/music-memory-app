@@ -178,7 +178,15 @@ node scripts/record-local-build.mjs path/to/Soundtracks.ipa
 It reads the runtime version from the app's `EXUpdates.bundle/fingerprint`
 (what the binary asks the update server for), the channel from `Expo.plist`
 and the build number from `Info.plist`; nothing is typed by hand. 1.4.1
-build 16 and 1.5.0 build 20 are recorded (build 20 on `main`). With untracked files in the checkout that aren't yours to
+build 16 and 1.5.0 builds 18, 20, 21, 23 and 24 are recorded.
+
+**Which branch publishes for which build.** The gate reads the
+`local-builds.json` of the checkout it runs in, and an update only reaches a
+build whose fingerprint equals the commit's. So publish for a build from the
+branch it was built from, and record the build on that branch too (on both
+branches is fine): build 16 (1.4.1, the App Store) from `main`; 1.5 builds
+from `native/1.5`, whose HEAD must still fingerprint the same as the
+recorded build. With untracked files in the checkout that aren't yours to
 commit, publish from a clean worktree of the commit (the script prints how).
 The "Cannot find module '@expo/env'" warning during the sourcemap upload is
 expected and harmless.

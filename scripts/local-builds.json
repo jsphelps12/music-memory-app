@@ -1,6 +1,22 @@
 [
   {
     "profile": "production",
+    "buildNumber": "24",
+    "appVersion": "1.5.0",
+    "runtimeVersion": "b7c88cf400809e62fa407585ad4f5b6e02c212b2",
+    "bundleId": "com.joshuaphelps.musicmemory",
+    "recordedAt": "2026-12-08"
+  },
+  {
+    "profile": "production",
+    "buildNumber": "23",
+    "appVersion": "1.5.0",
+    "runtimeVersion": "5f681df21e80f147b38484b4d61b5b364f27a9c0",
+    "bundleId": "com.joshuaphelps.musicmemory",
+    "recordedAt": "2026-12-04"
+  },
+  {
+    "profile": "production",
     "buildNumber": "21",
     "appVersion": "1.5.0",
     "runtimeVersion": "5f681df21e80f147b38484b4d61b5b364f27a9c0",
