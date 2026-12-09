@@ -1,4 +1,4 @@
-# What's New — 1.5.0 (build 23, 2026-12-04)
+# What's New — 1.5.0 (build 24, 2026-12-08)
 
 App Store limit: 4,000 characters. Plain, no hype, nothing invented. Written
 against 1.4.1 (the last App Store version); some of it reached 1.4.1 users
@@ -18,6 +18,8 @@ Your day, from Apple. Start a moment from Apple's Journaling Suggestions: a song
 
 A better place to write. Photos, voice, mood, people and place sit in one bar above the keyboard, and prompts are a tap away when you need a start.
 
+Not only Apple Music. Tell Soundtracks what you listen on: Spotify, YouTube Music, Amazon Music, Tidal or something else. Search works for everyone, and every song opens in your app.
+
 Saves without signal. A moment saved offline waits on your phone and saves itself when you're back online.
 
 Also new: a top result when you search for a song; search your journal by album, place, person or mood; Insights that read like a page; and fewer notifications: no streaks, never more than one a day.
@@ -30,6 +32,7 @@ Also new: a top result when you search for a song; search your journal by album,
 - Tap +, write something, close and keep it as a draft, then + → More ways to start → Continue a draft.
 - Add "Save this song" to Control Center and tap it while music plays.
 - Add the Memory widget; record a voice note on a moment and open its film.
+- You → Music service: pick something other than Apple Music, then open a moment's "…" → Open in.
 
 Notes: the Control Center / Lock Screen button needs iOS 18 (custom
 controls); Siri and the Action button work more widely.
