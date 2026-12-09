@@ -327,6 +327,7 @@ The working plan, with how each piece is built and the open decisions:
   Audit 2026-11-17: ~67 open (1 critical, 6 high), private report in
   `.claude/audits/`.
   Audit 2026-11-26 (1.5 diff): 0 critical, 0 high, 8 medium; private report in .claude/audits/; fixes in progress before build 21.
+  Audit 2026-12-08 (1.5 diff, build 24): 0 critical, 3 high, 15 medium; private report in .claude/audits/; the highs go out as an OTA to build 24 before release.
 - [ ] Its fixes, in order: security now (server), client fixes over the
   air, a 1.4.1 native build, DB-2 after the min-build raise, then code
   quality. Server security batch done 2026-11-18 (main PR 108; Expo
