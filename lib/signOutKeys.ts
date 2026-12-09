@@ -59,8 +59,9 @@ export const SIGN_OUT_KEYS: readonly string[] = [
  * moments waiting to save (`capture_outbox_v1_<userId>`), and the Memory
  * widget's words setting and shown days (`widget_*_<userId>`,
  * lib/widgetSettings.ts; its file in the App Group is cleared by
- * clearMemoryWidget), and what they listen on (`listening_service_v1_<userId>`,
- * lib/listeningServiceStore.ts).
+ * clearMemoryWidget), what they listen on (`listening_service_v1_<userId>`,
+ * lib/listeningServiceStore.ts) and whether they share screen recordings
+ * (`replay_opt_in_v1_<userId>`, lib/replayConsent.ts).
  */
 export const SIGN_OUT_PREFIXES: readonly string[] = [
   "frombefore_",
@@ -68,6 +69,7 @@ export const SIGN_OUT_PREFIXES: readonly string[] = [
   "capture_outbox_",
   "widget_",
   "listening_service_",
+  "replay_opt_in_",
 ];
 
 export function isSignOutKey(key: string): boolean {

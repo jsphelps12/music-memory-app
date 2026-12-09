@@ -57,7 +57,9 @@ export default function SongSearchScreen() {
   // and ids, so the moment is no different. This used to be a full-screen
   // "Music access is required" dead end, and half the people who opened
   // search never typed (retention diagnosis, 2026-12-08).
-  const [itunesOnly, setItunesOnly] = useState(preferredProvider !== "spotify" && !asksAccess);
+  // Until the stored answer is read, search iTunes too: never MusicKit (which
+  // can ask for access) for someone who may not listen on Apple Music.
+  const [itunesOnly, setItunesOnly] = useState(preferredProvider !== "spotify" && (!listening.loaded || !asksAccess));
   const [retryKey, setRetryKey] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Controls only: this screen draws no progress, and with it the whole

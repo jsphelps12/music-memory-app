@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
+import { PostHogMaskView } from "posthog-react-native";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
@@ -96,6 +97,8 @@ export default function MomentsMapScreen() {
 
   return (
     <View style={styles.container}>
+      {/* Screen recordings don't mask maps on their own (lib/posthog.ts). */}
+      <PostHogMaskView style={StyleSheet.absoluteFill}>
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
@@ -121,6 +124,7 @@ export default function MomentsMapScreen() {
           </Marker>
         ))}
       </MapView>
+      </PostHogMaskView>
 
       {/* Back: a glass disc over the map (IconButton "filled"), the same
           one the entry screen floats over artwork. */}
