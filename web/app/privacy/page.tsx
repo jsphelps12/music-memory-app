@@ -86,7 +86,7 @@ export default function PrivacyPolicy() {
             <li><strong>Push notification token</strong> — if you enable notifications, we store a token to send them to your device. No notification content is stored on our servers after delivery.</li>
             <li><strong>Notification preferences</strong> — which notification types you&apos;ve enabled or disabled.</li>
             <li><strong>App usage data</strong> — events like &quot;moment created&quot; or &quot;notification opened&quot; that show how the app is used, collected via PostHog. They are linked to your account (your account ID, email address, display name and username, and your country and birth year if you gave them), and can include the title and artist of a song you pick. They never include what you write, your photos, or the people in your moments.</li>
-            <li><strong>Screen recordings</strong>: recordings of how you move through the app (which screens you open and where you tap), collected via PostHog to find what&apos;s confusing. All text and every image is hidden before a recording leaves your phone, so your words, photos, songs and the names of people never appear in them.</li>
+            <li><strong>Screen recordings</strong>: only if you turn on &quot;Share screen recordings&quot; in Settings → Privacy (it&apos;s off unless you do). Recordings of how you move through the app (which screens you open and where you tap), collected via PostHog to find what&apos;s confusing. All text, every image, maps and videos are hidden before a recording leaves your phone, so your words, photos, songs, places and the names of people never appear in them. Nothing is recorded while the app lock is up, and you can turn it off at any time.</li>
             <li><strong>Crash reports</strong> — technical data when the app crashes or hits an error, collected via Sentry and linked to your account ID and email address so we can fix what went wrong for you.</li>
             <li><strong>Deep link data</strong> — if you arrive at Soundtracks via an invite link, the invite code is temporarily stored in your device clipboard so it can be retrieved after app install. This data never leaves your device.</li>
           </ul>
@@ -99,7 +99,7 @@ export default function PrivacyPolicy() {
             <li>To surface relevant resurfacing features — On This Day, A Month Ago, and song-prompted notifications.</li>
             <li>To enable shared albums and contributor attribution.</li>
             <li>To send push notifications you&apos;ve opted into.</li>
-            <li>To improve the app using usage analytics, screen recordings with all text and images hidden, and crash reports.</li>
+            <li>To improve the app using usage analytics, screen recordings (only if you turn them on) with all text and images hidden, and crash reports.</li>
           </ul>
           <p>
             We do not use your reflection text, mood data, or personal memories for advertising.
@@ -123,7 +123,7 @@ export default function PrivacyPolicy() {
                 ["Apple (Sign In with Apple, MusicKit, APNs)", "Authentication, song catalog, push notification delivery"],
                 ["Expo / Expo Push Notifications", "Push notification infrastructure"],
                 ["Clipboard (device)", "Deferred deep links for invite codes (no external service)"],
-                ["PostHog", "Usage analytics and screen recordings with all text and images hidden"],
+                ["PostHog", "Usage analytics, and screen recordings with all text and images hidden if you turn them on"],
                 ["Sentry", "Crash reporting"],
                 ["Vercel", "Web app hosting"],
                 ["iTunes Search API", "Song metadata lookup"],
