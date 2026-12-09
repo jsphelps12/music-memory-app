@@ -6,6 +6,8 @@ vi.mock("@/lib/providers", () => ({
   getProvider: vi.fn(),
 }));
 
+vi.mock("@/modules/now-playing", () => ({ libraryAccessStatus: () => "unknown" }));
+
 import { parseMusicUrl, extractMusicUrl, spotifyArtistFromHtml } from "../music-url";
 
 describe("parseMusicUrl", () => {

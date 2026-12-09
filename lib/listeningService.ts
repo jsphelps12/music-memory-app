@@ -60,6 +60,17 @@ export function asksForMusicAccess(service: ListeningService): boolean {
   return service === "apple_music";
 }
 
+/**
+ * Whether playing a song may show the system Apple Music prompt. Only once the
+ * account's answer is read: an Apple Music listener, or someone who never
+ * answered (accounts from before 1.5, who were always asked). Until it's read,
+ * never: a prompt can't be taken back.
+ */
+export function playbackMayAskForAccess(answer: { loaded: boolean; service: ListeningService | null }): boolean {
+  if (!answer.loaded) return false;
+  return answer.service === null || asksForMusicAccess(answer.service);
+}
+
 export interface OpenInSong {
   title: string;
   artistName: string;

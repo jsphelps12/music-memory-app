@@ -46,6 +46,8 @@ interface AppLockValue {
   methodLabel: string;
   /** Turning it on or off asks for Face ID first. */
   setEnabled: (value: boolean) => Promise<SetResult>;
+  /** The cover is up (locked, or the app-switcher snapshot cover). Screen recordings pause meanwhile. */
+  coverUp: boolean;
 }
 
 const AppLockContext = createContext<AppLockValue | null>(null);
@@ -232,11 +234,15 @@ export function AppLockProvider({ children, fontsLoaded }: { children: ReactNode
     [methodLabel]
   );
 
-  const value = useMemo(() => ({ enabled, method, methodLabel, setEnabled }), [enabled, method, methodLabel, setEnabled]);
-
   // Until the setting is read we don't know whether to cover; the launch
   // screen is still up for that moment anyway, so cover to be safe.
   const showCover = enabled === null || locked || covered;
+  const coverUp = enabled !== false && showCover;
+
+  const value = useMemo(
+    () => ({ enabled, method, methodLabel, setEnabled, coverUp }),
+    [enabled, method, methodLabel, setEnabled, coverUp]
+  );
 
   return (
     <AppLockContext.Provider value={value}>

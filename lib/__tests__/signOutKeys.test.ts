@@ -86,6 +86,11 @@ describe("SIGN_OUT_KEYS", () => {
     expect(isSignOutKey(LISTENING_SERVICE_PREFIX + "u1")).toBe(true);
   });
 
+  it("covers the screen recording answer", async () => {
+    const { replayKey } = await import("../replayConsent");
+    expect(isSignOutKey(replayKey("u1"))).toBe(true);
+  });
+
   it("keeps the device-wide keys", () => {
     for (const key of DEVICE_WIDE) expect(isSignOutKey(key)).toBe(false);
   });

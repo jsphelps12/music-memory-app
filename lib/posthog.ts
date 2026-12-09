@@ -11,13 +11,21 @@ export const posthog = new PostHog(apiKey || "placeholder_key", {
   flushAt: 20,
   flushInterval: 10000,
   // Screen recordings (1.5, @posthog/react-native-plugin): to see where people
-  // get stuck in their first minutes. Everything a person could have written
-  // or picked is hidden: all text (in React Native this masks every text
-  // view, not only inputs), every image (photos, artwork, avatars), and the
-  // system pickers. What's left is the layout, taps and screens. No console
-  // logs and no network log: request URLs carry search terms. Recording only
-  // starts when it's on in the PostHog project (Settings → Session replay).
-  enableSessionReplay: true,
+  // get stuck. Off unless the person turns on Settings → Privacy → "Share
+  // screen recordings" (components/ReplayController.tsx starts and stops the
+  // recorder; it also pauses behind the app lock). Everything a person could
+  // have written or picked is hidden: all text (in React Native this masks
+  // every text view, not only inputs), every image (photos, artwork,
+  // avatars) and the system pickers. Maps and Photos videos aren't views the
+  // SDK masks, so those screens wrap them in PostHogMaskView. No console
+  // logs and no network log: request URLs carry search terms. Recording
+  // also needs "Record user sessions" on in the PostHog project.
+  enableSessionReplay: false,
+  // The native SDK would otherwise register the phone's push token with
+  // PostHog and count notification taps itself; the app already logs its own
+  // notification_opened, and push tokens stay with Expo.
+  capturePushNotificationSubscriptions: false,
+  capturePushNotificationOpened: false,
   sessionReplayConfig: {
     maskAllTextInputs: true,
     maskAllImages: true,
