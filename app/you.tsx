@@ -235,7 +235,11 @@ export default function YouScreen() {
     Haptics.selectionAsync();
     void listening.setService(type, "you");
     let next: (() => Promise<void>) | null = null;
-    if (type === "apple_music") next = () => switchProvider("apple_music");
+    // Android has no Music access to ask for (no MusicKit): asking would
+    // fail and send them to Settings for a switch that doesn't exist.
+    if (type === "apple_music" && Platform.OS !== "ios")
+      next = preferredProvider === "spotify" ? () => switchProvider("apple_music", { askAccess: false }) : null;
+    else if (type === "apple_music") next = () => switchProvider("apple_music");
     else if (type === "spotify")
       next = !SPOTIFY_SIGN_IN || preferredProvider === "spotify" ? null : () => switchProvider("spotify");
     else if (preferredProvider === "spotify") next = () => switchProvider("apple_music", { askAccess: false });

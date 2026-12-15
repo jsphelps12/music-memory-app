@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { View, Text, StyleSheet, ScrollView } from "react-native";
+import { View, Text, StyleSheet, ScrollView, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { usePostHog } from "posthog-react-native";
@@ -30,6 +30,8 @@ function noteFor(service: ListeningService | null): string {
     case null:
       return "Songs you save will open there.";
     case "apple_music":
+      // Android can't reach the Apple Music library, so nothing asks there.
+      if (Platform.OS !== "ios") return "You'll find songs in our catalog, and open them in Apple Music.";
       return "Next, iPhone asks to let Soundtracks use Apple Music, so you can find songs from your library and play them here.";
     case "spotify":
       return SPOTIFY_SIGN_IN
