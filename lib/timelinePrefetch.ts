@@ -314,6 +314,35 @@ export function insertPendingMoment(current: Moment[], moment: Moment, hasMore: 
   return [...rest.slice(0, index), moment, ...rest.slice(index)];
 }
 
+/**
+ * Applies moments saved and deleted elsewhere to the list on screen, rows past
+ * the first page included (a refresh keeps those verbatim, so this is the only
+ * way an edit reaches them). A loaded row whose place in the timeline didn't
+ * change is replaced where it is, even the last loaded one; a new moment, or
+ * an edit that changed its date, goes to its timeline position
+ * (insertPendingMoment). Deleted ids go. Pure; tested.
+ */
+export function applyTimelineChanges(
+  current: Moment[],
+  changes: { pendingMoments: readonly Moment[]; deletedMomentIds: readonly string[] },
+  hasMore: boolean
+): Moment[] {
+  let list = current;
+  for (const moment of changes.pendingMoments) {
+    const at = list.findIndex((m) => m.id === moment.id);
+    if (at !== -1 && compareTimelineOrder(list[at], moment) === 0) {
+      list = [...list.slice(0, at), moment, ...list.slice(at + 1)];
+    } else {
+      list = insertPendingMoment(list, moment, hasMore);
+    }
+  }
+  if (changes.deletedMomentIds.length) {
+    const deleted = new Set(changes.deletedMomentIds);
+    list = list.filter((m) => !deleted.has(m.id));
+  }
+  return list;
+}
+
 /** Appends a page, skipping ids already shown (offsets shift when rows are added). */
 export function appendPage(current: Moment[], page: Moment[]): Moment[] {
   const seen = new Set(current.map((m) => m.id));
