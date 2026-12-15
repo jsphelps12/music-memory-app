@@ -31,7 +31,9 @@ const files = vi.hoisted(() => ({
 }));
 vi.mock("../outboxFiles", () => files);
 
-const { classifyOutboxError, flushOutbox, queueFailedSave, isFlushing } = await import("../outboxFlush");
+const { classifyOutboxError, failureFrom, flushOutbox, isTimeoutError, queueFailedSave, isFlushing } = await import(
+  "../outboxFlush"
+);
 const outbox = await import("../outbox");
 type OutboxItem = import("../outbox").OutboxItem;
 type FlushDeps = import("../outboxFlush").FlushDeps;
@@ -143,6 +145,32 @@ describe("classifyOutboxError", () => {
   });
 });
 
+describe("isTimeoutError (a timeout is told apart from no connection)", () => {
+  it.each([
+    ["an abort (the request timeout)", Object.assign(new Error("Aborted"), { name: "AbortError" }), true],
+    ["an abort wrapped by PostgREST", { message: "AbortError: Aborted", code: "" }, true],
+    ["a timeout", new Error("The request timed out."), true],
+    ["HTTP 408", { message: "Request Timeout", status: 408 }, true],
+    ["no connection", NETWORK, false],
+    ["iOS offline", new Error("The Internet connection appears to be offline."), false],
+    ["a gateway error", BAD_GATEWAY, false],
+    ["nothing", null, false],
+  ])("%s", (_label, err, expected) => {
+    expect(isTimeoutError(err)).toBe(expected);
+  });
+
+  it("marks only offline-classified timeouts (a cancelled statement is a server failure already)", () => {
+    expect(failureFrom(new Error("The request timed out."))).toMatchObject({ kind: "offline", timeout: true });
+    expect(failureFrom(NETWORK)).not.toHaveProperty("timeout");
+    expect(failureFrom({ code: "57014", message: "canceling statement due to statement timeout" })).toMatchObject({
+      kind: "server",
+    });
+    expect(failureFrom({ code: "57014", message: "canceling statement due to statement timeout" })).not.toHaveProperty(
+      "timeout"
+    );
+  });
+});
+
 describe("flushOutbox", () => {
   beforeEach(() => {
     storage.reset();
@@ -187,6 +215,36 @@ describe("flushOutbox", () => {
       ["b", "offline", 0],
       ["c", undefined, 0],
     ]);
+  });
+
+  it("an item that keeps timing out stops holding up the rest of the queue", async () => {
+    const TIMEOUT = new Error("The request timed out.");
+    const store = memoryStore([item("slow", 1, { timeouts: outbox.TIMEOUTS_BEFORE_BACKOFF - 1 }), item("b", 2)]);
+    const save = vi.fn(async (input: SaveMomentInput) => {
+      if (input.momentId === "slow") throw TIMEOUT;
+      return ok(input.momentId!);
+    });
+
+    const result = await flushOutbox("u1", deps(store, save, { report: vi.fn() }));
+
+    expect(result).toMatchObject({ saved: ["b"], failed: [{ id: "slow", kind: "server" }], stoppedOffline: false });
+    expect(store.items).toHaveLength(1);
+    expect(store.items[0]).toMatchObject({
+      id: "slow",
+      lastErrorKind: "server",
+      attempts: 1,
+      timeouts: outbox.TIMEOUTS_BEFORE_BACKOFF,
+    });
+  });
+
+  it("a first timeout still stops the run like no connection", async () => {
+    const store = memoryStore([item("a", 1), item("b", 2)]);
+    const save = vi.fn(async () => {
+      throw new Error("The request timed out.");
+    });
+    const result = await flushOutbox("u1", deps(store, save));
+    expect(result).toMatchObject({ failed: [{ id: "a", kind: "offline" }], stoppedOffline: true });
+    expect(store.items[0]).toMatchObject({ id: "a", lastErrorKind: "offline", timeouts: 1 });
   });
 
   it("moves on past a server failure, which then waits out its backoff", async () => {

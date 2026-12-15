@@ -35,7 +35,7 @@ vi.mock("@/lib/storage", () => ({
   }),
 }));
 
-const { ensureFullMedia } = await import("../ensureFullMedia");
+const { ensureFullMedia, ensureFullMediaIfShared, hasPendingOriginals, hasLeftOwner } = await import("../ensureFullMedia");
 
 const ME = "user-1";
 const linkedRow = {
@@ -136,5 +136,70 @@ describe("ensureFullMedia", () => {
     sb.queueData({ ...linkedRow, user_id: "someone-else" });
     await expect(ensureFullMedia("m1", ME)).resolves.toEqual({ uploaded: 0, missing: 0 });
     expect(uploads).toEqual([]);
+  });
+});
+
+describe("after an edit (ensureFullMediaIfShared)", () => {
+  const pending = [{ cloudId: "a", kind: "photo" as const, full: false }];
+  const edited = { id: "m1", userId: ME, shareToken: null, mediaRefs: pending };
+
+  it("knows which moments have originals to upload: linked photos, not videos or done ones", () => {
+    expect(hasPendingOriginals(pending)).toBe(true);
+    expect(hasPendingOriginals([null, { cloudId: "a", kind: "photo", full: true }])).toBe(false);
+    expect(hasPendingOriginals([{ cloudId: "v", kind: "video", durationMs: 1000, full: false }])).toBe(false);
+    expect(hasPendingOriginals(undefined)).toBe(false);
+  });
+
+  it("knows a moment has left its owner by a link, a direct share or a shared album", () => {
+    expect(hasLeftOwner({ shareToken: "t", directShares: 0, sharedAlbums: 0 })).toBe(true);
+    expect(hasLeftOwner({ directShares: 1, sharedAlbums: 0 })).toBe(true);
+    expect(hasLeftOwner({ directShares: 0, sharedAlbums: 1 })).toBe(true);
+    expect(hasLeftOwner({ shareToken: null, directShares: 0, sharedAlbums: 0 })).toBe(false);
+  });
+
+  it("reads nothing when nothing is pending, or the moment isn't mine", async () => {
+    await expect(ensureFullMediaIfShared({ ...edited, mediaRefs: [] }, ME)).resolves.toEqual({ uploaded: 0, missing: 0 });
+    await expect(ensureFullMediaIfShared(edited, "someone-else")).resolves.toEqual({ uploaded: 0, missing: 0 });
+    expect(sb.queries).toHaveLength(0);
+  });
+
+  it("a moment behind a link uploads straight away", async () => {
+    sb.queueData(linkedRow);
+    sb.queueData([{ id: "m1" }]);
+    await expect(ensureFullMediaIfShared({ ...edited, shareToken: "tok" }, ME)).resolves.toEqual({ uploaded: 2, missing: 0 });
+    expect(sb.queries[0].table).toBe("moments");
+  });
+
+  it("a moment sent to a friend uploads its originals", async () => {
+    sb.queueData([{ id: "share-1" }]);
+    sb.queueData([]);
+    sb.queueData(linkedRow);
+    sb.queueData([{ id: "m1" }]);
+    await expect(ensureFullMediaIfShared(edited, ME)).resolves.toEqual({ uploaded: 2, missing: 0 });
+    expect(sb.queries.map((q) => q.table)).toEqual(["moment_shares", "collection_moments", "moments", "moments"]);
+  });
+
+  it("a moment in a shared album uploads its originals", async () => {
+    sb.queueData([]);
+    sb.queueData([{ collection_id: "c1" }]);
+    sb.queueData(linkedRow);
+    sb.queueData([{ id: "m1" }]);
+    await expect(ensureFullMediaIfShared(edited, ME)).resolves.toEqual({ uploaded: 2, missing: 0 });
+    const albumQuery = sb.queries[1].chain;
+    expect(albumQuery).toContainEqual({ method: "eq", args: ["collections.is_public", true] });
+  });
+
+  it("a private moment stays linked", async () => {
+    sb.queueData([]);
+    sb.queueData([]);
+    await expect(ensureFullMediaIfShared(edited, ME)).resolves.toEqual({ uploaded: 0, missing: 0 });
+    expect(uploads).toHaveLength(0);
+    expect(sb.queries).toHaveLength(2);
+  });
+
+  it("a failed check throws, for the caller to report", async () => {
+    sb.queueError("network");
+    sb.queueData([]);
+    await expect(ensureFullMediaIfShared(edited, ME)).rejects.toMatchObject({ message: "network" });
   });
 });

@@ -52,6 +52,8 @@ const MOMENT_DRILLDOWN_KEYS = [
   "yearMoments",
   "moodMoments",
   "browseSearch",
+  "weeklyRewind",
+  "insightMoments",
 ];
 
 describe("invalidateMomentCaches", () => {

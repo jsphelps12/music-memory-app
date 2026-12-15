@@ -90,6 +90,24 @@ export function momentCreatedProperties(m: MomentShape) {
   };
 }
 
+/**
+ * The alert after a save that landed with something left undone
+ * (SaveMomentResult.secondaryFailures, e.g. "couldn't be added to the
+ * album"): the words capture shows. The outbox saves later, on whatever
+ * screen is open, so it names the song. Null when nothing was left undone.
+ */
+export function partlySavedAlert(
+  failures: readonly string[],
+  songTitle?: string | null
+): { title: string; message: string } | null {
+  if (failures.length === 0) return null;
+  const which = songTitle?.trim() ? `Your moment for “${songTitle.trim()}”` : "Your moment";
+  return {
+    title: "Moment saved",
+    message: `${which} was saved, but ${failures.join(" and ")}. You can retry from the moment detail.`,
+  };
+}
+
 /** Why capture queued instead of saving: no connection before trying, or a save that failed. */
 export type QueuedReason = "offline" | "save_failed";
 

@@ -155,8 +155,13 @@ export default function OnboardingMomentPreviewScreen() {
   // Moods are words (DESIGN.md): date, moods, place and people as one Meta
   // line instead of a row of pills.
   const metaLine = [
+    // Parsed at local midnight: a bare "YYYY-MM-DD" is UTC midnight, the
+    // previous day (and month, on the 1st) west of Greenwich.
     moment.momentDate
-      ? new Date(moment.momentDate).toLocaleDateString("en-US", { month: "short", year: "numeric" })
+      ? new Date(moment.momentDate.slice(0, 10) + "T00:00:00").toLocaleDateString("en-US", {
+          month: "short",
+          year: "numeric",
+        })
       : null,
     ...moment.moods,
     moment.location || null,

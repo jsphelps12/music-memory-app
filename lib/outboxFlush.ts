@@ -6,6 +6,7 @@ import { friendlyError } from "@/lib/errors";
 import { isDeviceOnline, isOnline } from "@/lib/appFocus";
 import {
   enqueueOutbox,
+  failureForItem,
   listOutbox,
   nextToTry,
   nextWakeAt,
@@ -132,9 +133,28 @@ export function classifyOutboxError(err: unknown): OutboxErrorKind {
   return "server";
 }
 
+const TIMEOUT_MESSAGES = ["timed out", "timeout", "abort"];
+
+/**
+ * Whether the request was sent and got no answer in time (or was aborted for
+ * taking too long), rather than never leaving the phone. Pure; tested.
+ */
+export function isTimeoutError(err: unknown): boolean {
+  if (!err) return false;
+  if (typeof err !== "object") return TIMEOUT_MESSAGES.some((m) => String(err).toLowerCase().includes(m));
+  const name = fieldOf(err, "name");
+  if (name === "AbortError" || name === "TimeoutError") return true;
+  if (statusOf(err) === 408) return true;
+  const message = String(fieldOf(err, "message") ?? "").toLowerCase();
+  return TIMEOUT_MESSAGES.some((m) => message.includes(m));
+}
+
 /** A failed try as the outbox records it. */
 export function failureFrom(err: unknown): OutboxFailure {
-  return { kind: classifyOutboxError(err), message: friendlyError(err) };
+  const kind = classifyOutboxError(err);
+  const failure: OutboxFailure = { kind, message: friendlyError(err) };
+  if (kind === "offline" && isTimeoutError(err)) failure.timeout = true;
+  return failure;
 }
 
 /**
@@ -207,8 +227,10 @@ export function whenFlushIdle(): Promise<void> {
  * Tries this user's due moments one at a time, oldest first. A save removes
  * the item and its files and calls onSaved. A failure is recorded: offline
  * stops the run (the rest would fail the same way), a server failure moves on
- * to the next, a rejected one is left for the person. The list is read again
- * after each item, so a moment queued during the run is tried in it.
+ * to the next, a rejected one is left for the person. An item that keeps
+ * timing out counts as a server failure, so it can't stop every run. The
+ * list is read again after each item, so a moment queued during the run is
+ * tried in it.
  */
 export function flushOutbox(userId: string, deps: FlushDeps): Promise<FlushResult> {
   if (running) return Promise.resolve({ skipped: "busy", saved: [], failed: [], stoppedOffline: false });
@@ -239,7 +261,8 @@ async function runFlush(userId: string, deps: FlushDeps): Promise<FlushResult> {
     try {
       saved = await deps.save(deps.toSaveInput(item));
     } catch (err) {
-      const failure = failureFrom(err);
+      // A timeout that keeps happening stops counting as "offline" (failureForItem).
+      const failure = failureForItem(item, failureFrom(err));
       result.failed.push({ id: item.id, kind: failure.kind });
       await deps.store.recordFailure(userId, item.id, failure, deps.now()).catch(() => {});
       if (failure.kind !== "offline") deps.report?.(err, item, failure.kind);

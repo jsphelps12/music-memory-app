@@ -13,8 +13,9 @@ vi.mock("@/lib/supabase", () => ({ supabase: { ...sb.client, functions: { invoke
 vi.mock("expo-file-system", () => ({ File: class {} }));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "uuid-1" }));
 vi.mock("expo-image-manipulator", () => ({ manipulateAsync: vi.fn(), SaveFormat: { JPEG: "jpeg" } }));
+vi.mock("@/lib/timelineRefresh", () => ({ markTimelineDeleted: vi.fn() }));
 
-import { deleteGuestMoment, guestDeleteErrorMessage } from "../deleteMoment";
+import { deleteGuestMoment, deleteMomentWithCleanup, guestDeleteErrorMessage, mediaToDelete } from "../deleteMoment";
 import { friendlyError } from "../errors";
 
 beforeEach(() => {
@@ -55,5 +56,68 @@ describe("guestDeleteErrorMessage", () => {
     expect(guestDeleteErrorMessage({ error: "not_found" })).toBe("no rows found");
     expect(guestDeleteErrorMessage({ error: "cleanup_failed" })).toBeNull();
     expect(guestDeleteErrorMessage(null)).toBeNull();
+  });
+});
+
+describe("mediaToDelete", () => {
+  const snapshot = { photoUrls: ["u1/thumb_a.jpg"], photoThumbnails: ["u1/thumb_a.jpg"] };
+
+  it("takes the deleted row's paths, which a stale copy doesn't have (an original uploaded at share time)", () => {
+    const rows = [{ photo_urls: ["u1/full_a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"] }];
+    expect(mediaToDelete(rows, snapshot)).toEqual({
+      photoPaths: ["u1/full_a.jpg", "u1/thumb_a.jpg"],
+      thumbnailPaths: ["u1/thumb_a.jpg"],
+    });
+  });
+
+  it("falls back to the caller's copy when the delete returned no row", () => {
+    expect(mediaToDelete([], snapshot)).toEqual({
+      photoPaths: ["u1/thumb_a.jpg"],
+      thumbnailPaths: ["u1/thumb_a.jpg"],
+    });
+  });
+
+  it("tolerates null columns and drops duplicates", () => {
+    const rows = [{ photo_urls: null, photo_thumbnails: null }];
+    expect(mediaToDelete(rows, { photoUrls: [], photoThumbnails: [] })).toEqual({
+      photoPaths: [],
+      thumbnailPaths: [],
+    });
+  });
+});
+
+describe("deleteMomentWithCleanup", () => {
+  const card = { id: "m1", photoUrls: ["u1/a.jpg"], photoThumbnails: ["u1/thumb_a.jpg"] };
+
+  it("deletes the row, then the photos the delete handed back", async () => {
+    sb.queueData([{ photo_urls: ["u1/a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"] }]);
+    expect(await deleteMomentWithCleanup(card)).toEqual({ error: null });
+
+    expect(sb.queries[0].chain.map((c) => c.method)).toEqual(["delete", "eq", "select"]);
+    expect(sb.queries[0].chain[2].args).toEqual(["photo_urls, photo_thumbnails"]);
+    await Promise.resolve();
+    expect(sb.storage.buckets).toEqual(["moment-photos"]);
+    expect(sb.storage.remove.mock.calls).toEqual([[["u1/a.jpg", "u1/thumb_a.jpg"]]]);
+  });
+
+  it("removes an original the screen's copy predates (uploaded when the moment was shared)", async () => {
+    sb.queueData([{ photo_urls: ["u1/full_a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"] }]);
+    await deleteMomentWithCleanup({ ...card, photoUrls: ["u1/thumb_a.jpg"] });
+    await Promise.resolve();
+    expect(sb.storage.remove.mock.calls).toEqual([[["u1/full_a.jpg", "u1/thumb_a.jpg"]]]);
+  });
+
+  it("uses the screen's copy when the delete returned no row", async () => {
+    sb.queueData([]);
+    await deleteMomentWithCleanup(card);
+    await Promise.resolve();
+    expect(sb.storage.remove.mock.calls).toEqual([[["u1/a.jpg", "u1/thumb_a.jpg"]]]);
+  });
+
+  it("a failed delete removes nothing from storage", async () => {
+    const failure = { code: "42501", message: "permission denied" };
+    sb.queueError(failure);
+    expect(await deleteMomentWithCleanup(card)).toEqual({ error: failure });
+    expect(sb.storage.remove).not.toHaveBeenCalled();
   });
 });

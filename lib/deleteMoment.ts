@@ -3,10 +3,38 @@ import { deleteMomentPhotos } from "@/lib/storage";
 import { markTimelineDeleted } from "@/lib/timelineRefresh";
 import type { MomentCardData } from "@/types";
 
+/** The storage objects a deleted row pointed at. */
+export interface DeletedMedia {
+  photoPaths: string[];
+  thumbnailPaths: string[];
+}
+
+type DeletedRow = { photo_urls?: string[] | null; photo_thumbnails?: string[] | null };
+
+/**
+ * What to remove from storage after a delete: every path the deleted row held,
+ * plus whatever the caller's copy of the moment holds. The row is the truth
+ * (a screen loaded before a share doesn't know the original ensureFullMedia
+ * uploaded since); the caller's copy only adds paths, for a delete that
+ * returned no row. Duplicates are dropped. Pure; tested.
+ */
+export function mediaToDelete(
+  rows: readonly DeletedRow[],
+  snapshot: Pick<MomentCardData, "photoUrls" | "photoThumbnails">
+): DeletedMedia {
+  const unique = (paths: (string | null | undefined)[]) => [...new Set(paths.filter((p): p is string => !!p))];
+  return {
+    photoPaths: unique([...rows.flatMap((r) => r.photo_urls ?? []), ...snapshot.photoUrls]),
+    thumbnailPaths: unique([...rows.flatMap((r) => r.photo_thumbnails ?? []), ...snapshot.photoThumbnails]),
+  };
+}
+
 /**
  * Delete a moment row plus everything that must go with it: the storage
  * objects (the bucket is public and URLs are guessable, so orphans stay
- * readable forever) and the timeline stale signal.
+ * readable forever) and the timeline stale signal. The delete hands back the
+ * row's photo paths, so cleanup works from what the row held when it went,
+ * not from the caller's possibly older copy.
  *
  * Callers own the confirmation UI, analytics capture, and query-cache
  * invalidation — those differ per screen.
@@ -14,12 +42,17 @@ import type { MomentCardData } from "@/types";
 export async function deleteMomentWithCleanup(
   moment: Pick<MomentCardData, "id" | "photoUrls" | "photoThumbnails">
 ): Promise<{ error: Error | null }> {
-  const { error } = await supabase.from("moments").delete().eq("id", moment.id);
+  const { data, error } = await supabase
+    .from("moments")
+    .delete()
+    .eq("id", moment.id)
+    .select("photo_urls, photo_thumbnails");
   if (error) return { error };
 
   // Row is gone — now remove the objects, or they stay publicly readable at
   // their deterministic URLs forever.
-  void deleteMomentPhotos(moment.photoUrls, moment.photoThumbnails);
+  const media = mediaToDelete((data ?? []) as DeletedRow[], moment);
+  void deleteMomentPhotos(media.photoPaths, media.thumbnailPaths);
   markTimelineDeleted(moment.id);
   return { error: null };
 }
