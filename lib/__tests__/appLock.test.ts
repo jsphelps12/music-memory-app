@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ANDROID_LOCK_WORDS,
   decideToggle,
   decideUnlock,
   LOCK_GRACE_MS,
@@ -67,6 +68,31 @@ describe("lockMethodLabel", () => {
     expect(lockMethodLabel("face")).toBe("Face ID");
     expect(lockMethodLabel("touch")).toBe("Touch ID");
     expect(lockMethodLabel("passcode")).toBe("Passcode");
+  });
+
+  it("keeps the iOS copy exactly as written", () => {
+    expect(LOCK_TURNED_OFF_MESSAGE).toBe(
+      "This iPhone no longer has a passcode, so the Soundtracks lock is off. Set a passcode in Settings to turn it back on."
+    );
+    expect(NEEDS_PASSCODE_MESSAGE).toBe("Set a passcode for this iPhone in Settings to use the lock.");
+    expect(decideUnlock(fail("lockout"), "Face ID", false)).toEqual({
+      kind: "stay_locked",
+      message: "Too many tries. Unlock your iPhone with its passcode, then try again.",
+    });
+  });
+
+  it("uses Android's names there, never Face ID or iPhone", () => {
+    expect(lockMethodLabel("face", ANDROID_LOCK_WORDS)).toBe("face unlock");
+    expect(lockMethodLabel("touch", ANDROID_LOCK_WORDS)).toBe("fingerprint");
+    const messages = [
+      decideUnlock(fail("not_enrolled"), "fingerprint", null, ANDROID_LOCK_WORDS),
+      decideUnlock(fail("not_enrolled"), "fingerprint", true, ANDROID_LOCK_WORDS),
+      decideUnlock(fail("lockout"), "fingerprint", false, ANDROID_LOCK_WORDS),
+    ].map((d) => ("message" in d ? d.message : ""));
+    expect(messages[0]).toBe(
+      "This phone no longer has a screen lock, so the Soundtracks lock is off. Set a screen lock in Settings to turn it back on."
+    );
+    for (const m of messages) expect(m).not.toMatch(/iPhone|Face ID|passcode/);
   });
 });
 

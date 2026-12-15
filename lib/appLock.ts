@@ -54,14 +54,47 @@ export async function readLockSetting(read: Promise<string | null>): Promise<boo
 export type BiometryKind = "face" | "touch" | "passcode";
 
 /**
+ * What the lock's words call the device and its ways to unlock. iOS's are
+ * the default; AppLockContext passes Android's there (this file stays pure).
+ */
+export interface LockWords {
+  device: string;
+  face: string;
+  touch: string;
+  passcode: string;
+  /** The passcode as a thing you set ("a passcode"). */
+  aPasscode: string;
+  /** After too many tries: how to get back in. */
+  unlockDevice: string;
+}
+
+export const IOS_LOCK_WORDS: LockWords = {
+  device: "iPhone",
+  face: "Face ID",
+  touch: "Touch ID",
+  passcode: "Passcode",
+  aPasscode: "a passcode",
+  unlockDevice: "Unlock your iPhone with its passcode",
+};
+
+export const ANDROID_LOCK_WORDS: LockWords = {
+  device: "phone",
+  face: "face unlock",
+  touch: "fingerprint",
+  passcode: "PIN",
+  aPasscode: "a screen lock",
+  unlockDevice: "Unlock your phone with its PIN, pattern or password",
+};
+
+/**
  * The name of what unlocks the app, for labels: "Face ID", "Touch ID", or
  * "Passcode" when the device has no enrolled biometrics (the lock still works
  * through the device passcode).
  */
-export function lockMethodLabel(kind: BiometryKind): string {
-  if (kind === "face") return "Face ID";
-  if (kind === "touch") return "Touch ID";
-  return "Passcode";
+export function lockMethodLabel(kind: BiometryKind, words: LockWords = IOS_LOCK_WORDS): string {
+  if (kind === "face") return words.face;
+  if (kind === "touch") return words.touch;
+  return words.passcode;
 }
 
 // ── What to do with an authentication result ───────────────────────────────
@@ -104,16 +137,23 @@ export function deviceCannotAuthenticate(attempt: AuthAttempt, deviceHasAuth: bo
   return needsDeviceCheck(attempt) && deviceHasAuth !== true;
 }
 
-export const LOCK_TURNED_OFF_MESSAGE =
-  "This iPhone no longer has a passcode, so the Soundtracks lock is off. Set a passcode in Settings to turn it back on.";
-export const NEEDS_PASSCODE_MESSAGE = "Set a passcode for this iPhone in Settings to use the lock.";
+export function lockTurnedOffMessage(words: LockWords = IOS_LOCK_WORDS): string {
+  return `This ${words.device} no longer has ${words.aPasscode}, so the Soundtracks lock is off. Set ${words.aPasscode} in Settings to turn it back on.`;
+}
+export function needsPasscodeMessage(words: LockWords = IOS_LOCK_WORDS): string {
+  return `Set ${words.aPasscode} for this ${words.device} in Settings to use the lock.`;
+}
+export const LOCK_TURNED_OFF_MESSAGE = lockTurnedOffMessage();
+export const NEEDS_PASSCODE_MESSAGE = needsPasscodeMessage();
 
 /** What to tell the person after a failed prompt; null for a cancel. */
-export function authFailureMessage(attempt: AuthAttempt, label: string): string | null {
+export function authFailureMessage(attempt: AuthAttempt, label: string, words: LockWords = IOS_LOCK_WORDS): string | null {
   const error = attempt.error ?? "";
   if (CANCEL_ERRORS.has(error)) return null;
-  if (NO_DEVICE_AUTH_ERRORS.has(error)) return NEEDS_PASSCODE_MESSAGE;
-  if (error === "lockout") return "Too many tries. Unlock your iPhone with its passcode, then try again.";
+  if (NO_DEVICE_AUTH_ERRORS.has(error)) return needsPasscodeMessage(words);
+  if (error === "lockout") {
+    return `Too many tries. ${words.unlockDevice}, then try again.`;
+  }
   if (error === "authentication_failed") return "That didn't match. Try again.";
   return `Couldn't check ${label}. Try again.`;
 }
@@ -126,10 +166,15 @@ export type UnlockDecision =
   /** The phone can't authenticate: turn the setting off and show this once. */
   | { kind: "turn_off"; message: string };
 
-export function decideUnlock(attempt: AuthAttempt, label: string, deviceHasAuth: boolean | null = null): UnlockDecision {
+export function decideUnlock(
+  attempt: AuthAttempt,
+  label: string,
+  deviceHasAuth: boolean | null = null,
+  words: LockWords = IOS_LOCK_WORDS
+): UnlockDecision {
   if (attempt.success) return { kind: "unlock" };
-  if (deviceCannotAuthenticate(attempt, deviceHasAuth)) return { kind: "turn_off", message: LOCK_TURNED_OFF_MESSAGE };
-  return { kind: "stay_locked", message: authFailureMessage(attempt, label) };
+  if (deviceCannotAuthenticate(attempt, deviceHasAuth)) return { kind: "turn_off", message: lockTurnedOffMessage(words) };
+  return { kind: "stay_locked", message: authFailureMessage(attempt, label, words) };
 }
 
 export type ToggleDecision = { kind: "apply" } | { kind: "refuse"; message: string | null };
@@ -143,9 +188,10 @@ export function decideToggle(
   turningOn: boolean,
   attempt: AuthAttempt,
   label: string,
-  deviceHasAuth: boolean | null = null
+  deviceHasAuth: boolean | null = null,
+  words: LockWords = IOS_LOCK_WORDS
 ): ToggleDecision {
   if (attempt.success) return { kind: "apply" };
   if (!turningOn && deviceCannotAuthenticate(attempt, deviceHasAuth)) return { kind: "apply" };
-  return { kind: "refuse", message: authFailureMessage(attempt, label) };
+  return { kind: "refuse", message: authFailureMessage(attempt, label, words) };
 }
