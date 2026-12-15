@@ -68,6 +68,7 @@ import {
   REFLECTIONS_RANDOM_STALE,
 } from "@/lib/queryConfig";
 import { monthDay, monthYear, parseDay } from "@/lib/formatDate";
+import { useBackPress } from "@/hooks/useBackPress";
 
 // Reflections reorg (2026-08): the archive (old Browse tab) merged INTO this
 // screen. Order is deliberate — resurfacing first, browsing second:
@@ -517,6 +518,8 @@ export default function ReflectionsScreen() {
     setSearchText("");
     searchInputRef.current?.blur();
   }, []);
+  // Android back closes the search before it leaves the tab.
+  useBackPress(searchActive, handleSearchClose);
 
   // On This Day, oldest first: the furthest-back memory is the hero.
   const onThisDaySorted = useMemo(
