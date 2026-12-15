@@ -1,5 +1,5 @@
 import { Ref, SetStateAction, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
-import { View, Text, Pressable, ActionSheetIOS, Alert, Linking, StyleSheet } from "react-native";
+import { View, Text, Pressable, ActionSheetIOS, Alert, StyleSheet } from "react-native";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
   SharedValue,
@@ -17,6 +17,7 @@ import { PhotoViewer } from "@/components/PhotoViewer";
 import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
 import * as ImagePicker from "expo-image-picker";
+import { ensureCameraAccess } from "@/lib/permissions";
 import { extractPhotoMetadata } from "@/lib/photoMetadata";
 import { videoPoster } from "@/modules/now-playing";
 import { mapLimit } from "@/lib/mapLimit";
@@ -125,18 +126,7 @@ export function PhotoPickerSection({
         let result: ImagePicker.ImagePickerResult | null = null;
 
         if (buttonIndex === 1) {
-          const { status } = await ImagePicker.requestCameraPermissionsAsync();
-          if (status !== "granted") {
-            Alert.alert(
-              "Allow camera access",
-              "To take a photo, allow camera access in Settings.",
-              [
-                { text: "Cancel", style: "cancel" },
-                { text: "Open Settings", onPress: () => Linking.openSettings() },
-              ]
-            );
-            return;
-          }
+          if (!(await ensureCameraAccess())) return;
           result = await ImagePicker.launchCameraAsync({
             mediaTypes: ["images"],
             quality: 0.8,

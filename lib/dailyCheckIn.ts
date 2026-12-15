@@ -15,6 +15,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { supabase } from "@/lib/supabase";
+import { notificationAccess, requestNotificationAccess } from "@/lib/permissions";
 
 export interface CheckInSettings {
   enabled: boolean;
@@ -259,7 +260,7 @@ async function replan(userId: string, now: Date, force: boolean): Promise<void> 
   const settings = await readCheckInSettings(userId);
   let status = "undetermined";
   try {
-    status = (await Notifications.getPermissionsAsync()).status;
+    status = await notificationAccess();
   } catch {}
   const signature = checkInPlanSignature(userId, now, settings, status);
   if (!checkInRefreshDue(lastPlan, signature, now.getTime(), force)) return;
@@ -310,10 +311,8 @@ export function setCheckIn(
   return serial(async () => {
     let permission: "granted" | "denied" = "granted";
     if (next.enabled) {
-      const current = await Notifications.getPermissionsAsync();
-      if (current.status !== "granted") {
-        const asked = await Notifications.requestPermissionsAsync();
-        if (asked.status !== "granted") permission = "denied";
+      if ((await notificationAccess()) !== "granted" && (await requestNotificationAccess()) !== "granted") {
+        permission = "denied";
       }
     }
     const settings = permission === "granted" ? next : { ...next, enabled: false };

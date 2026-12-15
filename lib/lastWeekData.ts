@@ -31,6 +31,7 @@ import {
   type WeekSong,
 } from "@/lib/lastWeek";
 import { getRecentlyPlayed, libraryAccessStatus, requestLibraryAccess } from "@/modules/now-playing";
+import { combineAccess, photosAccess, requestPhotosAccess, toAccess, type Access } from "@/lib/permissions";
 import type { Song } from "@/types";
 
 const STREAMED_KEY = "lastweek_streamed_v1";
@@ -103,16 +104,16 @@ export async function setSuggestDayPhotos(on: boolean): Promise<void> {
 
 // ── Access ─────────────────────────────────────────────────────────────────
 
-/** Library or photos readable: show what we can. Never prompts. */
+/**
+ * Library or photos readable: show what we can (combineAccess "any"; From
+ * before needs both). Never prompts.
+ */
 export async function lastWeekAccess(): Promise<LastWeekAccess> {
-  const library = libraryAccessStatus();
-  let photos: string = "undetermined";
+  let photos: Access = "undetermined";
   try {
-    photos = (await MediaLibrary.getPermissionsAsync()).status;
+    photos = await photosAccess();
   } catch {}
-  if (library === "authorized" || photos === "granted") return "granted";
-  if (library === "notDetermined" || photos === "undetermined") return "undetermined";
-  return "denied";
+  return combineAccess([toAccess(libraryAccessStatus()), photos], "any");
 }
 
 /** The one-time ask: Apple Music library, then photos. */
@@ -121,8 +122,7 @@ export async function requestLastWeekAccess(): Promise<LastWeekAccess> {
     if (libraryAccessStatus() === "notDetermined") await requestLibraryAccess();
   } catch {}
   try {
-    const p = await MediaLibrary.getPermissionsAsync();
-    if (p.status === "undetermined") await MediaLibrary.requestPermissionsAsync();
+    if ((await photosAccess()) === "undetermined") await requestPhotosAccess();
   } catch {}
   return lastWeekAccess();
 }
@@ -186,8 +186,7 @@ export async function observeListening(now = Date.now()): Promise<void> {
  */
 export async function cameraPhotosChecked(from: number, to: number): Promise<{ photos: WeekPhoto[]; unanalyzed: string[] }> {
   try {
-    const perm = await MediaLibrary.getPermissionsAsync();
-    if (perm.status !== "granted") return { photos: [], unanalyzed: [] };
+    if ((await photosAccess()) !== "granted") return { photos: [], unanalyzed: [] };
     const page = await MediaLibrary.getAssetsAsync({
       mediaType: MediaLibrary.MediaType.photo,
       createdAfter: from,

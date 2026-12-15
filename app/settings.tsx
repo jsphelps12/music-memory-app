@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
-import * as Notifications from "expo-notifications";
+import { notificationAccess } from "@/lib/permissions";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
 import { useRouter } from "expo-router";
@@ -119,10 +119,8 @@ export default function SettingsScreen() {
   // every focus and every return to the app (coming back from iOS Settings
   // isn't a focus change); it's a local call.
   const readPermission = useCallback(() => {
-    Notifications.getPermissionsAsync()
-      .then(({ status }) =>
-        setNotifPermission(status === "granted" ? "granted" : status === "denied" ? "denied" : "undetermined")
-      )
+    notificationAccess()
+      .then(setNotifPermission)
       .catch(() => {});
   }, []);
   useFocusEffect(readPermission);

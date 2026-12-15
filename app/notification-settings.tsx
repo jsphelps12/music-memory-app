@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Alert, Linking, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import * as Notifications from "expo-notifications";
+import { notificationAccess } from "@/lib/permissions";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePostHog } from "posthog-react-native";
@@ -56,8 +56,8 @@ export default function NotificationSettingsScreen() {
   const [pending, setPending] = useState<Pending | null>(null);
 
   const readPermission = useCallback(() => {
-    Notifications.getPermissionsAsync()
-      .then(({ status }) => setPermission(status === "granted" ? "granted" : status === "denied" ? "denied" : "undetermined"))
+    notificationAccess()
+      .then(setPermission)
       .catch(() => {});
   }, []);
   useFocusEffect(readPermission);

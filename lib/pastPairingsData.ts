@@ -26,6 +26,7 @@ import {
   type ScoredPairing,
 } from "@/lib/pastPairings";
 import { libraryAccessStatus, photoStats } from "@/modules/now-playing";
+import { photosAccess } from "@/lib/permissions";
 import { analysesFor, bestFirst } from "@/lib/photoAnalysisStore";
 import { lookAtWeek, lookBonus, sampleEvenly, type EventKind, type WeekLook } from "@/lib/photoInterest";
 import type { QuestionFacts } from "@/lib/nudgeQuestion";
@@ -66,7 +67,7 @@ const EMPTY: PastPairings = { pairings: [], catalog: {}, saved: {} };
 
 async function photosAllowed(): Promise<boolean> {
   try {
-    return (await MediaLibrary.getPermissionsAsync()).status === "granted";
+    return (await photosAccess()) === "granted";
   } catch {
     return false;
   }
