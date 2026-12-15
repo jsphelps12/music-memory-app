@@ -29,7 +29,7 @@
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Directory, File, Paths } from "expo-file-system";
-import { APP_LOCK_STORAGE_KEY, parseLockSetting } from "@/lib/appLock";
+import { APP_LOCK_STORAGE_KEY, readLockSetting } from "@/lib/appLock";
 import { fetchMomentsByIds, type BrowseMeta } from "@/lib/browse";
 import { dateToStr } from "@/lib/dateUtils";
 import { firstLine, hash, pickWidgetMoments, rollShown, type WidgetPick, type WidgetSourceMoment } from "@/lib/widgetPicks";
@@ -229,11 +229,12 @@ async function wipe(): Promise<void> {
 }
 
 async function readShowWords(userId: string): Promise<boolean> {
-  const [wordsSetting, lockRaw] = await Promise.all([
+  // A lock setting that can't be read counts as on: no words.
+  const [wordsSetting, locked] = await Promise.all([
     getWidgetWords(userId),
-    AsyncStorage.getItem(APP_LOCK_STORAGE_KEY).catch(() => null),
+    readLockSetting(AsyncStorage.getItem(APP_LOCK_STORAGE_KEY)),
   ]);
-  return wordsAllowed(wordsSetting, parseLockSetting(lockRaw));
+  return wordsAllowed(wordsSetting, locked);
 }
 
 /** Words were just turned off (or the lock on): take them off the widget now. */

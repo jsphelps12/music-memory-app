@@ -19,7 +19,7 @@ import {
   decideUnlock,
   lockMethodLabel,
   needsDeviceCheck,
-  parseLockSetting,
+  readLockSetting,
   shouldLockOnReturn,
 } from "@/lib/appLock";
 
@@ -168,18 +168,17 @@ export function AppLockProvider({ children, fontsLoaded }: { children: ReactNode
       methodLabelRef.current = lockMethodLabel(m);
       setMethod(m);
     });
-    AsyncStorage.getItem(APP_LOCK_STORAGE_KEY)
-      .catch(() => null)
-      .then((v) => {
-        if (cancelled) return;
-        const on = parseLockSetting(v);
-        enabledRef.current = on;
-        setEnabledState(on);
-        if (on) {
-          setLocked(true);
-          void unlock();
-        }
-      });
+    // A failed read locks (readLockSetting): starting unlocked would show a
+    // locked journal to whoever holds the phone.
+    void readLockSetting(AsyncStorage.getItem(APP_LOCK_STORAGE_KEY)).then((on) => {
+      if (cancelled) return;
+      enabledRef.current = on;
+      setEnabledState(on);
+      if (on) {
+        setLocked(true);
+        void unlock();
+      }
+    });
     return () => {
       cancelled = true;
     };
