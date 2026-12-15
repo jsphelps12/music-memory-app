@@ -5,6 +5,7 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 import { Platform } from "react-native";
 import { ListRow } from "@/components/ListRow";
+import { useTheme } from "@/hooks/useTheme";
 import { dayMedium, formatDate } from "@/lib/formatDate";
 
 type Props = IOSNativeProps & {
@@ -21,7 +22,15 @@ type Props = IOSNativeProps & {
  */
 export function DatePicker(props: Props) {
   if (Platform.OS === "ios") return <DateTimePicker {...props} />;
+  return <AndroidDateRow {...props} />;
+}
 
+/**
+ * The dialog's Cancel/OK take ink instead of the system teal. Its header and
+ * the selected day follow the native theme's colorAccent, which JS can't set.
+ */
+function AndroidDateRow(props: Props) {
+  const theme = useTheme();
   const { value, mode, onChange, maximumDate, minimumDate, minuteInterval, testID } = props;
   const open = () =>
     DateTimePickerAndroid.open({
@@ -30,6 +39,8 @@ export function DatePicker(props: Props) {
       maximumDate,
       minimumDate,
       minuteInterval,
+      positiveButton: { textColor: theme.colors.text },
+      negativeButton: { textColor: theme.colors.textSecondary },
       onValueChange: (event, date) => onChange({ type: "set", nativeEvent: event.nativeEvent }, date),
       onDismiss: () => {},
     });
