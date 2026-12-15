@@ -141,6 +141,7 @@ export function ShareMomentSheet({ visible, moment, photoUrls, onClose, onAddToA
   const [sendingLink, setSendingLink] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [copyingLink, setCopyingLink] = useState(false);
 
   // ── Grants ("Shared with" chips + person sent-state) ──────────────────
   const [peopleGrants, setPeopleGrants] = useState<MomentShareGrant[]>([]);
@@ -243,9 +244,22 @@ export function ShareMomentSheet({ visible, moment, photoUrls, onClose, onAddToA
   };
 
   const handleCopyLink = async () => {
-    if (!shareToken) return;
+    if (!shareToken || copyingLink) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    await Clipboard.setStringAsync(momentShareUrl(shareToken));
+    setCopyingLink(true);
+    setError("");
+    let token: string;
+    try {
+      // Like Send link: the page shows the originals, so photos linked since
+      // the link was made go up before it's handed out (ensureShareToken).
+      token = await ensureShareToken(moment.id, shareToken);
+    } catch (err) {
+      setCopyingLink(false);
+      fail("Couldn't copy link", err);
+      return;
+    }
+    setCopyingLink(false);
+    await Clipboard.setStringAsync(momentShareUrl(token));
     setLinkCopied(true);
     setTimeout(() => setLinkCopied(false), 2000);
   };
@@ -573,6 +587,7 @@ export function ShareMomentSheet({ visible, moment, photoUrls, onClose, onAddToA
                     size="pill"
                     label={linkCopied ? "Copied" : "Copy"}
                     align="center"
+                    loading={copyingLink}
                     onPress={handleCopyLink}
                     accessibilityLabel="Copy link"
                   />
