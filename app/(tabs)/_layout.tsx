@@ -25,7 +25,8 @@ const IOS_MAJOR = Platform.OS === "ios" ? parseInt(String(Platform.Version), 10)
 // The bottom accessory (and the glass bar) are iOS 26+. Before that the tab
 // bar is the classic one, and the mini player floats just above it.
 const HAS_ACCESSORY = IOS_MAJOR >= 26;
-const CLASSIC_TAB_BAR = 49;
+// Android's Material bar (labels on) is 80dp tall, plus the navigation bar.
+const CLASSIC_TAB_BAR = Platform.OS === "android" ? 80 : 49;
 
 // Tabs (build 22, "the frame"): the system tab bar, so iOS 26 draws it in
 // Liquid Glass and shrinks it on scroll; the mini player in its bottom
