@@ -11,6 +11,10 @@
         "autoIncrement": true,
         "simulator": false
       },
+      "android": {
+        "buildType": "apk",
+        "autoIncrement": true
+      },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "preview"
       }
@@ -27,6 +31,10 @@
       "ios": {
         "autoIncrement": true
       },
+      "android": {
+        "buildType": "app-bundle",
+        "autoIncrement": true
+      },
       "env": {
         "EXPO_PUBLIC_APP_ENV": "production"
       }
@@ -38,6 +46,10 @@
         "appleId": "jsphelps12@gmail.com",
         "ascAppId": "6759203604",
         "appleTeamId": "J9X5GR82CZ"
+      },
+      "android": {
+        "track": "internal",
+        "releaseStatus": "draft"
       }
     }
   }
