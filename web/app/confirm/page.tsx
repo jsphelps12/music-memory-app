@@ -36,7 +36,7 @@ export default async function ConfirmPage({
         <h1 className={s.headline}>Email confirmed.</h1>
         <p className={`${s.body} ${s.lede}`}>Open Soundtracks on your iPhone and sign in.</p>
         <p className={`${s.body} ${s.lede}`}>
-          Resetting your password? Open the link in the email on the iPhone where you asked for it.
+          Resetting your password? Open the link in the email on the phone where you asked for it.
         </p>
         <section className={s.ask}>
           <AppStoreBadge />

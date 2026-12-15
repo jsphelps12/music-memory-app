@@ -98,7 +98,7 @@ export const RESET_LINK_EXPIRED_MESSAGE =
 export const RESET_SENT_TITLE = "Check your email";
 /** The same words whether or not there's an account: never say which. */
 export function resetSentMessage(email: string): string {
-  return `If an account exists for ${email}, we've sent it a link to reset your password. Open the link on this iPhone.`;
+  return `If an account exists for ${email}, we've sent it a link to reset your password. Open the link on this phone.`;
 }
 
 const NO_CONNECTION = friendlyError(new Error("Network request failed"));
