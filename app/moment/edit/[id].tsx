@@ -14,9 +14,8 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { AppImage } from "@/components/AppImage";
 import * as Haptics from "expo-haptics";
 import { useRouter, useLocalSearchParams, usePreventRemove } from "expo-router";
-import DateTimePicker, {
-  DateTimePickerEvent,
-} from "@react-native-community/datetimepicker";
+import type { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import { DatePicker } from "@/components/DatePicker";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { setWritingSession } from "@/lib/writingSession";
@@ -684,7 +683,7 @@ export default function EditMomentScreen() {
           Date
         </SectionLabel>
         {momentDate ? (
-          <DateTimePicker
+          <DatePicker
             value={momentDate}
             mode="date"
             display="compact"

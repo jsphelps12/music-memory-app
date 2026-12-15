@@ -11,7 +11,8 @@ import {
 } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import type { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import { DatePicker } from "@/components/DatePicker";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
@@ -204,7 +205,7 @@ export default function OnboardingCapture2Screen() {
           Date
         </SectionLabel>
         {momentDate ? (
-          <DateTimePicker
+          <DatePicker
             value={momentDate}
             mode="date"
             display="compact"

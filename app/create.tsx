@@ -25,7 +25,8 @@ import type { IconName } from "@/components/Icon";
 import { useRouter, useLocalSearchParams, useNavigation, usePreventRemove } from "expo-router";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import type { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import { DatePicker } from "@/components/DatePicker";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { extractExifFromPath } from "@/lib/photoMetadata";
@@ -1349,7 +1350,7 @@ export default function CreateMomentScreen() {
       <BottomSheet visible={detailSheet === "date"} onClose={() => setDetailSheet(null)} title="Date">
         <View style={styles.sheetBody}>
           {momentDate ? (
-            <DateTimePicker
+            <DatePicker
               value={momentDate}
               mode="date"
               display="inline"

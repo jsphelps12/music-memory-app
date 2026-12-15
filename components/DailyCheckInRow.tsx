@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, StyleSheet, Switch, Text, View } from "react-native";
-import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import type { DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import { DatePicker } from "@/components/DatePicker";
 import * as Haptics from "expo-haptics";
 import { notificationAccess } from "@/lib/permissions";
 import { useOnForeground } from "@/lib/appFocus";
@@ -199,7 +200,7 @@ export function DailyCheckInRow({ userId, last }: Props) {
       >
         <View style={styles.sheetBody}>
           <Text style={styles.note}>When to ask what you listened to today.</Text>
-          <DateTimePicker
+          <DatePicker
             value={draft}
             mode="time"
             display="spinner"
