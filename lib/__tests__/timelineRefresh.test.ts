@@ -20,6 +20,7 @@ import {
   claimArrival,
   takeUnclaimedArrival,
 } from "../timelineRefresh";
+import type { Moment } from "@/types";
 
 const COOLDOWN = 30_000;
 
@@ -62,6 +63,32 @@ describe("timeline stale flag", () => {
     markTimelineStale();
     expect(consumeTimelineStale().stale).toBe(true);
     expect(consumeTimelineStale().stale).toBe(false);
+  });
+
+  it("keeps every saved moment until consumed, one per id, the latest version", () => {
+    const a1 = { id: "a", songTitle: "1" } as Moment;
+    const b = { id: "b" } as Moment;
+    const a2 = { id: "a", songTitle: "2" } as Moment;
+    markTimelineStale(a1);
+    markTimelineStale(b);
+    markTimelineStale(a2);
+    expect(consumeTimelineStale()).toEqual({ stale: true, pendingMoments: [b, a2], deletedMomentIds: [] });
+    expect(consumeTimelineStale()).toEqual({ stale: false, pendingMoments: [], deletedMomentIds: [] });
+  });
+
+  it("keeps every deleted id, and a deleted moment is no longer pending", () => {
+    markTimelineStale({ id: "a" } as Moment);
+    markTimelineDeleted("a");
+    markTimelineDeleted("b");
+    markTimelineDeleted("b");
+    expect(consumeTimelineStale()).toEqual({ stale: true, pendingMoments: [], deletedMomentIds: ["a", "b"] });
+  });
+
+  it("is cleared on sign-out", () => {
+    markTimelineStale({ id: "a" } as Moment);
+    markTimelineDeleted("b");
+    resetTimelineRefresh();
+    expect(consumeTimelineStale()).toEqual({ stale: false, pendingMoments: [], deletedMomentIds: [] });
   });
 });
 

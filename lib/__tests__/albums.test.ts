@@ -26,6 +26,7 @@ vi.mock("@/lib/supabase", () => ({ supabase: { ...sb.client, functions: { invoke
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: { multiRemove: vi.fn() } }));
 
 import {
+  addMomentToAlbum,
   AlbumNotFoundError,
   AlbumUnavailableError,
   albumCoverKey,
@@ -417,5 +418,23 @@ describe("fetchAlbumMembers", () => {
     sb.queueData([{ user_id: "u1", joined_at: "2026-01-01" }]);
     sb.queueError("Network request failed");
     await expect(fetchAlbumMembers("c1")).rejects.toMatchObject({ message: "Network request failed" });
+  });
+});
+
+describe("addMomentToAlbum", () => {
+  it("adds the moment", async () => {
+    sb.queueData(null);
+    await expect(addMomentToAlbum("c1", "m1", "u1")).resolves.toBeUndefined();
+    expect(sb.queries[0].table).toBe("collection_moments");
+  });
+
+  it("treats a moment already in the album as added (a retried save whose first try landed)", async () => {
+    sb.queueError({ code: "23505", message: 'duplicate key value violates unique constraint "collection_moments_pkey"' });
+    await expect(addMomentToAlbum("c1", "m1", "u1")).resolves.toBeUndefined();
+  });
+
+  it("still fails on anything else", async () => {
+    sb.queueError({ code: "42501", message: "new row violates row-level security policy" });
+    await expect(addMomentToAlbum("c1", "m1", "u1")).rejects.toMatchObject({ code: "42501" });
   });
 });

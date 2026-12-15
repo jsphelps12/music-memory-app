@@ -9,6 +9,7 @@ import {
   momentCreatedProperties,
   momentQueuedProperties,
   outboxCardStatus,
+  partlySavedAlert,
   PENDING_LABEL,
   REJECTED_LABEL,
   signOutOutboxAsk,
@@ -131,5 +132,19 @@ describe("momentQueuedProperties", () => {
     });
     expect(JSON.stringify(props)).not.toContain("Dreams");
     expect(momentQueuedProperties(moment, "save_failed").reason).toBe("save_failed");
+  });
+});
+
+describe("partlySavedAlert (a queued save that landed with something undone)", () => {
+  it("says what capture says, naming the song", () => {
+    expect(partlySavedAlert(["couldn't be added to the album"], "Lovely Day")).toEqual({
+      title: "Moment saved",
+      message: "Your moment for “Lovely Day” was saved, but couldn't be added to the album. You can retry from the moment detail.",
+    });
+  });
+
+  it("works without a song title, and says nothing when nothing was left undone", () => {
+    expect(partlySavedAlert(["a", "b"], null)?.message).toBe("Your moment was saved, but a and b. You can retry from the moment detail.");
+    expect(partlySavedAlert([], "Lovely Day")).toBeNull();
   });
 });

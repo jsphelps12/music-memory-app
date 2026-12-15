@@ -1,17 +1,12 @@
 /**
- * The app can run before the song metadata migration is applied. A write
- * naming a missing column is retried once without the optional columns, and
- * nothing else is retried.
+ * The optional-column fallback is gone: the song details, part-of-song and
+ * voice columns are applied everywhere (20261120 to 20261124), so a missing
+ * column fails the write instead of silently dropping data. What's kept is
+ * the capture_source CHECK fallback: a new way into capture can ship over the
+ * air before its value's migration.
  */
 import { describe, it, expect, vi } from "vitest";
-import {
-  MOMENT_OPTIONAL_COLUMNS,
-  SONG_METADATA_OPTIONAL_COLUMNS,
-  isCaptureSourceCheckError,
-  isMissingColumnError,
-  withoutColumns,
-  writeWithOptionalColumns,
-} from "../optionalColumns";
+import { isCaptureSourceCheckError, isMissingColumnError, withoutColumns, writeMomentRow } from "../optionalColumns";
 
 const PG_MISSING = { code: "42703", message: 'column "song_genre" of relation "moments" does not exist' };
 const PGRST_MISSING = {
@@ -54,52 +49,38 @@ describe("isCaptureSourceCheckError", () => {
 
 describe("withoutColumns", () => {
   it("drops only the named columns", () => {
-    expect(withoutColumns({ a: 1, song_genre: "Rock", capture_source: null }, SONG_METADATA_OPTIONAL_COLUMNS)).toEqual({
+    expect(withoutColumns({ a: 1, song_genre: "Rock", capture_source: null }, ["song_genre", "capture_source"])).toEqual({
       a: 1,
     });
   });
 });
 
-describe("writeWithOptionalColumns", () => {
-  const row = { id: "m1", song_title: "T", song_genre: "Rock", capture_source: "search" };
+describe("writeMomentRow", () => {
+  const row = { id: "m1", song_title: "T", song_genre: "Rock", voice_path: "u1/m1-1.m4a", capture_source: "search" };
 
   it("writes once when it works", async () => {
     const write = vi.fn(async () => ({ data: { id: "m1" }, error: null }));
-    const got = await writeWithOptionalColumns(row, SONG_METADATA_OPTIONAL_COLUMNS, write);
+    const got = await writeMomentRow(row, write);
     expect(write).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledWith(row);
-    expect(got).toEqual({ data: { id: "m1" }, error: null, droppedOptional: false });
+    expect(got).toEqual({ data: { id: "m1" }, error: null, droppedCaptureSource: false });
   });
 
   it.each([
     ["Postgres", PG_MISSING],
     ["PostgREST", PGRST_MISSING],
-  ])("retries once without the optional columns on a %s missing-column error", async (_n, error) => {
-    const write = vi
-      .fn()
-      .mockResolvedValueOnce({ data: null, error })
-      .mockResolvedValueOnce({ data: { id: "m1" }, error: null });
-    const got = await writeWithOptionalColumns(row, SONG_METADATA_OPTIONAL_COLUMNS, write);
-    expect(write).toHaveBeenCalledTimes(2);
-    expect(write).toHaveBeenLastCalledWith({ id: "m1", song_title: "T" });
-    expect(got).toEqual({ data: { id: "m1" }, error: null, droppedOptional: true });
-  });
-
-  it("returns the retry's error when that fails too, without a third try", async () => {
-    const write = vi
-      .fn()
-      .mockResolvedValueOnce({ data: null, error: PG_MISSING })
-      .mockResolvedValueOnce({ data: null, error: { message: "network" } });
-    const got = await writeWithOptionalColumns(row, SONG_METADATA_OPTIONAL_COLUMNS, write);
-    expect(write).toHaveBeenCalledTimes(2);
-    expect(got.error).toEqual({ message: "network" });
+  ])("never retries without columns on a %s missing-column error", async (_n, error) => {
+    const write = vi.fn(async () => ({ data: null, error }));
+    const got = await writeMomentRow(row, write);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(got).toEqual({ data: null, error, droppedCaptureSource: false });
   });
 
   it("doesn't retry other errors", async () => {
     const write = vi.fn(async () => ({ data: null, error: { message: "network" } }));
-    const got = await writeWithOptionalColumns(row, SONG_METADATA_OPTIONAL_COLUMNS, write);
+    const got = await writeMomentRow(row, write);
     expect(write).toHaveBeenCalledTimes(1);
-    expect(got.droppedOptional).toBe(false);
+    expect(got.droppedCaptureSource).toBe(false);
   });
 
   it("saves without capture_source when the database doesn't allow its value yet (a new way in, migration pending)", async () => {
@@ -107,35 +88,20 @@ describe("writeWithOptionalColumns", () => {
       .fn()
       .mockResolvedValueOnce({ data: null, error: SOURCE_CHECK })
       .mockResolvedValueOnce({ data: { id: "m1" }, error: null });
-    const got = await writeWithOptionalColumns({ ...row, capture_source: "your_day" }, SONG_METADATA_OPTIONAL_COLUMNS, write);
+    const got = await writeMomentRow({ ...row, capture_source: "your_day" }, write);
     expect(write).toHaveBeenCalledTimes(2);
-    expect(write).toHaveBeenLastCalledWith({ id: "m1", song_title: "T", song_genre: "Rock" });
-    expect(got).toEqual({ data: { id: "m1" }, error: null, droppedOptional: true });
+    expect(write).toHaveBeenLastCalledWith({ id: "m1", song_title: "T", song_genre: "Rock", voice_path: "u1/m1-1.m4a" });
+    expect(got).toEqual({ data: { id: "m1" }, error: null, droppedCaptureSource: true });
   });
 
-  it("after dropping capture_source, still drops missing columns, and never loops", async () => {
-    const write = vi
-      .fn()
-      .mockResolvedValueOnce({ data: null, error: SOURCE_CHECK })
-      .mockResolvedValueOnce({ data: null, error: PG_MISSING })
-      .mockResolvedValueOnce({ data: null, error: SOURCE_CHECK });
-    const got = await writeWithOptionalColumns({ ...row, capture_source: "your_day" }, SONG_METADATA_OPTIONAL_COLUMNS, write);
-    expect(write).toHaveBeenCalledTimes(3);
-    expect(write).toHaveBeenLastCalledWith({ id: "m1", song_title: "T" });
+  it("retries the CHECK only once, and only with a capture_source to drop", async () => {
+    const write = vi.fn(async () => ({ data: null, error: SOURCE_CHECK }));
+    const got = await writeMomentRow(row, write);
+    expect(write).toHaveBeenCalledTimes(2);
     expect(got.error).toBe(SOURCE_CHECK);
-  });
 
-  it("doesn't retry when there is no optional column to drop", async () => {
-    const write = vi.fn(async () => ({ data: null, error: PG_MISSING }));
-    const got = await writeWithOptionalColumns({ id: "m1" }, SONG_METADATA_OPTIONAL_COLUMNS, write);
-    expect(write).toHaveBeenCalledTimes(1);
-    expect(got.error).toBe(PG_MISSING);
-  });
-});
-
-describe("MOMENT_OPTIONAL_COLUMNS", () => {
-  it("lets a save drop the voice columns on a database without them", () => {
-    expect(MOMENT_OPTIONAL_COLUMNS).toEqual(expect.arrayContaining(["voice_path", "voice_duration_ms", "song_part_ms"]));
-    for (const col of SONG_METADATA_OPTIONAL_COLUMNS) expect(MOMENT_OPTIONAL_COLUMNS).toContain(col);
+    const noSource = vi.fn(async () => ({ data: null, error: SOURCE_CHECK }));
+    await writeMomentRow({ ...row, capture_source: null }, noSource);
+    expect(noSource).toHaveBeenCalledTimes(1);
   });
 });

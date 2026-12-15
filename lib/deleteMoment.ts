@@ -1,33 +1,44 @@
 import { supabase } from "@/lib/supabase";
 import { deleteMomentPhotos } from "@/lib/storage";
 import { deleteVoice } from "@/lib/voiceStorage";
-import { isMissingColumnError } from "@/lib/optionalColumns";
 import { markTimelineDeleted } from "@/lib/timelineRefresh";
 import type { Moment, MomentCardData } from "@/types";
 
+/** The storage objects a deleted row pointed at. */
+export interface DeletedMedia {
+  photoPaths: string[];
+  thumbnailPaths: string[];
+  voicePaths: string[];
+}
+
+type DeletedRow = { photo_urls?: string[] | null; photo_thumbnails?: string[] | null; voice_path?: string | null };
+
 /**
- * Delete the row and return the voice recording path it had. Card rows don't
- * carry `voice_path` (it isn't in MOMENT_CARD_COLUMNS), so the delete hands
- * it back rather than every caller reading the row first. On a database
- * without the voice columns yet that select fails before anything is
- * deleted, and the plain delete runs instead.
+ * What to remove from storage after a delete: every path the deleted row held,
+ * plus whatever the caller's copy of the moment holds. The row is the truth
+ * (a screen loaded before a share doesn't know the original ensureFullMedia
+ * uploaded since); the caller's copy only adds paths, for a delete that
+ * returned no row. Duplicates are dropped. Pure; tested.
  */
-async function deleteRow(id: string): Promise<{ error: Error | null; voicePaths: string[] }> {
-  const first = await supabase.from("moments").delete().eq("id", id).select("voice_path");
-  if (!first.error) {
-    const rows = (first.data ?? []) as { voice_path?: string | null }[];
-    return { error: null, voicePaths: rows.flatMap((r) => (r.voice_path ? [r.voice_path] : [])) };
-  }
-  if (!isMissingColumnError(first.error)) return { error: first.error, voicePaths: [] };
-  const { error } = await supabase.from("moments").delete().eq("id", id);
-  return { error, voicePaths: [] };
+export function mediaToDelete(
+  rows: readonly DeletedRow[],
+  snapshot: Pick<MomentCardData, "photoUrls" | "photoThumbnails"> & Pick<Partial<Moment>, "voicePath">
+): DeletedMedia {
+  const unique = (paths: (string | null | undefined)[]) => [...new Set(paths.filter((p): p is string => !!p))];
+  return {
+    photoPaths: unique([...rows.flatMap((r) => r.photo_urls ?? []), ...snapshot.photoUrls]),
+    thumbnailPaths: unique([...rows.flatMap((r) => r.photo_thumbnails ?? []), ...snapshot.photoThumbnails]),
+    voicePaths: unique([...rows.map((r) => r.voice_path), snapshot.voicePath]),
+  };
 }
 
 /**
  * Delete a moment row plus everything that must go with it: the storage
  * objects (the photo bucket is public and URLs are guessable, so orphans
  * stay readable forever; the voice recording goes with its moment too) and
- * the timeline stale signal.
+ * the timeline stale signal. The delete hands back the row's photo and voice
+ * paths, so cleanup works from what the row held when it went, not from the
+ * caller's possibly older copy (card rows don't carry `voice_path` at all).
  *
  * Callers own the confirmation UI, analytics capture, and query-cache
  * invalidation — those differ per screen.
@@ -35,13 +46,18 @@ async function deleteRow(id: string): Promise<{ error: Error | null; voicePaths:
 export async function deleteMomentWithCleanup(
   moment: Pick<MomentCardData, "id" | "photoUrls" | "photoThumbnails"> & Pick<Partial<Moment>, "voicePath">
 ): Promise<{ error: Error | null }> {
-  const { error, voicePaths } = await deleteRow(moment.id);
+  const { data, error } = await supabase
+    .from("moments")
+    .delete()
+    .eq("id", moment.id)
+    .select("photo_urls, photo_thumbnails, voice_path");
   if (error) return { error };
 
   // Row is gone — now remove the objects, or they stay publicly readable at
   // their deterministic URLs forever.
-  void deleteMomentPhotos(moment.photoUrls, moment.photoThumbnails);
-  void deleteVoice([moment.voicePath, ...voicePaths]);
+  const media = mediaToDelete((data ?? []) as DeletedRow[], moment);
+  void deleteMomentPhotos(media.photoPaths, media.thumbnailPaths);
+  void deleteVoice(media.voicePaths);
   markTimelineDeleted(moment.id);
   return { error: null };
 }

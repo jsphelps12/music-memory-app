@@ -1,14 +1,19 @@
 // Module-level stale flag — any screen that mutates moments (create, edit, delete)
-// calls markTimelineStale() before navigating back. The timeline checks this on
-// focus and forces a silent refresh only when needed, skipping the refetch otherwise.
-// Optionally accepts a newly created Moment so the timeline can prepend it
-// instantly before the background network fetch completes.
+// calls markTimelineStale() before navigating back (lib/momentsChanged.ts does it
+// together with the query caches). The timeline checks this on focus and forces a
+// silent refresh only when needed, skipping the refetch otherwise.
+// Optionally accepts the saved Moment (created or edited) so the timeline can
+// place it, replacing any row with its id, before the network fetch completes:
+// the refresh only covers the first page, and rows past it are kept as loaded.
 
 import { Moment } from "@/types";
 
 let _stale = false;
-let _pendingMoment: Moment | null = null;
-let _deletedMomentId: string | null = null;
+// Every moment saved or deleted since the Journal last caught up, not just the
+// last: two edits made before it regains focus (flipping between moments on
+// the moment screen) must both reach rows it has already loaded.
+let _pendingMoments: Moment[] = [];
+let _deletedMomentIds: string[] = [];
 // A brief notice for whichever list screen capture closes back to ("Saved on
 // your phone…" after an offline save, lib/outboxUi.ts). Consumed once.
 let _notice: string | null = null;
@@ -24,13 +29,14 @@ let _arrival: { id: string; at: number } | null = null;
 export function markTimelineStale(moment?: Moment): void {
   _stale = true;
   _lastMarkedAt = Date.now();
-  if (moment) _pendingMoment = moment;
+  if (moment) _pendingMoments = [..._pendingMoments.filter((m) => m.id !== moment.id), moment];
 }
 
 export function markTimelineDeleted(momentId: string): void {
   _stale = true;
   _lastMarkedAt = Date.now();
-  _deletedMomentId = momentId;
+  _pendingMoments = _pendingMoments.filter((m) => m.id !== momentId);
+  if (!_deletedMomentIds.includes(momentId)) _deletedMomentIds = [..._deletedMomentIds, momentId];
 }
 
 /** Epoch ms of the last markTimelineStale / markTimelineDeleted, 0 if none. */
@@ -45,8 +51,8 @@ export function lastTimelineMarkAt(): number {
  */
 export function resetTimelineRefresh(): void {
   _stale = false;
-  _pendingMoment = null;
-  _deletedMomentId = null;
+  _pendingMoments = [];
+  _deletedMomentIds = [];
   _lastMarkedAt = 0;
   _notice = null;
   _arrival = null;
@@ -91,14 +97,23 @@ export function consumeListNotice(): string | null {
   return n;
 }
 
-export function consumeTimelineStale(): { stale: boolean; pendingMoment: Moment | null; deletedMomentId: string | null } {
-  const stale = _stale;
-  const pendingMoment = _pendingMoment;
-  const deletedMomentId = _deletedMomentId;
+export interface TimelineChanges {
+  stale: boolean;
+  /** Moments saved (created or edited) since the last consume, oldest first, one per id. */
+  pendingMoments: Moment[];
+  deletedMomentIds: string[];
+}
+
+export function consumeTimelineStale(): TimelineChanges {
+  const changes: TimelineChanges = {
+    stale: _stale,
+    pendingMoments: _pendingMoments,
+    deletedMomentIds: _deletedMomentIds,
+  };
   _stale = false;
-  _pendingMoment = null;
-  _deletedMomentId = null;
-  return { stale, pendingMoment, deletedMomentId };
+  _pendingMoments = [];
+  _deletedMomentIds = [];
+  return changes;
 }
 
 export type FocusFetch =

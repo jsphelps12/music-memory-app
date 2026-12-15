@@ -31,6 +31,8 @@ vi.mock("../outboxFiles", () => files);
 const {
   RETRY_DELAYS_MS,
   GIVE_UP_AFTER,
+  TIMEOUTS_BEFORE_BACKOFF,
+  failureForItem,
   OFFLINE_RETRY_MS,
   afterFailure,
   afterRetryAsked,
@@ -113,9 +115,17 @@ describe("what the outbox keeps of a save", () => {
     expect(back.momentDate).toBeInstanceOf(Date);
     expect(back.momentDate!.getDate()).toBe(20);
     expect(back.momentDate!.getHours()).toBe(9);
-    const { momentId: _id, ...rest } = back;
+    const { momentId: _id, capturedAt: _at, ...rest } = back;
     void _id;
+    void _at;
     expect(rest).toEqual(original);
+  });
+
+  it("is dated from when it was queued (capture), not when it saves, old items included", () => {
+    // Items queued before capturedAt existed have only queuedAt.
+    expect(fromOutboxInput(item({ queuedAt: 5_000 })).capturedAt).toBe(5_000);
+    // A capture time the save carried wins.
+    expect(fromOutboxInput(item({ queuedAt: 5_000, input: toOutboxInput(save({ capturedAt: 4_000 })) })).capturedAt).toBe(4_000);
   });
 
   it("keeps \"No specific date\" as null", () => {
@@ -240,6 +250,38 @@ describe("backoff and when an item is due", () => {
     expect(nextWakeAt([rejected])).toBeNull();
     expect(nextWakeAt([])).toBeNull();
     expect(nextWakeAt([server, item({ id: "fresh", queuedAt: 5 })])).toBe(5);
+  });
+});
+
+describe("a timeout that keeps happening (it used to block the queue forever)", () => {
+  const timeout = { kind: "offline" as const, timeout: true, message: "No connection." };
+  const fail = (it_: OutboxItem) => afterFailure(it_, failureForItem(it_, timeout), T0);
+
+  it("counts as offline for the first few, then as a server failure that backs off and gives up", () => {
+    let it_ = item();
+    for (let i = 1; i < TIMEOUTS_BEFORE_BACKOFF; i++) {
+      it_ = fail(it_);
+      expect(it_).toMatchObject({ lastErrorKind: "offline", attempts: 0, timeouts: i });
+    }
+    it_ = fail(it_);
+    expect(it_).toMatchObject({ lastErrorKind: "server", attempts: 1, timeouts: TIMEOUTS_BEFORE_BACKOFF });
+    expect(isDue(it_, T0)).toBe(false);
+    for (let i = 1; i < GIVE_UP_AFTER; i++) it_ = fail(it_);
+    expect(it_.lastErrorKind).toBe("rejected");
+  });
+
+  it("leaves a plain no-connection failure alone, however often", () => {
+    let it_ = item({ timeouts: 10 });
+    it_ = afterFailure(it_, failureForItem(it_, { kind: "offline" }), T0);
+    expect(it_).toMatchObject({ lastErrorKind: "offline", attempts: 0, timeouts: 10 });
+  });
+
+  it("starts counting again when the person asks to retry, and survives storage", () => {
+    const stored = parseStoredOutbox(JSON.stringify([item({ timeouts: 2 })]))[0];
+    expect(stored.timeouts).toBe(2);
+    expect(afterRetryAsked(stored)).not.toHaveProperty("timeouts");
+    // Items stored before timeouts were counted read as none.
+    expect(parseStoredOutbox(JSON.stringify([item()]))[0]).not.toHaveProperty("timeouts");
   });
 });
 

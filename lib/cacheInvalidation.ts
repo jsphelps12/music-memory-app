@@ -25,6 +25,7 @@
  * NOTE: the timeline tab does not use React Query — it keeps its own state and
  * AsyncStorage cache — so `markTimelineStale` / `markTimelineDeleted` from
  * `lib/timelineRefresh.ts` are still required alongside these calls.
+ * `momentsChanged()` (`lib/momentsChanged.ts`) does both in one call.
  */
 import type { QueryClient } from "@tanstack/react-query";
 
@@ -66,6 +67,8 @@ const MOMENT_DRILLDOWN_KEYS: ReadonlySet<string> = new Set([
   "moodMoments",
   "browseSearch",
   "weeklyRewind",
+  // Insights drill-downs (app/browse/insight.tsx).
+  "insightMoments",
 ]);
 
 /**

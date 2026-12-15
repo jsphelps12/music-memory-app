@@ -36,7 +36,7 @@ vi.mock("@/lib/storage", () => ({
 }));
 vi.mock("@/lib/voiceStorage", () => ({ uploadVoice: mocks.uploadVoice, deleteVoice: mocks.deleteVoice }));
 
-import { saveMoment, updateMoment, type UpdateMomentInput } from "../saveMoment";
+import { captureTime, saveMoment, timeOfDay, updateMoment, type UpdateMomentInput } from "../saveMoment";
 import { EMPTY_SONG_LOOKUP, type SongLookup } from "../songMetadata";
 import * as Sentry from "@sentry/react-native";
 
@@ -262,21 +262,30 @@ describe("saveMoment song details", () => {
     expect(writeOf("insert")).toMatchObject({ song_preview_url: null, ...NULL_METADATA });
   });
 
-  it("retries without the new columns when the database doesn't have them yet", async () => {
+  it("never drops the song details to get a write through: a missing column fails the save", async () => {
     mocks.lookupSong = vi.fn(async () => DETAILS);
     sb.queueError(MISSING_COLUMN);
-    sb.queueData(row({ photo_urls: NEW.photoPaths }));
+    sb.queueData(null);
 
-    const result = await saveMoment({ ...base, photos: ["file:///a.jpg"], captureSource: "search" });
+    await expect(saveMoment({ ...base, photos: ["file:///a.jpg"], captureSource: "search" })).rejects.toBe(MISSING_COLUMN);
+    // One insert, then the read-back that confirms nothing landed.
+    expect(writesOf("insert")).toHaveLength(1);
+    expect(mocks.deleteMomentPhotos).toHaveBeenCalledWith(NEW.photoPaths, NEW.thumbnailPaths);
+  });
+
+  it("saves without capture_source when the database doesn't allow its value yet", async () => {
+    sb.queueError({
+      code: "23514",
+      message: 'new row for relation "moments" violates check constraint "moments_capture_source_check"',
+    });
+    sb.queueData(row());
+    const result = await saveMoment({ ...base, photos: [], captureSource: "your_day" });
 
     expect(result.id).toBe("moment-1");
     const [first, retry] = writesOf("insert");
-    expect(first).toMatchObject({ ...METADATA_COLUMNS, capture_source: "search" });
-    for (const col of [...Object.keys(METADATA_COLUMNS), "capture_source"]) expect(retry).not.toHaveProperty(col);
-    expect(retry).toMatchObject({ id: "moment-1", song_title: song.title, song_preview_url: "https://audio/lookup.m4a" });
-    // Saved by the retry: no read-back, nothing deleted.
-    expect(sb.queries).toHaveLength(2);
-    expect(mocks.deleteMomentPhotos).not.toHaveBeenCalled();
+    expect(first.capture_source).toBe("your_day");
+    expect(retry).not.toHaveProperty("capture_source");
+    expect(retry).toMatchObject({ id: "moment-1", song_title: song.title });
   });
 });
 
@@ -305,16 +314,14 @@ describe("updateMoment", () => {
     expect(writeOf("update")).toMatchObject(NULL_METADATA);
   });
 
-  it("retries the update without the new columns when the database doesn't have them yet", async () => {
+  it("never drops the song details to get an update through: a missing column fails the edit", async () => {
     mocks.lookupSong = vi.fn(async () => DETAILS);
     sb.queueError(MISSING_COLUMN);
-    sb.queueData(row());
-    await updateMoment(edit({ song: { ...song, appleMusicId: "2", title: "Other" } }));
-
-    const [, retry] = writesOf("update");
-    expect(retry).not.toHaveProperty("song_genre");
-    expect(retry).toMatchObject({ song_title: "Other", song_preview_url: "https://audio/lookup.m4a" });
-    expect(mocks.deleteMomentPhotos).toHaveBeenCalledWith(["u1/old2.jpg"], ["u1/thumb_old2.jpg"]);
+    sb.queueData(row({ photo_urls: ["u1/old1.jpg", "u1/old2.jpg"] }));
+    await expect(updateMoment(edit({ song: { ...song, appleMusicId: "2", title: "Other" } }))).rejects.toBe(MISSING_COLUMN);
+    expect(writesOf("update")).toHaveLength(1);
+    // Nothing changed: the new upload goes, the stored photos stay.
+    expect(mocks.deleteMomentPhotos).not.toHaveBeenCalledWith(["u1/old2.jpg"], ["u1/thumb_old2.jpg"]);
   });
 
   it("replaces the preview when the song changed", async () => {
@@ -509,17 +516,13 @@ describe("the voice recording", () => {
     expect(result.secondaryFailures).toEqual([]);
   });
 
-  it("saved without the voice columns (migration not applied): deletes the upload and says so", async () => {
-    sb.queueError({ code: "PGRST204", message: "Could not find the 'voice_path' column of 'moments' in the schema cache" });
-    sb.queueData(row());
-    const result = await saveMoment({ ...base, photos: [], ...take });
-
-    const [, retry] = writesOf("insert");
-    expect(retry).not.toHaveProperty("voice_path");
-    expect(retry).not.toHaveProperty("voice_duration_ms");
-    expect(result.id).toBe("moment-1");
+  it("never saves the moment without its recording: a missing voice column fails the save", async () => {
+    const missing = { code: "PGRST204", message: "Could not find the 'voice_path' column of 'moments' in the schema cache" };
+    sb.queueError(missing);
+    sb.queueData(null);
+    await expect(saveMoment({ ...base, photos: [], ...take })).rejects.toBe(missing);
+    expect(writesOf("insert")).toHaveLength(1);
     expect(mocks.deleteVoice).toHaveBeenCalledWith([VOICE_PATH]);
-    expect(result.secondaryFailures).toEqual(["the voice recording couldn't be kept"]);
   });
 });
 
@@ -595,5 +598,36 @@ describe("the voice recording in an edit", () => {
     sb.queueError("network");
     await expect(updateMoment(voiceEdit({ voice: null }))).rejects.toMatchObject({ message: "network" });
     expect(mocks.deleteVoice).not.toHaveBeenCalled();
+  });
+});
+
+describe("when the moment was captured (a queued save flushing later)", () => {
+  it("labels the time of day", () => {
+    expect(timeOfDay(new Date(2026, 11, 14, 4, 59))).toBe("Late Night");
+    expect(timeOfDay(new Date(2026, 11, 14, 5, 0))).toBe("Morning");
+    expect(timeOfDay(new Date(2026, 11, 14, 12, 0))).toBe("Afternoon");
+    expect(timeOfDay(new Date(2026, 11, 14, 17, 0))).toBe("Evening");
+    expect(timeOfDay(new Date(2026, 11, 14, 21, 0))).toBe("Late Night");
+  });
+
+  it("takes a capture time only from the past", () => {
+    expect(captureTime(undefined, 10_000)).toBeNull();
+    expect(captureTime(5_000, 10_000)).toBe(5_000);
+    expect(captureTime(20_000, 10_000)).toBeNull();
+    expect(captureTime(Number.NaN, 10_000)).toBeNull();
+  });
+
+  it("an evening capture saved the next morning keeps its evening and its date", async () => {
+    const evening = new Date(2026, 11, 14, 19, 30).getTime();
+    sb.queueData(row());
+    await saveMoment({ ...base, photos: [], capturedAt: evening });
+    expect(writeOf("insert")).toMatchObject({ time_of_day: "Evening", created_at: new Date(evening).toISOString() });
+  });
+
+  it("a capture saved now leaves created_at to the database", async () => {
+    sb.queueData(row());
+    await saveMoment({ ...base, photos: [] });
+    expect(writeOf("insert")).not.toHaveProperty("created_at");
+    expect(writeOf("insert").time_of_day).toBe(timeOfDay(new Date()));
   });
 });
