@@ -29,10 +29,7 @@ export const OWN_PROFILE_COLUMNS = [
   "genre_preferences",
   "preferred_music_provider",
   "notif_on_this_day",
-  "notif_streak",
-  "notif_prompts",
   "notif_resurfacing",
-  "notif_milestones",
   "notif_frequency",
   "notif_social",
   "notif_quiet_hours",
@@ -111,10 +108,7 @@ export function mapProfileRow(data: ProfileRow): UserProfile {
     genrePreferences: data.genre_preferences ?? [],
     preferredMusicProvider: (data.preferred_music_provider as MusicProviderType) ?? "apple_music",
     notifOnThisDay: data.notif_on_this_day ?? true,
-    notifStreak: data.notif_streak ?? true,
-    notifPrompts: data.notif_prompts ?? true,
     notifResurfacing: data.notif_resurfacing ?? true,
-    notifMilestones: data.notif_milestones ?? true,
     notifFrequency: toFrequency(data.notif_frequency),
     notifSocial: data.notif_social ?? true,
     notifQuietHours: data.notif_quiet_hours ?? true,
@@ -153,10 +147,7 @@ export type ProfilePatch = Partial<
     | "onboardingCompleted"
     | "preferredMusicProvider"
     | "notifOnThisDay"
-    | "notifStreak"
-    | "notifPrompts"
     | "notifResurfacing"
-    | "notifMilestones"
     | "notifFrequency"
     | "notifSocial"
     | "notifQuietHours"
@@ -179,10 +170,7 @@ const PATCH_COLUMNS: Record<keyof ProfilePatch, string> = {
   onboardingCompleted: "onboarding_completed",
   preferredMusicProvider: "preferred_music_provider",
   notifOnThisDay: "notif_on_this_day",
-  notifStreak: "notif_streak",
-  notifPrompts: "notif_prompts",
   notifResurfacing: "notif_resurfacing",
-  notifMilestones: "notif_milestones",
   notifFrequency: "notif_frequency",
   notifSocial: "notif_social",
   notifQuietHours: "notif_quiet_hours",

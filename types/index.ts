@@ -177,10 +177,7 @@ export interface UserProfile {
   genrePreferences: string[];
   preferredMusicProvider: MusicProviderType;
   notifOnThisDay: boolean;
-  notifStreak: boolean;
-  notifPrompts: boolean;
   notifResurfacing: boolean;
-  notifMilestones: boolean;
   /** How far apart memories may come back (1.4); friends and the check-in aren't counted. */
   notifFrequency: NotifFrequency;
   /** Shares and new friends. */

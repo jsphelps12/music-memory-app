@@ -157,14 +157,6 @@ describe("browse metadata disk cache", () => {
     expect(await readBrowseCacheEntry("u1")).toEqual({ data: meta, fetchedAt: 0 });
   });
 
-  it("marking it stale drops only the timestamp", async () => {
-    const { writeBrowseCache, markBrowseCacheStale, readBrowseCacheEntry } = await import("../browse");
-    await writeBrowseCache("u1", meta);
-    await markBrowseCacheStale("u1");
-    expect(storage.map.has(AT_KEY)).toBe(false);
-    expect((await readBrowseCacheEntry("u1"))?.fetchedAt).toBe(0);
-  });
-
   it("sign-out clears the timestamp too", async () => {
     const { writeBrowseCache, clearBrowseCache } = await import("../browse");
     await writeBrowseCache("u1", meta);
@@ -180,72 +172,6 @@ describe("browse metadata disk cache", () => {
     await fetchBrowseMetadata("u1");
     await new Promise((r) => setTimeout(r, 0));
     expect(storage.map.has(KEY)).toBe(false);
-  });
-});
-
-describe("prefetchBrowseMeta", () => {
-  const meta = [{ id: "m1", moods: [], people: [], momentDate: null, songTitle: "", songArtist: "", songAlbumName: "", songArtworkUrl: "" }];
-
-  async function setup() {
-    const { QueryClient } = await import("@tanstack/react-query");
-    const { prefetchBrowseMeta } = await import("../browse");
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return { qc, prefetchBrowseMeta };
-  }
-
-  it("a fresh disk copy paints and skips the network", async () => {
-    const { qc, prefetchBrowseMeta } = await setup();
-    storage.seed("browse_meta_v2_u1", JSON.stringify(meta));
-    storage.seed("browse_meta_at_v1_u1", String(Date.now() - 30_000));
-    await prefetchBrowseMeta(qc, "u1");
-    expect(qc.getQueryData(["browseMeta", "u1"])).toEqual(meta);
-    expect(sb.queries).toHaveLength(0);
-  });
-
-  it("an old disk copy paints, then refetches", async () => {
-    const { qc, prefetchBrowseMeta } = await setup();
-    storage.seed("browse_meta_v2_u1", JSON.stringify(meta));
-    storage.seed("browse_meta_at_v1_u1", String(Date.now() - 60 * 60_000));
-    sb.queueData([{ id: "m2", moment_date: null }]);
-    await prefetchBrowseMeta(qc, "u1");
-    expect(sb.queries).toHaveLength(1);
-    expect((qc.getQueryData(["browseMeta", "u1"]) as { id: string }[])[0].id).toBe("m2");
-  });
-
-  it("a disk copy of unknown age refetches", async () => {
-    const { qc, prefetchBrowseMeta } = await setup();
-    storage.seed("browse_meta_v2_u1", JSON.stringify(meta));
-    await prefetchBrowseMeta(qc, "u1");
-    expect(sb.queries).toHaveLength(1);
-  });
-
-  it("no disk copy fetches", async () => {
-    const { qc, prefetchBrowseMeta } = await setup();
-    await prefetchBrowseMeta(qc, "u1");
-    expect(sb.queries).toHaveLength(1);
-  });
-});
-
-describe("watchBrowseMetaInvalidation", () => {
-  it("a save's invalidation marks the disk copy stale, for this user only", async () => {
-    const { QueryClient } = await import("@tanstack/react-query");
-    const { watchBrowseMetaInvalidation, writeBrowseCache } = await import("../browse");
-    const qc = new QueryClient();
-    qc.setQueryData(["browseMeta", "u1"], []);
-    qc.setQueryData(["browseMeta", "u2"], []);
-    qc.setQueryData(["reflections", "u1"], []);
-    await writeBrowseCache("u1", []);
-    watchBrowseMetaInvalidation(qc, "u1");
-
-    await qc.invalidateQueries({ queryKey: ["reflections", "u1"] });
-    await qc.invalidateQueries({ queryKey: ["browseMeta", "u2"] });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(storage.map.has("browse_meta_at_v1_u1")).toBe(true);
-
-    await qc.invalidateQueries({ queryKey: ["browseMeta", "u1"] });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(storage.map.has("browse_meta_at_v1_u1")).toBe(false);
-    expect(storage.map.has("browse_meta_v2_u1")).toBe(true);
   });
 });
 

@@ -24,7 +24,7 @@ import type { NotifFrequency, UserProfile } from "@/types";
 // accept-friend-invite (_shared/socialPush.ts). Local: lib/dailyCheckIn.ts,
 // lib/lastWeekReady.ts.
 
-type Field = "notifOnThisDay" | "notifResurfacing" | "notifMilestones" | "notifSocial" | "notifQuietHours" | "notifLastWeek";
+type Field = "notifOnThisDay" | "notifResurfacing" | "notifSocial" | "notifQuietHours" | "notifLastWeek";
 
 const FREQUENCIES: { value: NotifFrequency; label: string; sub?: string }[] = [
   { value: "daily", label: "Daily" },
@@ -36,7 +36,6 @@ const FREQUENCIES: { value: NotifFrequency; label: string; sub?: string }[] = [
 const EVENT_NAME: Record<Field | "notifFrequency", string> = {
   notifOnThisDay: "notif_on_this_day",
   notifResurfacing: "notif_resurfacing",
-  notifMilestones: "notif_milestones",
   notifSocial: "notif_social",
   notifQuietHours: "notif_quiet_hours",
   notifLastWeek: "notif_last_week",
