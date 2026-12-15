@@ -14,6 +14,7 @@ import {
   readCheckInSettings,
   setCheckIn,
 } from "@/lib/dailyCheckIn";
+import { SYSTEM_SETTINGS } from "@/lib/platformCopy";
 
 /**
  * The Journal's one-time offer of the daily check-in: a quiet row (not a
@@ -58,7 +59,9 @@ export function DailyCheckInOffer({
       <View style={styles.row} accessibilityLiveRegion="polite">
         <View style={styles.textCol}>
           <Text style={styles.title}>Notifications are off</Text>
-          <Text style={styles.text}>Turn them on for Soundtracks in iOS Settings, then switch on the check-in in Settings → Notifications.</Text>
+          <Text style={styles.text}>
+            Turn them on for Soundtracks in {SYSTEM_SETTINGS}, then switch on the check-in in Settings → Notifications.
+          </Text>
         </View>
         <View style={styles.actions}>
           <Button label="Open Settings" size="pill" variant="secondary" onPress={() => Linking.openSettings()} align="center" />

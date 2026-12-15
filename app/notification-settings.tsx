@@ -16,6 +16,7 @@ import { refreshLastWeekReady } from "@/lib/lastWeekReady";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import type { NotifFrequency, UserProfile } from "@/types";
+import { SYSTEM_SETTINGS } from "@/lib/platformCopy";
 
 // Settings → Notifications (1.4, Josh 2026-11-17). Three groups instead of
 // five switches: your check-in, things coming back, and friends; one "How
@@ -116,7 +117,7 @@ export default function NotificationSettingsScreen() {
           <View style={[styles.list, styles.blocked]}>
             <ListRow
               label="Notifications are off for Soundtracks"
-              subtitle="Turn them on in iOS Settings for any of these to arrive."
+              subtitle={`Turn them on in ${SYSTEM_SETTINGS} for any of these to arrive.`}
               subtitleLines={2}
               icon="notifications-off-outline"
               detail="Open"
