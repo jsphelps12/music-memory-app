@@ -48,7 +48,7 @@ import {
   discardTimelinePrefetch,
   getTimelineCacheGeneration,
   writeTimelineCache,
-  insertPendingMoment,
+  applyTimelineChanges,
   mergeFirstPage,
   appendPage,
   lastLoadedPage,
@@ -633,20 +633,21 @@ export default function TimelineScreen() {
     // offline save).
     const leftNotice = consumeListNotice();
     if (leftNotice) setNotice(leftNotice);
-    const { stale, pendingMoment, deletedMomentId } = consumeTimelineStale();
+    const changes = consumeTimelineStale();
+    const { stale } = changes;
     const arrival = claimArrival(ARRIVAL_CLAIM_MS);
     const elapsed = Date.now() - lastFetchTime.current;
 
     // Applied before the refresh below lands, so the change shows at once.
     // Only once something is loaded; otherwise the first fetch brings it.
-    const applyNow = !!timelineSnapshotRef.current && !!(pendingMoment || deletedMomentId);
+    const applyNow =
+      !!timelineSnapshotRef.current && (changes.pendingMoments.length > 0 || changes.deletedMomentIds.length > 0);
     let arrivalIndex = -1;
     if (applyNow) {
       const before = momentsRef.current;
-      let list = before;
-      // In its timeline position, deduped by id (insertPendingMoment).
-      if (pendingMoment) list = insertPendingMoment(list, pendingMoment, hasMoreRef.current);
-      if (deletedMomentId) list = list.filter((m) => m.id !== deletedMomentId);
+      // Saved moments in their timeline position, replacing their rows by id
+      // (an edit past the first page too); deleted ones go.
+      const list = applyTimelineChanges(before, changes, hasMoreRef.current);
       // A row that was already there (a refresh beat us to it) isn't arriving.
       if (arrival && !before.some((m) => m.id === arrival)) {
         arrivalIndex = list.findIndex((m) => m.id === arrival);

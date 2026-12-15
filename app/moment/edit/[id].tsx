@@ -44,8 +44,7 @@ import { SkeletonMomentDetail } from "@/components/Skeleton";
 import { ErrorState } from "@/components/ErrorState";
 import { friendlyError } from "@/lib/errors";
 import { onSongSelected } from "@/lib/songEvents";
-import { markTimelineStale } from "@/lib/timelineRefresh";
-import { invalidateMomentCaches } from "@/lib/cacheInvalidation";
+import { momentsChanged } from "@/lib/momentsChanged";
 import { fetchMomentPeopleLinks } from "@/lib/momentPeopleLinks";
 import { formatSongTime } from "@/lib/songPart";
 import { lookupPreview } from "@/lib/saveMoment";
@@ -382,7 +381,7 @@ export default function EditMomentScreen() {
       return;
     }
     try {
-      await updateMoment({
+      const saved = await updateMoment({
         momentId: params.id,
         userId: user.id,
         song: song!,
@@ -414,8 +413,8 @@ export default function EditMomentScreen() {
         voice_ms: voice?.durationMs ?? null,
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      markTimelineStale();
-      invalidateMomentCaches(queryClient, user?.id);
+      // The Journal replaces this row by id wherever it's loaded.
+      momentsChanged(queryClient, user.id, { moment: saved });
       // Leaves in the effect below, once the guard has lifted.
       setSaved(true);
     } catch (e: any) {
