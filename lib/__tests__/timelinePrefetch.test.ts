@@ -684,3 +684,39 @@ describe("insertPendingMoment (B7: a saved moment was always prepended)", () => 
     expect(out.map((x) => x.id)).toEqual(["a", "b", "c", "undated"]);
   });
 });
+
+describe("applyTimelineChanges (an edit past the first page stayed stale)", () => {
+  const PAGE = 3;
+  function m(id: string, momentDate: string | null, songTitle = "") {
+    return { id, momentDate, createdAt: "2026-01-01T00:00:00Z", songTitle } as Moment;
+  }
+  const loaded = [m("a", "2026-10-09"), m("b", "2026-10-08"), m("c", "2026-10-07"), m("d", "2026-10-06"), m("e", "2026-10-05")];
+
+  it("replaces an edited row in the kept tail, and a refresh of page 0 keeps the edit", async () => {
+    const mod = await loadModule();
+    const edited = m("e", "2026-10-05", "new words");
+    const list = mod.applyTimelineChanges(loaded, { pendingMoments: [edited], deletedMomentIds: [] }, true);
+    expect(list.map((x) => x.id)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(list[4].songTitle).toBe("new words");
+
+    const fresh = loaded.slice(0, PAGE);
+    const merged = mod.mergeFirstPage(list, fresh, true, PAGE);
+    expect(merged.moments.find((x) => x.id === "e")?.songTitle).toBe("new words");
+  });
+
+  it("moves an edited row whose date changed, and applies every change, not just the last", async () => {
+    const mod = await loadModule();
+    const list = mod.applyTimelineChanges(
+      loaded,
+      { pendingMoments: [m("e", "2026-10-10"), m("d", "2026-10-06", "x")], deletedMomentIds: ["b"] },
+      true
+    );
+    expect(list.map((x) => x.id)).toEqual(["e", "a", "c", "d"]);
+    expect(list.find((x) => x.id === "d")?.songTitle).toBe("x");
+  });
+
+  it("leaves the list alone with nothing to apply", async () => {
+    const mod = await loadModule();
+    expect(mod.applyTimelineChanges(loaded, { pendingMoments: [], deletedMomentIds: [] }, true)).toBe(loaded);
+  });
+});

@@ -91,7 +91,7 @@ All server state uses `@tanstack/react-query`. Follow these patterns for every n
 - **Focus refetch**: Use `useFocusEffect` + check `Date.now() - dataUpdatedAt > STALE_TIME` before calling `refetch()` — never refetch unconditionally on focus
 - **Pull-to-refresh**: drive `RefreshControl` with `usePullToRefresh(refetch)` (`hooks/usePullToRefresh.ts`): it's true only from the person's pull until the refetch ends. Never bind `refreshing` to `isFetching`: a background refetch on an off-screen list (the other pane, a hidden tab) starts the iOS spinner there and leaves an ink spinner or an empty gap behind (fixed 2026-12)
 - **Fetch functions**: Define outside the component; use `Promise.all` for parallel supabase queries; enrich data (join owner names, etc.) inside the fetch function, not in render
-- **Invalidation after mutations**: `queryClient.invalidateQueries({ queryKey: [...] })`; prefer `setQueryData` for optimistic local updates
+- **Invalidation after mutations**: `queryClient.invalidateQueries({ queryKey: [...] })`; prefer `setQueryData` for optimistic local updates. Moment mutations go through `momentsChanged()` (`lib/momentsChanged.ts`) so the Journal hears about them too; a new moment-backed query key goes in `lib/cacheInvalidation.ts`
 - **View toggling (critical)**: Keep BOTH views mounted simultaneously; use `Animated.View` + `pointerEvents` + `useSharedValue` opacity to switch — **never** conditionally unmount a `SectionList`/`FlatList` to show a different view, as this causes a full remount and scroll-position loss. See the list/calendar toggle in `app/(tabs)/index.tsx` for the canonical pattern.
 - **Pagination**: Use `pageRef.current` + `.range(from, to)` on the Supabase query; `append` parameter controls concat vs replace on state update
 
@@ -102,7 +102,7 @@ Several libs use a module-level variable with a setter and a `consume*()` that r
 - `lib/momentCache.ts` — `setCachedMoment` / `consumeCachedMoment`: pass full Moment data from card tap into detail screen to avoid re-fetch on entry
 - `lib/cardTransition.ts` — `setCardOrigin` / `consumeCardOrigin`: measured card position for entry animation in detail screen
 - `lib/shareCardStore.ts` — `setShareCardData` / `consumeShareCardData`: hand the moment and its resolved photo URLs from ShareMomentSheet to the `/share-card` screen
-- `lib/timelineRefresh.ts` — `markTimelineStale` / `markTimelineDeleted` / `consumeTimelineStale`: signal from create/edit/delete that timeline needs refresh on next focus; optionally carries a newly created Moment for instant prepend
+- `lib/timelineRefresh.ts` — `markTimelineStale` / `markTimelineDeleted` / `consumeTimelineStale`: signal from create/edit/delete that timeline needs refresh on next focus; carries every saved (created or edited) Moment and deleted id since the last focus, and the Journal replaces those rows by id wherever they're loaded (`applyTimelineChanges`), since a refresh only covers page 0. After a moment mutation call `momentsChanged()` (`lib/momentsChanged.ts`, passing the saved moment or deleted id), which does this and `invalidateMomentCaches` together
 
 All follow the same shape: module-level `let x = null`, setter, and `consume()` that returns the value and resets it.
 

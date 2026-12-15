@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { posthog } from "@/lib/posthog";
-import { invalidateAlbumCaches, invalidateMomentCaches } from "@/lib/cacheInvalidation";
-import { markTimelineStale } from "@/lib/timelineRefresh";
+import { invalidateAlbumCaches } from "@/lib/cacheInvalidation";
+import { momentsChanged } from "@/lib/momentsChanged";
 import { checkAndNotifyMilestone } from "@/lib/notifications";
 import { momentCreatedProperties } from "@/lib/outboxUi";
 import type { OutboxItem } from "@/lib/outbox";
@@ -32,8 +32,7 @@ export function subscribeOutboxSaved(listener: Listener): () => void {
 }
 
 export function handleOutboxSaved(queryClient: QueryClient, userId: string, result: SaveMomentResult, item: OutboxItem): void {
-  markTimelineStale(result.moment);
-  invalidateMomentCaches(queryClient, userId);
+  momentsChanged(queryClient, userId, { moment: result.moment });
   const albumId = item.input.selectedAlbum?.id;
   if (albumId) invalidateAlbumCaches(queryClient, userId, albumId);
 
