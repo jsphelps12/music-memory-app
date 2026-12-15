@@ -57,6 +57,9 @@ describe("SIGN_OUT_KEYS", () => {
     expect(isSignOutKey("frombefore_picks_v5_user-1")).toBe(true);
     expect(isSignOutKey("frombefore_dismissed_v2_user-2")).toBe(true);
     expect(isSignOutKey("lastweek_playcounts_v2:2026-11-16")).toBe(true);
+    expect(isSignOutKey("captureDraft:user-1")).toBe(true);
+    // Today's drafts are cleared by clearCaptureDraft, not by prefix.
+    expect(isSignOutKey("captureDrafts:user-1")).toBe(false);
     expect(isSignOutKey("app_lock_enabled")).toBe(false);
     expect(isSignOutKey("first_moment_saved_user-1")).toBe(false);
   });

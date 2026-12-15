@@ -61,7 +61,9 @@ export const SIGN_OUT_KEYS: readonly string[] = [
  * lib/widgetSettings.ts; its file in the App Group is cleared by
  * clearMemoryWidget), what they listen on (`listening_service_v1_<userId>`,
  * lib/listeningServiceStore.ts) and whether they share screen recordings
- * (`replay_opt_in_v1_<userId>`, lib/replayConsent.ts).
+ * (`replay_opt_in_v1_<userId>`, lib/replayConsent.ts), and the single
+ * capture draft the first 1.4 builds kept (`captureDraft:<userId>`, no
+ * longer read by lib/captureDraft.ts).
  */
 export const SIGN_OUT_PREFIXES: readonly string[] = [
   "frombefore_",
@@ -70,6 +72,7 @@ export const SIGN_OUT_PREFIXES: readonly string[] = [
   "widget_",
   "listening_service_",
   "replay_opt_in_",
+  "captureDraft:",
 ];
 
 export function isSignOutKey(key: string): boolean {
