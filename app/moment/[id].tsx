@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Linking,
   AccessibilityInfo,
+  Platform,
   useWindowDimensions,
 } from "react-native";
 import type { AccessibilityActionEvent, AccessibilityActionInfo, ViewInstance } from "react-native";
@@ -100,6 +101,7 @@ import { MomentHeroBackdrop, MomentHeroCover } from "@/components/MomentHeroBack
 import { useMediaSources } from "@/hooks/useMediaSources";
 import { withoutOthersVideos } from "@/lib/linkedMedia";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
+import { MAPS_AVAILABLE, openInMapsUrl } from "@/lib/maps";
 
 type ScreenState = "loading" | "not_found" | "error" | "ready";
 
@@ -1500,15 +1502,14 @@ function MomentPage({
               </GestureDetector>
             ) : null}
 
-            {moment.locationLat != null && moment.locationLng != null ? (
+            {MAPS_AVAILABLE && moment.locationLat != null && moment.locationLng != null ? (
               <TouchableOpacity
                 style={styles.miniMapContainer}
                 activeOpacity={0.85}
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${moment.location ?? "this place"} in Maps`}
                 onPress={() => {
-                  const label = encodeURIComponent(moment.location ?? "");
-                  Linking.openURL(`maps://?q=${label}&ll=${moment.locationLat},${moment.locationLng}`);
+                  Linking.openURL(openInMapsUrl(Platform.OS, moment.locationLat!, moment.locationLng!, moment.location));
                 }}
               >
                 {/* Screen recordings don't mask maps on their own (lib/posthog.ts). */}

@@ -55,6 +55,7 @@ import {
   TIMELINE_PAGE_SIZE,
 } from "@/lib/timelinePrefetch";
 import { MOMENT_CARD_COLUMNS } from "@/lib/momentColumns";
+import { MAPS_AVAILABLE } from "@/lib/maps";
 import { fetchAllRows } from "@/lib/fetchAllRows";
 import { groupMomentsByMonth } from "@/lib/monthGroups";
 import { sequenceFromList, setMomentSequence } from "@/lib/momentSequence";
@@ -383,7 +384,8 @@ export default function TimelineScreen() {
   const viewMenuItems: MomentMenuItem[] = [
     { key: "list", label: "List", icon: "list-outline", onPress: () => chooseView("list") },
     { key: "calendar", label: "Calendar", icon: "calendar-outline", onPress: () => chooseView("calendar") },
-    { key: "map", label: "Map", icon: "map-outline", onPress: () => chooseView("map") },
+    // Google Maps on Android needs a key in the build (lib/maps.ts).
+    ...(MAPS_AVAILABLE ? [{ key: "map", label: "Map", icon: "map-outline" as const, onPress: () => chooseView("map") }] : []),
   ];
   const viewIcon = viewMode === "list" ? "reorder-two-outline" : "calendar-outline";
   const [viewMenuAnchor, setViewMenuAnchor] = useState<MenuAnchor | null>(null);
