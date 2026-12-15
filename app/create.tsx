@@ -301,7 +301,7 @@ export default function CreateMomentScreen() {
     handleSongChange,
   ]);
 
-  // Handle Spotify cross-search candidates from share intent
+  // Several catalog matches from a share (a Spotify song, a YouTube Music album)
   useEffect(() => {
     if (params.shareCandidates) {
       try {
@@ -1449,7 +1449,7 @@ export default function CreateMomentScreen() {
         </View>
       </BottomSheet>
 
-      {/* Spotify candidate selection — quick pick, so a compact sheet */}
+      {/* Shared-song candidate selection — quick pick, so a compact sheet */}
       <BottomSheet
         visible={showCandidateModal}
         onClose={() => setShowCandidateModal(false)}
@@ -1457,7 +1457,7 @@ export default function CreateMomentScreen() {
         maxHeight="75%"
       >
         <Text style={styles.candidateSubtitle}>
-          We found several Apple Music matches for this Spotify song.
+          We found more than one Apple Music match for what you shared.
         </Text>
         <FlatList
           data={candidates}
