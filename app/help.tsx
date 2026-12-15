@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { View, Text, ScrollView, StyleSheet } from "react-native";
+import { View, Text, ScrollView, StyleSheet, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "@/components/Icon";
 import { useTheme } from "@/hooks/useTheme";
@@ -13,6 +13,9 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 // build 21; Your day, Apple's
 // Journaling Suggestions, modules/journaling-suggestions, 1.5). Keep it current
 // when a way in is added. No count in the copy: it drifts.
+// `ios`: built on something only the iPhone has (ShazamKit, Journaling
+// Suggestions, the Music library, the widget extension, App Intents), so
+// Android leaves it out.
 const CAPTURE_METHODS = [
   {
     icon: "add",
@@ -32,6 +35,7 @@ const CAPTURE_METHODS = [
   {
     icon: "ear-outline",
     label: "Identify",
+    ios: true,
     desc: "Hear something you love out in the world? Tap Identify on the capture screen and Soundtracks will name it.",
   },
   {
@@ -42,11 +46,13 @@ const CAPTURE_METHODS = [
   {
     icon: "journal-outline",
     label: "Your day",
+    ios: true,
     desc: "Tap +, then More ways to start, and choose Your day (Apple) to pick from Apple's Journaling Suggestions: a song you played, photos, a place you went, who you were with. Capture opens with them filled in; nothing is saved until you do. On iOS 17.2 and later.",
   },
   {
     icon: "time-outline",
     label: "From before",
+    ios: true,
     desc: "Songs from your library you haven't played in a while, with photos from when you loved them. Find it in Rediscover.",
   },
   {
@@ -72,19 +78,24 @@ const CAPTURE_METHODS = [
   {
     icon: "apps-outline",
     label: "Home Screen and Lock Screen widgets",
+    ios: true,
     desc: "One tap from anywhere on your phone to capture, or to identify what's playing. The “A moment a day” widget brings back one of your moments each day; tap it to play its film.",
   },
   {
     icon: "toggle-outline",
     label: "Control Center and the Action button",
+    ios: true,
     desc: "On iOS 18 and later, add a Soundtracks control to Control Center, the Lock Screen or the Action button. Save this song saves what's playing in the Music app without opening the app. Capture a song and Identify a song open straight into capture.",
   },
   {
     icon: "musical-note-outline",
     label: "Siri and Shortcuts",
+    ios: true,
     desc: "Say “Save this song to Soundtracks” while a song is playing in the Music app. It's saved to your Journal without opening the app, ready for your words whenever you like. It can't see Spotify. The Action button can run it too: choose Controls (Shortcut on iOS 17), then Save this song.",
   },
 ] as const;
+
+const SHOWN_METHODS = CAPTURE_METHODS.filter((m) => Platform.OS === "ios" || !("ios" in m));
 
 export default function HelpScreen() {
   const theme = useTheme();
@@ -102,7 +113,7 @@ export default function HelpScreen() {
         </Text>
 
         <View style={styles.list}>
-          {CAPTURE_METHODS.map(({ icon, label, desc }) => (
+          {SHOWN_METHODS.map(({ icon, label, desc }) => (
             <View key={label} style={styles.row}>
               <Icon name={icon} size={20} color={theme.colors.textSecondary} style={styles.icon} />
               <View style={styles.rowText}>

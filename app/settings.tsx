@@ -248,7 +248,8 @@ export default function SettingsScreen() {
         <SectionLabel style={[styles.groupLabel, styles.groupLabelSpaced]}>Privacy</SectionLabel>
         <View style={styles.list}>
           <AppLockRow />
-          <WidgetWordsRow />
+          {/* The Memory widget is iOS only (targets/widget). */}
+          {Platform.OS === "ios" ? <WidgetWordsRow /> : null}
           <ReplayConsentRow last />
         </View>
 
