@@ -100,6 +100,13 @@ import { MomentHeroBackdrop, MomentHeroCover } from "@/components/MomentHeroBack
 import { useMediaSources } from "@/hooks/useMediaSources";
 import { withoutOthersVideos } from "@/lib/linkedMedia";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
+import {
+  MomentDetailNativeView,
+  NATIVE_TRIAL,
+  setNativeTrialMode,
+  useNativeTrialMode,
+} from "@/modules/moment-detail-native";
+import { symbolFor } from "@/lib/iconSymbols";
 
 type ScreenState = "loading" | "not_found" | "error" | "ready";
 
@@ -198,6 +205,8 @@ export default function MomentDetailScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const playerActions = usePlayerActions();
   const reduceMotion = useReducedMotion();
+  // Trial: the SwiftUI page closes on its own pull-down (its scroll is native).
+  const nativeMode = useNativeTrialMode();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   // Left and right only when a list handed over its order (the Journal, an
@@ -337,6 +346,7 @@ export default function MomentDetailScreen() {
   const closePan = useMemo(
     () =>
       Gesture.Pan()
+        .enabled(!nativeMode)
         .activeOffsetY(CLOSE_ACTIVE_Y)
         .failOffsetY(-8)
         .failOffsetX([-CLOSE_FAIL_X, CLOSE_FAIL_X])
@@ -364,7 +374,7 @@ export default function MomentDetailScreen() {
             dragY.set(withSpring(0, SETTLE));
           }
         }),
-    [busy, scrollY, dragY, screenHeight, closedBySwipe]
+    [busy, scrollY, dragY, screenHeight, closedBySwipe, nativeMode]
   );
 
   // Left and right through the list. Off when there's no list: a lone moment
@@ -544,6 +554,7 @@ function MomentPage({
   const queryClient = useQueryClient();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
+  const nativeMode = useNativeTrialMode();
 
   // At the top the page doesn't bounce, so a pull down moves the overlay
   // (swipe down to close) instead of stretching the writing; anywhere else it
@@ -1208,8 +1219,11 @@ function MomentPage({
     );
   };
 
+  const showNative = nativeMode && screenState === "ready" && !!moment && !!MomentDetailNativeView;
+
   return (
     <View style={styles.page}>
+      {showNative ? null : (<>
       {/* Phase 1: the blurred artwork lives in the hero band and scrolls away
           with it, so the writing always sits on solid paper. As the band
           leaves, a paper bar fades in behind the status bar and buttons. */}
@@ -1267,6 +1281,8 @@ function MomentPage({
         )}
       </View>
 
+      </>)}
+
       {/* The "…" fallback; stays closed when the native MenuButton is there. */}
       <MomentActionMenu anchor={menuAnchor} items={menuItems} onClose={() => setMenuAnchor(null)} />
 
@@ -1283,6 +1299,35 @@ function MomentPage({
         />
       ) : screenState === "not_found" || !moment ? (
         <ErrorState message="Moment not found" onBack={onBack} />
+      ) : showNative ? (
+        <NativeMomentPage
+          moment={moment}
+          theme={theme}
+          whenLine={formatWhen(moment.momentDate, moment.timeOfDay ?? null, moment.location ?? null)}
+          peopleLine={moment.people && moment.people.length > 0 ? withPeople(moment.people) : null}
+          moodLine={moodLine || null}
+          contributor={contributorName || moment.contributorName || null}
+          photoUrls={photoUrls}
+          stripUrls={hasPhotos && stripUrls.length > 1 ? stripUrls : []}
+          stripVideo={stripUrls.map((_, idx) => shown?.mediaRefs?.[idx]?.kind === "video")}
+          action={action}
+          playError={!!playError}
+          isCurrentSong={!!isCurrentSong}
+          canShare={canShare}
+          menuItems={menuItems}
+          onBack={onBack}
+          onShare={openShare}
+          onPlayToggle={() => (action === "pause" ? pause() : startSong())}
+          onSeek={seekTo}
+          onOpenSong={() => router.push({ pathname: "/song", params: { title: moment.songTitle, artist: moment.songArtist } })}
+          onOpenArtist={() => router.push({ pathname: "/artist", params: { name: moment.songArtist } })}
+          onOpenAlbum={() => router.push({ pathname: "/album", params: { album: moment.songAlbumName, artist: moment.songArtist } })}
+          onOpenPhoto={(i) => { setViewerIndex(i); setViewerVisible(true); }}
+          onOpenMap={() => {
+            const label = encodeURIComponent(moment.location ?? "");
+            Linking.openURL(`maps://?q=${label}&ll=${moment.locationLat},${moment.locationLng}`);
+          }}
+        />
       ) : (
         // The hero lives INSIDE the scroll view. As a sibling above it, the top
         // ~280pt of the screen — photo, artwork, photo-count pill — was inert to
@@ -1622,7 +1667,149 @@ function MomentPage({
           />
         </View>
       </BottomSheet>
+
+      {NATIVE_TRIAL && MomentDetailNativeView && screenState === "ready" ? (
+        <View style={[styles.trialSwitch, { bottom: insets.bottom + 12 }]} pointerEvents="box-none">
+          <Button
+            label={nativeMode ? "SwiftUI · switch to React Native" : "React Native · switch to SwiftUI"}
+            variant="secondary"
+            size="pill"
+            style={styles.trialSwitchButton}
+            onPress={() => setNativeTrialMode(!nativeMode)}
+          />
+        </View>
+      ) : null}
     </View>
+  );
+}
+
+/**
+ * Trial: the SwiftUI page (modules/moment-detail-native). Only this listens
+ * to playback progress, like PlaybackProgress on the React Native page.
+ */
+function NativeMomentPage({
+  moment,
+  theme,
+  whenLine,
+  peopleLine,
+  moodLine,
+  contributor,
+  photoUrls,
+  stripUrls,
+  stripVideo,
+  action,
+  playError,
+  isCurrentSong,
+  canShare,
+  menuItems,
+  onBack,
+  onShare,
+  onPlayToggle,
+  onSeek,
+  onOpenSong,
+  onOpenArtist,
+  onOpenAlbum,
+  onOpenPhoto,
+  onOpenMap,
+}: {
+  moment: Moment | PartialMoment;
+  theme: Theme;
+  whenLine: string;
+  peopleLine: string | null;
+  moodLine: string | null;
+  contributor: string | null;
+  photoUrls: string[];
+  stripUrls: string[];
+  stripVideo: boolean[];
+  action: ReturnType<typeof playAction>;
+  playError: boolean;
+  isCurrentSong: boolean;
+  canShare: boolean;
+  menuItems: MomentMenuItem[];
+  onBack: () => void;
+  onShare: () => void;
+  onPlayToggle: () => void;
+  onSeek: (seconds: number) => void;
+  onOpenSong: () => void;
+  onOpenArtist: () => void;
+  onOpenAlbum: () => void;
+  onOpenPhoto: (index: number) => void;
+  onOpenMap: () => void;
+}) {
+  const { playbackTime, playbackDuration } = usePlayerProgress();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const NativeView = MomentDetailNativeView;
+  if (!NativeView) return null;
+  const c = theme.colors;
+  const colors = {
+    background: c.background,
+    text: c.text,
+    textSecondary: c.textSecondary,
+    textTertiary: c.textTertiary,
+    divider: c.divider,
+    fill: c.fill,
+    elevated: c.elevated,
+    buttonBg: c.buttonBg,
+    buttonText: c.buttonText,
+    accent: c.accent,
+    artVeil: c.artVeil,
+  };
+  const partStart = partStartSeconds(moment.songPartMs);
+  const loaded = isCurrentSong && playbackDuration > 0;
+  const playState = playError ? "unavailable" : action;
+  const weatherLine = moment.weatherCondition
+    ? `${moment.weatherCondition}${moment.weatherTempF != null ? ` · ${moment.weatherTempF}°F` : ""}`
+    : null;
+  return (
+    // Screen recordings: the whole trial page is masked (lib/posthog.ts).
+    <PostHogMaskView style={StyleSheet.absoluteFill}>
+      <NativeView
+        style={{ position: "absolute", top: 0, left: 0, width, height }}
+        colors={colors}
+        dark={theme.isDark}
+        topInset={insets.top}
+        whenLine={whenLine}
+        title={moment.songTitle}
+        artist={moment.songArtist}
+        album={moment.songAlbumName ?? null}
+        artworkUrl={moment.songArtworkUrl ?? null}
+        photoUrls={photoUrls}
+        stripUrls={stripUrls}
+        stripVideo={stripVideo}
+        reflection={(moment.reflectionText ?? "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean)}
+        contributor={contributor}
+        peopleLine={peopleLine}
+        weatherLine={weatherLine}
+        moodLine={moodLine}
+        placeLabel={moment.location ?? null}
+        lat={moment.locationLat ?? null}
+        lng={moment.locationLng ?? null}
+        hasSong={!!(moment.songAppleMusicId || moment.songSpotifyId)}
+        playState={playState}
+        playHint={playError ? "Unavailable" : partStart != null ? `Play from ${formatSongTime(partStart * 1000)}` : "Play"}
+        position={loaded ? playbackTime : 0}
+        duration={loaded ? playbackDuration : 0}
+        partFraction={loaded && playbackDuration > 40 ? partFraction(moment.songPartMs, playbackDuration * 1000) : null}
+        canShare={canShare}
+        menu={menuItems.map((m) => ({
+          key: m.key,
+          label: m.label,
+          symbol: m.icon ? symbolFor(m.icon)?.symbol : undefined,
+          destructive: !!m.destructive,
+        }))}
+        onBack={onBack}
+        onShare={onShare}
+        onMenu={(e) => menuItems.find((m) => m.key === e.nativeEvent.key)?.onPress()}
+        onPlayToggle={onPlayToggle}
+        onSeek={(e) => onSeek(e.nativeEvent.seconds)}
+        onOpenSong={onOpenSong}
+        onOpenArtist={onOpenArtist}
+        onOpenAlbum={onOpenAlbum}
+        onOpenPhoto={(e) => onOpenPhoto(e.nativeEvent.index)}
+        onOpenMap={onOpenMap}
+      />
+    </PostHogMaskView>
   );
 }
 
@@ -1973,6 +2160,17 @@ function createStyles(theme: Theme) {
     },
     reportCopy: {
       marginTop: theme.spacing.xl,
+    },
+    // Trial builds: the switch between the two pages.
+    trialSwitch: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      alignItems: "center",
+      zIndex: 20,
+    },
+    trialSwitchButton: {
+      alignSelf: "center",
     },
   });
 }
