@@ -1,4 +1,4 @@
-import { requireNativeModule, EventEmitter, type EventSubscription } from "expo";
+import { requireOptionalNativeModule, EventEmitter, type EventSubscription } from "expo";
 
 export interface NowPlayingItem {
   id: string;
@@ -12,16 +12,21 @@ type NowPlayingEvents = {
   onNowPlayingChanged: (event: { item: NowPlayingItem | null }) => void;
 };
 
-const NowPlayingNative = requireNativeModule("NowPlaying");
-const emitter = new EventEmitter<NowPlayingEvents>(NowPlayingNative);
+// iOS only: on Android (no native code) this is null and every export below
+// answers as if nothing is playing and there is no library: null, [], {},
+// "unknown", false. Each function's own fallback covers it.
+const NowPlayingNative = requireOptionalNativeModule("NowPlaying");
+const emitter = NowPlayingNative ? new EventEmitter<NowPlayingEvents>(NowPlayingNative) : null;
 
 export async function getNowPlayingItem(): Promise<NowPlayingItem | null> {
+  if (!NowPlayingNative) return null;
   return NowPlayingNative.getNowPlaying();
 }
 
 export function addNowPlayingListener(
   callback: (item: NowPlayingItem | null) => void
 ): EventSubscription {
+  if (!emitter) return { remove: () => {} };
   return emitter.addListener("onNowPlayingChanged", (event) => {
     callback(event.item);
   });
@@ -46,11 +51,13 @@ export interface LibrarySong {
 export type LibraryAccess = "authorized" | "denied" | "restricted" | "notDetermined" | "unknown";
 
 export async function requestLibraryAccess(): Promise<LibraryAccess> {
+  if (!NowPlayingNative) return "unknown";
   return NowPlayingNative.requestLibraryAccess();
 }
 
 /** Library songs, most recently added first. */
 export async function getLibrarySongs(limit: number): Promise<LibrarySong[]> {
+  if (!NowPlayingNative) return [];
   return NowPlayingNative.getLibrarySongs(limit);
 }
 

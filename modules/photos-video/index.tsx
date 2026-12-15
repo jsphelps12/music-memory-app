@@ -1,5 +1,5 @@
 import { requireNativeView, requireOptionalNativeModule } from "expo";
-import type { StyleProp, ViewStyle } from "react-native";
+import { Platform, type StyleProp, type ViewStyle } from "react-native";
 
 // Linked video (1.4): a video played straight from the Photos library, no
 // copy (modules/photos-video/ios). Used by the moment film.
@@ -28,13 +28,18 @@ export interface PhotosVideoProps {
 }
 
 let NativeView: React.ComponentType<PhotosVideoProps> | null = null;
-try {
-  NativeView = requireNativeView<PhotosVideoProps>("PhotosVideo");
-} catch {
-  NativeView = null;
+// requireNativeView doesn't throw for a view that doesn't exist (it hands
+// back a component that fails when it renders), so ask only where the view
+// can exist: there is no Android view.
+if (Platform.OS === "ios") {
+  try {
+    NativeView = requireNativeView<PhotosVideoProps>("PhotosVideo");
+  } catch {
+    NativeView = null;
+  }
 }
 
-/** The native view, or null on a build without it. */
+/** The native view, or null on a build without it (and on Android). */
 export const PhotosVideoView = NativeView;
 
 const native = requireOptionalNativeModule("PhotosVideo");

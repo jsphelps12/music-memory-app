@@ -8,7 +8,7 @@ import { Icon } from "@/components/Icon";
 import { useRouter } from "expo-router";
 import { getNowPlaying, onNowPlayingChange } from "@/lib/now-playing";
 import { getProvider } from "@/lib/providers";
-import { identifyAudio, stopShazamListening } from "@/modules/shazam-kit";
+import { identifyAudio, isIdentifyAvailable, stopShazamListening } from "@/modules/shazam-kit";
 import { applyAppPlaybackMode } from "@/lib/audioMode";
 import { usePlayerActions } from "@/contexts/PlayerContext";
 import { onSongSelected } from "@/lib/songEvents";
@@ -42,6 +42,9 @@ interface SongPickerSectionProps {
    */
   lit?: boolean;
 }
+
+// ShazamKit is iOS only: elsewhere there's no Identify button to offer.
+const CAN_IDENTIFY = isIdentifyAvailable();
 
 export function SongPickerSection({ song, onChange, photos = [], suggestNowPlaying = true, autoIdentify = false, lit = false }: SongPickerSectionProps) {
   const router = useRouter();
@@ -188,7 +191,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
   // Once, on mount, and only into an empty picker.
   const autoIdentifyRan = useRef(false);
   useEffect(() => {
-    if (!autoIdentify || autoIdentifyRan.current || songRef.current) return;
+    if (!autoIdentify || !CAN_IDENTIFY || autoIdentifyRan.current || songRef.current) return;
     autoIdentifyRan.current = true;
     void handleIdentify();
     // handleIdentify is recreated each render; this is a one-shot.
@@ -258,7 +261,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
               <View style={styles.songInfo}>
                 <Text style={styles.songTitle}>Choose a song</Text>
                 <Text style={styles.songArtist}>
-                  {isShazaming ? "Listening…" : "Search, or identify what's playing nearby"}
+                  {isShazaming ? "Listening…" : CAN_IDENTIFY ? "Search, or identify what's playing nearby" : "Search for it"}
                 </Text>
               </View>
             </Pressable>
@@ -266,6 +269,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
         </View>
         {/* The song row changes the song;
             Identify is one round button beside it. */}
+        {CAN_IDENTIFY ? (
         <TouchableOpacity
           testID="create-identify"
           onPress={handleIdentify}
@@ -279,6 +283,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
             <Icon name="pulse" size={20} color={theme.colors.text} fixedSize />
           )}
         </TouchableOpacity>
+        ) : null}
       </View>
 
 

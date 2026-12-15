@@ -24,6 +24,7 @@ import {
 } from "@/lib/yourDay";
 import { isYourDayAvailable, pickYourDay } from "@/modules/journaling-suggestions";
 import { libraryAccessStatus } from "@/modules/now-playing";
+import { isIdentifyAvailable } from "@/modules/shazam-kit";
 
 /**
  * Your day's song is matched in the Apple Music catalog, then the no-auth
@@ -164,13 +165,15 @@ export function CaptureMenu({
           },
         ]
       : []),
-    ...(inCapture ? [] : [{
+    ...(inCapture ? [] : [
+    // ShazamKit is iOS only.
+    ...(isIdentifyAvailable() ? [{
       key: "identify",
       label: "Identify",
       subtitle: "Listen for what's playing nearby",
       icon: "pulse",
       onPress: () => go("identify", { pathname: "/create", params: { identify: "1", source: "capture_menu" } }),
-    },
+    }] : []),
     {
       key: "search",
       label: "Search",

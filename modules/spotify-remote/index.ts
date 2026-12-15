@@ -1,4 +1,4 @@
-import { requireNativeModule, EventEmitter, type EventSubscription } from "expo";
+import { requireOptionalNativeModule, EventEmitter, type EventSubscription } from "expo";
 
 export interface SpotifyPlayerState {
   isPlaying: boolean;
@@ -23,8 +23,9 @@ let Native: any = null;
 let emitter: SpotifyEmitter | null = null;
 
 try {
-  Native = requireNativeModule("SpotifyRemote");
-  emitter = new (EventEmitter as any)(Native) as SpotifyEmitter;
+  // Null with no throw where the module doesn't exist at all (Android).
+  Native = requireOptionalNativeModule("SpotifyRemote");
+  if (Native) emitter = new (EventEmitter as any)(Native) as SpotifyEmitter;
 } catch (e) {
   console.warn("[SpotifyRemote] Native module failed to load:", e);
 }
