@@ -5,7 +5,7 @@ import {
   searchSongs as searchAppleMusic,
   playAppleMusic,
 } from "@/lib/musickit";
-import { lookupItunesDetails } from "@/lib/itunes";
+import { lookupItunesDetails, lookupItunesSong } from "@/lib/itunes";
 import { EMPTY_SONG_LOOKUP, type SongLookup } from "@/lib/songMetadata";
 import { rankSongResults } from "@/lib/musicSearch";
 import type { Song } from "@/types";
@@ -50,26 +50,8 @@ export class AppleMusicProvider implements MusicProvider {
     );
   }
 
-  async lookupById(id: string): Promise<Song | null> {
-    try {
-      const response = await fetch(`https://itunes.apple.com/lookup?id=${id}`);
-      const json = await response.json();
-      const result = json.results?.[0];
-      if (!result?.trackId) return null;
-      return {
-        id: String(result.trackId),
-        title: result.trackName ?? "",
-        artistName: result.artistName ?? "",
-        albumName: result.collectionName ?? "",
-        artworkUrl: result.artworkUrl100?.replace("100x100", "600x600") ?? "",
-        provider: "apple_music",
-        appleMusicId: String(result.trackId),
-        spotifyId: null,
-        durationMs: result.trackTimeMillis ?? 0,
-      };
-    } catch {
-      return null;
-    }
+  lookupById(id: string): Promise<Song | null> {
+    return lookupItunesSong(id);
   }
 
   async play(song: Song): Promise<void> {

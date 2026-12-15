@@ -1,4 +1,5 @@
 import { FavoriteArtist, FavoriteSong } from "@/types";
+import { artworkUrlAtSize, searchItunesCatalog } from "@/lib/itunes";
 
 /** Lowercase and strip diacritics so "Atardecér" matches "atardecer". */
 export function normalizeForMatch(value: string): string {
@@ -41,11 +42,7 @@ export function rankSongResults<T extends { title: string }>(
 export async function searchItunesArtists(query: string): Promise<FavoriteArtist[]> {
   if (!query.trim()) return [];
   try {
-    const res = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=musicArtist&limit=10`
-    );
-    const json = await res.json();
-    return (json.results ?? []).map((r: any) => ({
+    return (await searchItunesCatalog(query, "musicArtist", 10)).map((r: any) => ({
       id: String(r.artistId),
       name: r.artistName,
       artworkUrl: null,
@@ -55,19 +52,17 @@ export async function searchItunesArtists(query: string): Promise<FavoriteArtist
   }
 }
 
+/** Ranked like song search (rankSongResults): a typed title comes first. */
 export async function searchItunesSongs(query: string): Promise<FavoriteSong[]> {
   if (!query.trim()) return [];
   try {
-    const res = await fetch(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=10`
-    );
-    const json = await res.json();
-    return (json.results ?? []).map((r: any) => ({
+    const songs: FavoriteSong[] = (await searchItunesCatalog(query, "song", 10)).map((r: any) => ({
       id: String(r.trackId),
       title: r.trackName,
       artist: r.artistName,
-      artworkUrl: r.artworkUrl100?.replace("100x100", "200x200") ?? null,
+      artworkUrl: artworkUrlAtSize(r.artworkUrl100 as string | undefined, 200) ?? null,
     }));
+    return rankSongResults(query, songs);
   } catch {
     return [];
   }

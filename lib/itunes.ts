@@ -17,7 +17,27 @@ import type { Song } from "@/types";
 import { EMPTY_SONG_LOOKUP, parseItunesLookupResult, pickLookupResult, type SongLookup } from "@/lib/songMetadata";
 
 const SEARCH_URL = "https://itunes.apple.com/search";
+const LOOKUP_URL = "https://itunes.apple.com/lookup";
 const TIMEOUT_MS = 5000;
+/** Ids per lookup request: Apple's documented comfortable batch. */
+const LOOKUP_BATCH = 50;
+
+/**
+ * The one way this app talks to the iTunes API: a GET with a timeout, its
+ * JSON, or a throw on a network or HTTP failure. Every caller below decides
+ * what a failure means for it.
+ */
+async function getJson(url: string): Promise<any> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    if (!res.ok) throw new Error(`itunes_${res.status}`);
+    return await res.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 export interface ItunesTrack {
   trackId?: number;
@@ -113,18 +133,18 @@ export function itunesTrackToSong(t: ItunesTrack): Song {
   };
 }
 
+/**
+ * Raw search results for `term` of one kind (`song`, `musicArtist`). Throws
+ * on network/HTTP failure.
+ */
+export async function searchItunesCatalog(term: string, entity: string, limit: number): Promise<any[]> {
+  const params = new URLSearchParams({ term, entity, limit: String(limit) });
+  const json = await getJson(`${SEARCH_URL}?${params.toString()}`);
+  return (json.results ?? []) as any[];
+}
+
 async function searchTracks(term: string, limit: number): Promise<ItunesTrack[]> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
-  try {
-    const params = new URLSearchParams({ term, entity: "song", limit: String(limit) });
-    const res = await fetch(`${SEARCH_URL}?${params.toString()}`, { signal: controller.signal });
-    if (!res.ok) throw new Error(`itunes_search_${res.status}`);
-    const json = await res.json();
-    return (json.results ?? []) as ItunesTrack[];
-  } finally {
-    clearTimeout(timeout);
-  }
+  return (await searchItunesCatalog(term, "song", limit)) as ItunesTrack[];
 }
 
 /** Catalog search with no auth. Throws on network/HTTP failure. */
@@ -158,22 +178,31 @@ export function artworkUrlAtSize<T extends string | null | undefined>(url: T, si
 
 /** The catalog song for an Apple Music id, or null. Never throws. */
 export async function lookupItunesSong(appleMusicId: string): Promise<Song | null> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(
-      `https://itunes.apple.com/lookup?id=${encodeURIComponent(appleMusicId)}&entity=song`,
-      { signal: controller.signal }
-    );
-    if (!res.ok) return null;
-    const json = await res.json();
+    const json = await getJson(`${LOOKUP_URL}?id=${encodeURIComponent(appleMusicId)}&entity=song`);
     const track = ((json.results ?? []) as ItunesTrack[]).find((t) => t.trackId && t.trackName);
     return track ? itunesTrackToSong(track) : null;
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
+}
+
+/**
+ * Catalog songs for many Apple Music ids, by id, in batches. A batch that
+ * fails is left out; never throws.
+ */
+export async function lookupItunesSongs(appleMusicIds: string[]): Promise<Record<string, Song>> {
+  const out: Record<string, Song> = {};
+  for (let i = 0; i < appleMusicIds.length; i += LOOKUP_BATCH) {
+    const batch = appleMusicIds.slice(i, i + LOOKUP_BATCH);
+    try {
+      const json = await getJson(`${LOOKUP_URL}?id=${batch.map(encodeURIComponent).join(",")}&entity=song`);
+      for (const t of (json.results ?? []) as ItunesTrack[]) {
+        if (t.trackId && t.trackName) out[String(t.trackId)] = itunesTrackToSong(t);
+      }
+    } catch {}
+  }
+  return out;
 }
 
 /**
@@ -182,17 +211,9 @@ export async function lookupItunesSong(appleMusicId: string): Promise<Song | nul
  * throws; every field is null when the lookup fails.
  */
 export async function lookupItunesDetails(appleMusicId: string): Promise<SongLookup> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(`https://itunes.apple.com/lookup?id=${encodeURIComponent(appleMusicId)}`, {
-      signal: controller.signal,
-    });
-    if (!res.ok) return EMPTY_SONG_LOOKUP;
-    return parseItunesLookupResult(pickLookupResult(await res.json()));
+    return parseItunesLookupResult(pickLookupResult(await getJson(`${LOOKUP_URL}?id=${encodeURIComponent(appleMusicId)}`)));
   } catch {
     return EMPTY_SONG_LOOKUP;
-  } finally {
-    clearTimeout(timeout);
   }
 }

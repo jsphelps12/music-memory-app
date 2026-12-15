@@ -11,7 +11,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as MediaLibrary from "expo-media-library/legacy";
 import { supabase } from "@/lib/supabase";
 import { keepInterestingCached } from "@/lib/photoAnalysisStore";
-import { itunesTrackToSong, type ItunesTrack } from "@/lib/itunes";
+import { lookupItunesSongs } from "@/lib/itunes";
 import { dayKey } from "@/lib/libraryMoments";
 import { getLibrary } from "@/lib/libraryCache";
 import { countsFromLibrary, createSnapshotStore } from "@/lib/lastWeekSnapshots";
@@ -234,20 +234,8 @@ export async function photoFileUri(photo: WeekPhoto, localOnly = false): Promise
 // ── Catalog and saved ──────────────────────────────────────────────────────
 
 /** Catalog songs (artwork, preview, duration) for store ids, in batches. */
-export async function lookupCatalog(storeIds: string[]): Promise<Record<string, Song>> {
-  const out: Record<string, Song> = {};
-  for (let i = 0; i < storeIds.length; i += 50) {
-    const batch = storeIds.slice(i, i + 50);
-    try {
-      const res = await fetch(`https://itunes.apple.com/lookup?id=${batch.join(",")}&entity=song`);
-      if (!res.ok) continue;
-      const json = await res.json();
-      for (const t of (json.results ?? []) as ItunesTrack[]) {
-        if (t.trackId && t.trackName) out[String(t.trackId)] = itunesTrackToSong(t);
-      }
-    } catch {}
-  }
-  return out;
+export function lookupCatalog(storeIds: string[]): Promise<Record<string, Song>> {
+  return lookupItunesSongs(storeIds);
 }
 
 /** The song create should open with, from the catalog or what the phone knows. */

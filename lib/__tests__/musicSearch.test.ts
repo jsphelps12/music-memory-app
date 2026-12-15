@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { normalizeForMatch, rankSongResults } from "../musicSearch";
+import { normalizeForMatch, rankSongResults, searchItunesSongs } from "../musicSearch";
 
 const song = (title: string) => ({ title });
 const titles = (songs: Array<{ title: string }>) => songs.map((s) => s.title);
@@ -73,5 +73,33 @@ describe("rankSongResults", () => {
   it("returns results unchanged for an empty query", () => {
     const results = [song("B"), song("A")];
     expect(titles(rankSongResults("  ", results))).toEqual(["B", "A"]);
+  });
+});
+
+describe("searchItunesSongs", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("ranks the typed title first and sizes artwork to 200", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          results: [
+            { trackId: 1, trackName: "Something Else", artistName: "A", artworkUrl100: "https://is1.mzstatic.com/x/100x100bb.jpg" },
+            { trackId: 2, trackName: "Otro Atardecer", artistName: "B" },
+          ],
+        }),
+      }))
+    );
+    const songs = await searchItunesSongs("otro atardecer");
+    expect(songs.map((s) => s.id)).toEqual(["2", "1"]);
+    expect(songs[1].artworkUrl).toBe("https://is1.mzstatic.com/x/200x200bb.jpg");
+    expect(songs[0].artworkUrl).toBeNull();
+  });
+
+  it("is empty when the request fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) })));
+    expect(await searchItunesSongs("x")).toEqual([]);
   });
 });

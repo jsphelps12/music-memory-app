@@ -6,6 +6,8 @@
 // buildJournalHtml is pure and tested (lib/__tests__/journalExport.test.ts);
 // exportJournalPdf does the fetching, printing and sharing.
 
+import { artworkUrlAtSize } from "@/lib/itunes";
+
 export interface ExportMoment {
   /** The moment id: the last tiebreak, so the order never depends on the fetch. */
   id?: string;
@@ -73,11 +75,6 @@ function withPeople(people: string[]): string | null {
   return `With ${p.slice(0, -1).join(", ")} and ${p[p.length - 1]}`;
 }
 
-/** Larger artwork from an iTunes artwork URL (…/200x200bb.jpg → 300x300). */
-function artAt(url: string, size: number): string {
-  return url.replace(/\/\d+x\d+bb\./, `/${size}x${size}bb.`);
-}
-
 /**
  * Book order: the Journal's order read the other way, oldest first. By day
  * (the moment's date, or the day it was saved when it has none, so it can sit
@@ -132,7 +129,7 @@ export function buildJournalHtml(moments: ExportMoment[], opts: ExportOptions = 
       ? moods.map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w.toLowerCase())).join(" · ")
       : "";
     const art = m.songArtworkUrl
-      ? `<img class="art" src="${escapeHtml(artAt(m.songArtworkUrl, 300))}" alt="">`
+      ? `<img class="art" src="${escapeHtml(artworkUrlAtSize(m.songArtworkUrl, 300))}" alt="">`
       : `<div class="art blank"></div>`;
     const photos = m.photoUrls.length
       ? `<div class="photos">${m.photoUrls

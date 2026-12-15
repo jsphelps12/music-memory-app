@@ -3,13 +3,16 @@
  * track. A wrong match plays the wrong song under someone's memory, which is
  * worse than silence, so matching is strict and these tests pin that.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   normalizeTitle,
   versionKey,
   pickItunesMatch,
   itunesTrackToSong,
   artworkUrlAtSize,
+  lookupItunesSong,
+  lookupItunesSongs,
+  searchItunesCatalog,
   type ItunesTrack,
 } from "../itunes";
 
@@ -119,5 +122,40 @@ describe("artworkUrlAtSize", () => {
     expect(artworkUrlAtSize("data:image/png;base64,AA", 160)).toBe("data:image/png;base64,AA");
     expect(artworkUrlAtSize("", 160)).toBe("");
     expect(artworkUrlAtSize(null, 160)).toBeNull();
+  });
+});
+
+describe("the iTunes client", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A fetch answering each call with the next body, or a status. */
+  function stubFetch(...answers: (object | number)[]) {
+    const fetch = vi.fn(async (_url: string) => {
+      const next = answers.shift();
+      if (typeof next === "number") return { ok: false, status: next, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => next };
+    });
+    vi.stubGlobal("fetch", fetch);
+    return fetch;
+  }
+
+  it("looks up one song, and is null on an HTTP failure", async () => {
+    stubFetch({ results: [track({ trackId: 7, trackName: "Seven" })] }, 503);
+    expect((await lookupItunesSong("7"))?.title).toBe("Seven");
+    expect(await lookupItunesSong("7")).toBeNull();
+  });
+
+  it("looks up many songs in batches of 50, keeping what came back", async () => {
+    const ids = Array.from({ length: 60 }, (_, i) => String(i + 1));
+    const fetch = stubFetch({ results: [track({ trackId: 1, trackName: "One" })] }, 500);
+    const found = await lookupItunesSongs(ids);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(String(fetch.mock.calls[0][0])).toContain(`id=${ids.slice(0, 50).join(",")}&entity=song`);
+    expect(Object.keys(found)).toEqual(["1"]);
+  });
+
+  it("search throws on an HTTP failure so callers choose the fallback", async () => {
+    stubFetch(500);
+    await expect(searchItunesCatalog("x", "song", 5)).rejects.toThrow("itunes_500");
   });
 });
