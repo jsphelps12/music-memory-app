@@ -1,9 +1,10 @@
+import { Alert } from "react-native";
 import type { QueryClient } from "@tanstack/react-query";
 import { posthog } from "@/lib/posthog";
 import { invalidateAlbumCaches } from "@/lib/cacheInvalidation";
 import { momentsChanged } from "@/lib/momentsChanged";
 import { checkAndNotifyMilestone } from "@/lib/notifications";
-import { momentCreatedProperties } from "@/lib/outboxUi";
+import { momentCreatedProperties, partlySavedAlert } from "@/lib/outboxUi";
 import type { OutboxItem } from "@/lib/outbox";
 import type { SaveMomentResult } from "@/lib/saveMoment";
 
@@ -12,8 +13,10 @@ import type { SaveMomentResult } from "@/lib/saveMoment";
  * through startOutboxFlushing, wired in app/_layout.tsx): the same follow-up
  * a save from capture does. The moment caches (and its album's) are
  * invalidated, the Journal is told with the saved moment for an instant
- * prepend, and moment_created fires with `from_outbox: true`. Server and
- * rejected failures go to Sentry from the flush itself, without content.
+ * prepend, and moment_created fires with `from_outbox: true`. Anything the
+ * save left undone (not added to the album) is said, as capture says it.
+ * Server and rejected failures go to Sentry from the flush itself, without
+ * content.
  */
 
 type Listener = () => void;
@@ -42,6 +45,9 @@ export function handleOutboxSaved(queryClient: QueryClient, userId: string, resu
     queued_ms: Date.now() - item.queuedAt,
   });
   checkAndNotifyMilestone(userId).catch(() => {});
+
+  const partly = partlySavedAlert(result.secondaryFailures, item.input.song?.title);
+  if (partly) Alert.alert(partly.title, partly.message);
 
   for (const l of [...listeners]) {
     try {

@@ -372,7 +372,9 @@ export async function addMomentToAlbum(
   const { error } = await supabase
     .from("collection_moments")
     .insert({ collection_id: collectionId, moment_id: momentId, added_by_user_id: addedByUserId });
-  if (error) throw error;
+  // Already in the album (the primary key is the pair): what was asked for.
+  // A retried save whose first try landed adds it a second time.
+  if (error && error.code !== "23505") throw error;
 }
 
 // Keeps each `.in()` filter's URL well short of request-line limits.

@@ -37,8 +37,9 @@ async function savePeopleLinks(input: {
   }
 }
 
-function getTimeOfDay(): string {
-  const hour = new Date().getHours();
+/** The time-of-day label a moment captured at `at` gets. Pure; tested. */
+export function timeOfDay(at: Date): string {
+  const hour = at.getHours();
   if (hour >= 5 && hour < 12) return "Morning";
   if (hour >= 12 && hour < 17) return "Afternoon";
   if (hour >= 17 && hour < 21) return "Evening";
@@ -124,6 +125,21 @@ export interface SaveMomentInput extends MomentFieldsInput {
    * save twice. Left out, a new one is picked here.
    */
   momentId?: string;
+  /**
+   * When the moment was captured, as epoch ms, when that wasn't just now (the
+   * outbox saving it later). Its time of day and created_at come from it.
+   * Left out, they're now and the database's default.
+   */
+  capturedAt?: number;
+}
+
+/**
+ * When the moment counts as captured, or null for "now". A time in the future
+ * (the phone's clock moved since) counts as now. Pure; tested.
+ */
+export function captureTime(capturedAt: number | undefined, now: number): number | null {
+  if (typeof capturedAt !== "number" || !Number.isFinite(capturedAt)) return null;
+  return capturedAt < now ? capturedAt : null;
 }
 
 export interface SaveMomentResult {
@@ -183,6 +199,7 @@ export async function saveMoment(input: SaveMomentInput): Promise<SaveMomentResu
   ]);
   const uploaded = media.photos;
   const voicePath = media.voicePath;
+  const capturedAt = captureTime(input.capturedAt, Date.now());
 
   Sentry.addBreadcrumb({ category: "moment", message: "preview_url + photos ready", level: "info", data: { photoCount: uploaded.photoPaths.length, hasVoice: !!voicePath } });
 
@@ -202,7 +219,9 @@ export async function saveMoment(input: SaveMomentInput): Promise<SaveMomentResu
       photo_thumbnails: uploaded.thumbnailPaths,
       media_refs: refsColumn(refs),
       ...voiceColumns(voicePath, input.voiceDurationMs),
-      time_of_day: getTimeOfDay(),
+      time_of_day: timeOfDay(capturedAt != null ? new Date(capturedAt) : new Date()),
+      // A queued save keeps when it was captured; otherwise the database's now().
+      ...(capturedAt != null ? { created_at: new Date(capturedAt).toISOString() } : {}),
       weather_temp_f: input.weatherResult?.tempF ?? null,
       weather_condition: input.weatherResult?.condition ?? null,
       // No visibility write (Social Architecture v2): the column still exists
