@@ -11,8 +11,40 @@ import { describe, it, expect, vi } from "vitest";
 // transitively react-native); the pure comparison touches neither.
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 vi.mock("expo-application", () => ({ nativeBuildVersion: "23" }));
+vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 
-import { isBuildBelowMinimum } from "../minBuildGate";
+import { isBuildBelowMinimum, minBuildKeyFor, updateStoreFor } from "../minBuildGate";
+
+describe("minBuildKeyFor", () => {
+  it("keeps iOS on the key it always read", () => {
+    expect(minBuildKeyFor("ios")).toBe("min_supported_build");
+  });
+
+  it("gives Android its own floor, so iOS's never turns away an Android build", () => {
+    expect(minBuildKeyFor("android")).toBe("min_supported_build_android");
+    expect(minBuildKeyFor("android")).not.toBe(minBuildKeyFor("ios"));
+  });
+
+  it("gates nothing else", () => {
+    expect(minBuildKeyFor("web")).toBeNull();
+    expect(minBuildKeyFor("")).toBeNull();
+  });
+});
+
+describe("updateStoreFor", () => {
+  it("sends iOS to the App Store listing it always used", () => {
+    expect(updateStoreFor("ios")).toEqual({
+      name: "the App Store",
+      url: "https://apps.apple.com/us/app/soundtracks/id6759203604",
+    });
+  });
+
+  it("sends Android to Google Play, never the App Store", () => {
+    const store = updateStoreFor("android");
+    expect(store.name).toBe("Google Play");
+    expect(store.url).toBe("https://play.google.com/store/apps/details?id=com.joshuaphelps.musicmemory");
+  });
+});
 
 describe("isBuildBelowMinimum", () => {
   it("blocks only when current < min", () => {

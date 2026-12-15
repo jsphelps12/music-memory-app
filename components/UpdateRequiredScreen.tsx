@@ -1,10 +1,11 @@
 import { useMemo } from "react";
-import { View, Text, StyleSheet, Linking } from "react-native";
+import { View, Text, StyleSheet, Linking, Platform } from "react-native";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { Button } from "@/components/Button";
+import { updateStoreFor } from "@/lib/minBuildGate";
 
-const APP_STORE_URL = "https://apps.apple.com/us/app/soundtracks/id6759203604";
+const STORE = updateStoreFor(Platform.OS);
 
 // Shown instead of the app when the min-build gate trips (lib/minBuildGate.ts):
 // this binary is older than the server's floor and the schema it expects may
@@ -19,12 +20,12 @@ export function UpdateRequiredScreen() {
       <Text style={styles.title}>Time for an update</Text>
       <Text style={styles.body}>
         This version of Soundtracks is too old to keep your memories in sync.
-        Update from the App Store and everything will be right where you left
+        Update from {STORE.name} and everything will be right where you left
         it.
       </Text>
       <Button
         label="Update Soundtracks"
-        onPress={() => Linking.openURL(APP_STORE_URL).catch(() => {})}
+        onPress={() => Linking.openURL(STORE.url).catch(() => {})}
       />
     </View>
   );
