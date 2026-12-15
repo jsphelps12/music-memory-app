@@ -96,6 +96,7 @@ import { SongPartSheet } from "@/components/SongPartSheet";
 import { VoiceRecorderSheet } from "@/components/VoiceRecorderSheet";
 import { voiceTimeLabel, type LocalVoice, type VoiceClip } from "@/lib/voice";
 import { deleteLocalVoice, restoreDraftVoice } from "@/lib/voiceFiles";
+import { dayShort } from "@/lib/formatDate";
 // Starters, not prompts: they open a sentence for the three ways people use
 // the journal (a memory, a discovery, a day) and get out of the way.
 // The left-edge strip that asks before leaving: about as wide as iOS's own
@@ -133,11 +134,7 @@ function formatDateChip(date: Date | null) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (isSameDay(date, yesterday)) return "Yesterday";
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  });
+  return dayShort(date, now);
 }
 
 function withMore(first: string, count: number) {

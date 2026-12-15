@@ -5,20 +5,15 @@
  * only a label. No looping and no range, by decision. Pure: tested in
  * lib/__tests__/songPart.test.ts.
  */
+import { songTime } from "@/lib/formatDate";
 
 /** Below this a part means nothing: playback already starts at the top. */
 export const MIN_PART_MS = 1000;
 /** The column's own limit (moments_song_part_ms_check). */
 const MAX_PART_MS = 7_200_000;
 
-/** A time in a song as people say it: "2:41", "0:07", "1:02:03". */
-export function formatSongTime(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = String(total % 60).padStart(2, "0");
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
-}
+/** A time in a song as people say it: "2:41", "0:07", "1:02:03" (lib/formatDate.ts). */
+export const formatSongTime = songTime;
 
 /**
  * A part as it should be stored: whole seconds (people pick a second, and

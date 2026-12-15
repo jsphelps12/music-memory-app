@@ -47,6 +47,7 @@ import { fetchBrowseMetadata } from "@/lib/browse";
 import { eligibleReviewYears } from "@/lib/yearInReview";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
+import { monthName, monthYear } from "@/lib/formatDate";
 
 // You (2026-11-20): a pushed screen, opened from the avatar on the Journal
 // header. A quiet header, your years, friends and the music service. What
@@ -248,12 +249,8 @@ export default function YouScreen() {
 
   const displayName = profile?.displayName || null;
   const initial = (displayName ?? user?.email ?? "?").charAt(0).toUpperCase();
-  const since = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString("en-US", {
-        month: "long",
-        ...(new Date(user.created_at).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
-      })
-    : null;
+  const joined = user?.created_at ? new Date(user.created_at) : null;
+  const since = joined ? (joined.getFullYear() !== new Date().getFullYear() ? monthYear(joined) : monthName(joined)) : null;
   const entryCount = summary.data?.entryCount;
   // The count lives in the stats row now; the subtitle just says since when.
   const subtitle =

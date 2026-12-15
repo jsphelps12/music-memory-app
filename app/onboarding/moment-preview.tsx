@@ -17,6 +17,7 @@ import { IconButton } from "@/components/IconButton";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { Moment } from "@/types";
+import { formatDate, parseDay } from "@/lib/formatDate";
 
 type ScreenState = "loading" | "error" | "ready";
 
@@ -157,7 +158,7 @@ export default function OnboardingMomentPreviewScreen() {
   // line instead of a row of pills.
   const metaLine = [
     moment.momentDate
-      ? new Date(moment.momentDate).toLocaleDateString("en-US", { month: "short", year: "numeric" })
+      ? formatDate(parseDay(moment.momentDate), { month: "short", year: "numeric" })
       : null,
     ...moment.moods,
     moment.location || null,

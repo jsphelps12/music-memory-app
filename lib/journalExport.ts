@@ -7,6 +7,7 @@
 // exportJournalPdf does the fetching, printing and sharing.
 
 import { artworkUrlAtSize } from "@/lib/itunes";
+import { dayLong, formatDate, monthName } from "@/lib/formatDate";
 
 export interface ExportMoment {
   /** The moment id: the last tiebreak, so the order never depends on the fetch. */
@@ -54,17 +55,12 @@ function dayOf(m: Pick<ExportMoment, "momentDate" | "createdAt">): string {
 
 function longDate(day: string): string {
   const [y, mo, d] = day.split("-").map(Number);
-  return new Date(y, mo - 1, d).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDate(new Date(y, mo - 1, d), { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 }
 
 function monthHead(day: string): string {
   const [y, mo] = day.split("-").map(Number);
-  return new Date(y, mo - 1, 1).toLocaleDateString("en-US", { month: "long" });
+  return monthName(new Date(y, mo - 1, 1));
 }
 
 /** "With Maya, Ben and Ali". */
@@ -105,7 +101,7 @@ export function buildJournalHtml(moments: ExportMoment[], opts: ExportOptions = 
     first && last
       ? `${longDate(dayOf(first)).replace(/^\w+, /, "")} – ${longDate(dayOf(last)).replace(/^\w+, /, "")}`
       : "";
-  const exported = now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const exported = dayLong(now);
 
   let body = "";
   let year = "";

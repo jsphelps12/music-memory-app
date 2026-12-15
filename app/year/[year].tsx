@@ -47,6 +47,7 @@ import {
 import { fetchYearReviewMoments } from "@/lib/yearReviewData";
 
 import { goHome } from "@/lib/goHome";
+import { monthDay } from "@/lib/formatDate";
 const STALE_TIME = 2 * 60 * 1000;
 
 // The story is always night, whatever the app's theme: it's a dark room with
@@ -56,7 +57,7 @@ const night = getTheme("dark");
 function dateLabel(m: ReviewMoment): string {
   const iso = (m.momentDate ?? m.createdAt).slice(0, 10);
   const [y, mo, d] = iso.split("-").map(Number);
-  return new Date(y, mo - 1, d).toLocaleDateString("en-US", { month: "long", day: "numeric" });
+  return monthDay(new Date(y, mo - 1, d));
 }
 
 function songOf(m: ReviewMoment) {

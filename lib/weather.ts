@@ -1,3 +1,5 @@
+import { parseDay } from "@/lib/formatDate";
+
 export interface WeatherResult {
   tempF: number;
   condition: string;
@@ -32,7 +34,7 @@ export async function fetchWeather(
   try {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const target = new Date(dateStr + "T00:00:00");
+    const target = parseDay(dateStr);
     const daysDiff = Math.round((today.getTime() - target.getTime()) / 86_400_000);
 
     const params = new URLSearchParams({

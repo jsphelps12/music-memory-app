@@ -64,18 +64,7 @@ import {
 import { Album, Moment, MomentCardData } from "@/types";
 import { pluralMoments } from "@/lib/utils";
 import { consumeListNotice } from "@/lib/timelineRefresh";
-
-function groupByMonth(moments: Moment[]): { title: string; data: Moment[] }[] {
-  const grouped: Record<string, Moment[]> = {};
-  for (const m of moments) {
-    const key = m.momentDate
-      ? new Date(m.momentDate + "T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" })
-      : "No date";
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(m);
-  }
-  return Object.entries(grouped).map(([title, data]) => ({ title, data }));
-}
+import { groupMomentsByMonth } from "@/lib/monthGroups";
 
 const STALE_TIME = ALBUM_DETAIL_STALE;
 
@@ -144,7 +133,7 @@ export default function AlbumDetailScreen() {
   // Only a pull shows the spinner (hooks/usePullToRefresh).
   const pull = usePullToRefresh(refetch);
 
-  const sections = useMemo(() => groupByMonth(moments), [moments]);
+  const sections = useMemo(() => groupMomentsByMonth(moments), [moments]);
   // Opening a moment hands over the album in the order it's shown, so left
   // and right on the moment flip through it. Read at tap time, so a ref
   // (synced after each commit) rather than a dependency that would re-render

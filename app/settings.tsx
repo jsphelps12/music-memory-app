@@ -40,6 +40,7 @@ import { Theme } from "@/constants/theme";
 import { friendlyError } from "@/lib/errors";
 import { friendInviteUrl } from "@/lib/momentShares";
 import { FEEDBACK_EMAIL, MAIL_UNAVAILABLE_TEXT, mailtoUrl, openMail } from "@/lib/mail";
+import { formatDate } from "@/lib/formatDate";
 
 /** Prototype screens (app/dev) open in development and the beta app only. */
 const DEV_TOOLS = __DEV__ || process.env.EXPO_PUBLIC_APP_ENV === "preview";
@@ -55,12 +56,7 @@ function versionLine(): string {
   const binary = `${Application.nativeApplicationVersion ?? "?"} (${Application.nativeBuildVersion ?? "?"})`;
   if (__DEV__) return `${binary} · development`;
   if (Updates.isEmbeddedLaunch || !Updates.createdAt) return `${binary} · built-in bundle`;
-  const when = Updates.createdAt.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const when = formatDate(Updates.createdAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return `${binary} · update ${when}`;
 }
 

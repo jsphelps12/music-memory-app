@@ -55,6 +55,7 @@ import {
   ARRIVAL_SETTLE_MS,
   ARRIVAL_SLIDE_MS,
 } from "@/lib/momentArrival";
+import { dayShort, formatDate, parseDay } from "@/lib/formatDate";
 
 interface Props {
   item: MomentCardData;
@@ -358,14 +359,8 @@ function MomentCardComponent({
 
   // The year only when it isn't this one: lists without month headers
   // (browse, Surprise me, Shared) would otherwise make 2019 read as this fall.
-  const momentDay = item.momentDate ? new Date(item.momentDate + "T00:00:00") : null;
-  const formattedDate = momentDay
-    ? momentDay.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        ...(momentDay.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
-      })
-    : null;
+  const momentDay = item.momentDate ? parseDay(item.momentDate) : null;
+  const formattedDate = momentDay ? dayShort(momentDay, new Date()) : null;
 
   // Phase 1: moods as quiet words, not emoji. Capped at 3, in stored order.
   // Deleted custom moods are skipped rather than shown as raw ids.
@@ -400,7 +395,7 @@ function MomentCardComponent({
         <View style={styles.rail}>
           {railShowsDay ? <>
           <Text style={styles.railDay}>{momentDay.getDate()}</Text>
-          <Text style={styles.railWeekday}>{momentDay.toLocaleDateString("en-US", { weekday: "short" })}</Text>
+          <Text style={styles.railWeekday}>{formatDate(momentDay, { weekday: "short" })}</Text>
           </> : null}
         </View>
       ) : null}

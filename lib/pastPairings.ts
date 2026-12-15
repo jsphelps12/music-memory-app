@@ -12,6 +12,7 @@
 import { ALBUM_ADD_MIN, type LibraryTrack } from "@/lib/lastWeek";
 import { bulkDays, dayKey, MIN_AGE_DAYS } from "@/lib/libraryMoments";
 import { eventPhrase, type EventKind } from "@/lib/photoInterest";
+import { dayLong } from "@/lib/formatDate";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -253,7 +254,7 @@ export function pickFromBefore(scored: ScoredPairing[], n = FROM_BEFORE_PICKS): 
 
 /** "Added June 3, 2019" for a From before row. */
 export function addedOnLabel(at: number): string {
-  return `Added ${new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}`;
+  return `Added ${dayLong(new Date(at))}`;
 }
 
 /**

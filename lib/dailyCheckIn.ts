@@ -16,6 +16,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { supabase } from "@/lib/supabase";
 import { notificationAccess, requestNotificationAccess } from "@/lib/permissions";
+import { formatDate } from "@/lib/formatDate";
+import { dateToStr } from "@/lib/dateUtils";
 
 export interface CheckInSettings {
   enabled: boolean;
@@ -41,10 +43,7 @@ export const CHECK_IN_BODY = "Save it before the day's gone.";
 
 /** YYYY-MM-DD in local time. */
 export function localDayKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return dateToStr(d);
 }
 
 /**
@@ -71,10 +70,7 @@ export function planCheckIns(
 
 /** "9:00 PM". */
 export function formatCheckInTime(hour: number, minute: number): string {
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDate(new Date(2000, 0, 1, hour, minute), { hour: "numeric", minute: "2-digit" });
 }
 
 /** Valid weekdays, deduplicated and sorted; every day for anything unusable. */

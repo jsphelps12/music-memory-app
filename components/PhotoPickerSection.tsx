@@ -24,6 +24,7 @@ import { mapLimit } from "@/lib/mapLimit";
 import { moveItem, slotForDrag } from "@/lib/reorder";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
+import { dayLong } from "@/lib/formatDate";
 
 export interface PhotoMetaSuggestion {
   date?: Date;
@@ -315,11 +316,7 @@ export function PhotoPickerSection({
             <Text style={styles.metaBody} numberOfLines={2}>
               {[
                 metaSuggestion.date &&
-                  `Taken ${metaSuggestion.date.toLocaleDateString("en-US", {
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  })}`,
+                  `Taken ${dayLong(metaSuggestion.date)}`,
                 metaSuggestion.location && `in ${metaSuggestion.location}`,
               ]
                 .filter(Boolean)

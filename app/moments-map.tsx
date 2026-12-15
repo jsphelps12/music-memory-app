@@ -24,6 +24,7 @@ import { IconButton } from "@/components/IconButton";
 import { Button } from "@/components/Button";
 import { friendlyError } from "@/lib/errors";
 import { artworkUrlAtSize } from "@/lib/itunes";
+import { dayMedium, parseDay } from "@/lib/formatDate";
 
 // Where the map opens before the moments arrive and frame it.
 const DEFAULT_REGION = {
@@ -190,11 +191,7 @@ export default function MomentsMapScreen() {
             </Text>
             {selectedMoment.moment_date ? (
               <Text style={styles.previewDate}>
-                {new Date(selectedMoment.moment_date + "T00:00:00").toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                })}
+                {dayMedium(parseDay(selectedMoment.moment_date))}
               </Text>
             ) : null}
           </View>
