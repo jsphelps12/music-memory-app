@@ -33,6 +33,8 @@ const CLASSIC_TAB_BAR = 49;
 // trailing end, the slot iOS gives a search tab: a disabled tab whose tap
 // opens /create (app/(tabs)/capture.tsx is only the route it needs).
 // Journal | Albums | Rediscover; You stays a pushed screen from the avatar.
+// Android draws `md` (Material Symbols, rendered by expo-symbols): SF Symbols
+// are iOS only, and without it the Android bar has no icons.
 export default function TabLayout() {
   const theme = useTheme();
   const { user } = useAuth();
@@ -70,16 +72,19 @@ export default function TabLayout() {
         </NativeTabs.BottomAccessory>
       ) : null}
       <NativeTabs.Trigger name="index" testID="tab-journal">
-        <NativeTabs.Trigger.Icon sf={IOS_MAJOR >= 17 ? { default: "book.pages", selected: "book.pages.fill" } : { default: "book.closed", selected: "book.closed.fill" }} />
+        <NativeTabs.Trigger.Icon
+          sf={IOS_MAJOR >= 17 ? { default: "book.pages", selected: "book.pages.fill" } : { default: "book.closed", selected: "book.closed.fill" }}
+          md="auto_stories"
+        />
         <NativeTabs.Trigger.Label>Journal</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="albums" testID="tab-albums">
-        <NativeTabs.Trigger.Icon sf={{ default: "rectangle.stack", selected: "rectangle.stack.fill" }} />
+        <NativeTabs.Trigger.Icon sf={{ default: "rectangle.stack", selected: "rectangle.stack.fill" }} md="photo_library" />
         <NativeTabs.Trigger.Label>Albums</NativeTabs.Trigger.Label>
         {albumsBadge > 0 ? <NativeTabs.Trigger.Badge> </NativeTabs.Trigger.Badge> : null}
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="reflections" testID="tab-rediscover">
-        <NativeTabs.Trigger.Icon sf="memories" />
+        <NativeTabs.Trigger.Icon sf="memories" md="history" />
         <NativeTabs.Trigger.Label>Rediscover</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
@@ -93,7 +98,7 @@ export default function TabLayout() {
         disabled
         listeners={{ tabPress: openCapture }}
       >
-        <NativeTabs.Trigger.Icon sf="plus" />
+        <NativeTabs.Trigger.Icon sf="plus" md="add" />
         <NativeTabs.Trigger.Label>Capture</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
