@@ -151,6 +151,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "./plugins/withRememberThisSong",
     // expo-share-intent prepends the app group the config already lists.
     "./plugins/withDedupedAppGroups",
+    // Android: the date dialog's accent and the window behind the first frame.
+    "./plugins/withAndroidTheme",
     "expo-apple-authentication",
     [
       // App lock (1.4): Settings → Privacy → Lock with Face ID.
