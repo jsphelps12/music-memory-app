@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Keyboard,
+  Alert,
 } from "react-native";
 import type { ScrollViewInstance } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -23,6 +24,7 @@ import { supabase } from "@/lib/supabase";
 import type { MusicProviderType } from "@/types";
 import { getPublicPhotoUrl } from "@/lib/storage";
 import { updateMoment } from "@/lib/saveMoment";
+import { ensureFullMediaIfShared } from "@/lib/ensureFullMedia";
 import { pairStoredPhotos, type EditedPhoto } from "@/lib/photoOrder";
 import type { MediaRef } from "@/lib/linkedMedia";
 import { mapRowToMoment } from "@/lib/moments";
@@ -412,9 +414,26 @@ export default function EditMomentScreen() {
         has_voice: !!voice,
         voice_ms: voice?.durationMs ?? null,
       });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      // The Journal replaces this row by id wherever it's loaded.
+      // Photos linked in this edit: a moment already sent to someone, in a
+      // shared album or behind a link gets their originals now, so nobody
+      // sees thumbnails. The edit has saved either way.
+      const originalsError = await ensureFullMediaIfShared(saved, user.id).then(
+        () => null,
+        (err: unknown) => err ?? new Error("upload failed")
+      );
+      // After the originals, so refetches read the row they recorded. The
+      // Journal replaces this row by id wherever it's loaded.
       momentsChanged(queryClient, user.id, { moment: saved });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (originalsError) {
+        // Leaves once read: an alert presented while the screen closes can be lost.
+        Alert.alert(
+          "Changes saved",
+          `The full-size photos couldn't be uploaded for the people you've shared this moment with. ${friendlyError(originalsError)} Sharing the moment again uploads them.`,
+          [{ text: "OK", onPress: () => setSaved(true) }]
+        );
+        return;
+      }
       // Leaves in the effect below, once the guard has lifted.
       setSaved(true);
     } catch (e: any) {
