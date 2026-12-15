@@ -19,6 +19,7 @@ import {
   readCheckInSettings,
   setCheckIn,
 } from "@/lib/dailyCheckIn";
+import { SYSTEM_SETTINGS } from "@/lib/platformCopy";
 
 interface Props {
   userId: string;
@@ -130,7 +131,7 @@ export function DailyCheckInRow({ userId, last }: Props) {
 
   const when = describeDays(settings.days);
   const subtitle = denied
-    ? "Notifications are off for Soundtracks in iOS Settings."
+    ? `Notifications are off for Soundtracks in ${SYSTEM_SETTINGS}.`
     : settings.enabled
       ? `At ${formatCheckInTime(settings.hour, settings.minute)}, unless you've already saved one`
       : "One question: what song did you listen to today?";
@@ -166,7 +167,7 @@ export function DailyCheckInRow({ userId, last }: Props) {
       ) : null}
       {denied ? (
         <ListRow
-          label="Open iOS Settings"
+          label={`Open ${SYSTEM_SETTINGS}`}
           icon="notifications-off-outline"
           onPress={() => Linking.openSettings()}
           last={last}

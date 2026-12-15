@@ -106,6 +106,7 @@ import { OutboxCard } from "@/components/OutboxCard";
 import { removeOutboxItem, retryOutboxItem, type OutboxItem } from "@/lib/outbox";
 import { subscribeOutboxSaved } from "@/lib/outboxSaved";
 import { Album, Moment, MomentCardData } from "@/types";
+import { useBackPress } from "@/hooks/useBackPress";
 
 const REFETCH_COOLDOWN_MS = 30_000;
 // Reconnects can flap in a weak signal; a refresh within this window is enough.
@@ -763,6 +764,8 @@ export default function TimelineScreen() {
   // ── Select mode ─────────────────────────────────────────────────────────
   // Leaving the tab (or pushing a screen over it) ends it.
   useFocusEffect(useCallback(() => exitSelect, [exitSelect]));
+  // Android back ends select mode before it leaves the screen.
+  useBackPress(selecting, exitSelect);
 
   // A moment that leaves the list (deleted elsewhere, a refresh) leaves the
   // selection too; with nothing left to select, select mode ends.

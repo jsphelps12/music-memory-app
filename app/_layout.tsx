@@ -40,7 +40,7 @@ import { startOutboxFlushing } from "@/lib/outboxFlush";
 import { handleOutboxSaved } from "@/lib/outboxSaved";
 import { PostHogProvider } from "posthog-react-native";
 import { posthog } from "@/lib/posthog";
-import { View, ActivityIndicator } from "react-native";
+import { View, ActivityIndicator, Platform } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { useHeroStatusBarLight } from "@/lib/heroStatusBar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -506,6 +506,12 @@ function RootLayoutNav() {
             // A moment's photo hero is a transparentModal over these screens;
             // iOS takes its status bar from them (lib/heroStatusBar.ts).
             ...(heroStatusBarLight ? { statusBarStyle: "light" as const } : {}),
+            // Android keeps the last style a screen set when the option goes
+            // away, so the light bar outlived the hero and vanished on paper:
+            // there every screen states its style.
+            ...(Platform.OS === "android" && !heroStatusBarLight
+              ? { statusBarStyle: colorScheme === "dark" ? ("light" as const) : ("dark" as const) }
+              : {}),
           }}
         >
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />

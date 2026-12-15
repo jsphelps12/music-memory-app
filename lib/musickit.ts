@@ -7,16 +7,24 @@ import {
   PlaybackStatus,
 } from "@lomray/react-native-apple-music";
 import type { ISong, IPlaybackState } from "@lomray/react-native-apple-music";
+import { Platform } from "react-native";
 
 import type { Song } from "@/types";
 
+// MusicKit is iOS-only. Elsewhere the native module is absent: report "not
+// authorized" instead of letting the library log an error, and make catalog
+// calls throw so callers fall back to the iTunes path they already have.
+const MUSICKIT = Platform.OS === "ios";
+
 export async function requestMusicAuthorization(): Promise<boolean> {
+  if (!MUSICKIT) return false;
   const status = await Auth.authorize();
   return status === "authorized";
 }
 
 export async function searchSongs(query: string): Promise<Song[]> {
   if (!query.trim()) return [];
+  if (!MUSICKIT) throw new Error("musickit_unavailable");
 
   const result = await MusicKit.catalogSearch(query, [
     CatalogSearchType.SONGS,
@@ -38,6 +46,7 @@ export async function searchSongs(query: string): Promise<Song[]> {
 }
 
 export async function playAppleMusic(appleMusicId: string): Promise<number> {
+  if (!MUSICKIT) throw new Error("musickit_unavailable");
   Player.pause();
   await MusicKit.setPlaybackQueue(appleMusicId, MusicItem.SONG);
 

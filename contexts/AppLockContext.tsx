@@ -18,6 +18,8 @@ import {
   decideToggle,
   decideUnlock,
   lockMethodLabel,
+  ANDROID_LOCK_WORDS,
+  IOS_LOCK_WORDS,
   needsDeviceCheck,
   readLockSetting,
   shouldLockOnReturn,
@@ -57,6 +59,9 @@ export function useAppLock(): AppLockValue {
   if (!v) throw new Error("useAppLock must be used inside AppLockProvider");
   return v;
 }
+
+// The lock's words: "Face ID" and "iPhone" on iOS, Android's own names there.
+const LOCK_WORDS = Platform.OS === "android" ? ANDROID_LOCK_WORDS : IOS_LOCK_WORDS;
 
 async function detectMethod(): Promise<BiometryKind> {
   try {
@@ -115,7 +120,7 @@ export function AppLockProvider({ children, fontsLoaded }: { children: ReactNode
   const [turnedOffNotice, setTurnedOffNotice] = useState<string | null>(null);
   const enabledRef = useRef(false);
   // Read by unlock(), which must stay stable (the effects below key on it).
-  const methodLabelRef = useRef(lockMethodLabel("face"));
+  const methodLabelRef = useRef(lockMethodLabel("face", LOCK_WORDS));
   const backgroundedAt = useRef<number | null>(null);
   const prompting = useRef(false);
   // Bumped to remount the overlay on top (see the note at the top).
@@ -125,14 +130,14 @@ export function AppLockProvider({ children, fontsLoaded }: { children: ReactNode
     if (enabledRef.current) setOverlayKey((k) => k + 1);
   }, [pathname]);
 
-  const methodLabel = lockMethodLabel(method);
+  const methodLabel = lockMethodLabel(method, LOCK_WORDS);
 
   const unlock = useCallback(async () => {
     if (prompting.current) return;
     prompting.current = true;
     const { attempt, deviceHasAuth } = await authenticate("Unlock Soundtracks");
     prompting.current = false;
-    const decision = decideUnlock(attempt, methodLabelRef.current, deviceHasAuth);
+    const decision = decideUnlock(attempt, methodLabelRef.current, deviceHasAuth, LOCK_WORDS);
     if (decision.kind === "unlock") {
       setLockMessage(null);
       setLocked(false);
@@ -165,7 +170,7 @@ export function AppLockProvider({ children, fontsLoaded }: { children: ReactNode
     let cancelled = false;
     void detectMethod().then((m) => {
       if (cancelled) return;
-      methodLabelRef.current = lockMethodLabel(m);
+      methodLabelRef.current = lockMethodLabel(m, LOCK_WORDS);
       setMethod(m);
     });
     // A failed read locks (readLockSetting): starting unlocked would show a
@@ -215,7 +220,7 @@ export function AppLockProvider({ children, fontsLoaded }: { children: ReactNode
       const { attempt, deviceHasAuth } = await authenticate(
         value ? `Turn on ${methodLabel} lock` : `Turn off ${methodLabel} lock`
       );
-      const decision = decideToggle(value, attempt, methodLabel, deviceHasAuth);
+      const decision = decideToggle(value, attempt, methodLabel, deviceHasAuth, LOCK_WORDS);
       if (decision.kind === "refuse") return { ok: false, message: decision.message };
       try {
         if (value) await AsyncStorage.setItem(APP_LOCK_STORAGE_KEY, "1");

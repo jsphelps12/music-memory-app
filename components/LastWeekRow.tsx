@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePostHog } from "posthog-react-native";
@@ -52,8 +52,9 @@ export function LastWeekRow() {
         <View style={styles.textCol}>
           <Text style={styles.title}>Last week</Text>
           <Text style={styles.body}>
-            Each week, see the songs you added and played and the photos you took, to start moments from. It all
-            stays on this phone.
+            {Platform.OS === "android"
+              ? "Each week, see the photos you took, to start moments from. It all stays on this phone."
+              : "Each week, see the songs you added and played and the photos you took, to start moments from. It all stays on this phone."}
           </Text>
           <View style={styles.askActions}>
             <Button

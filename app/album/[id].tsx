@@ -65,6 +65,7 @@ import { Album, Moment, MomentCardData } from "@/types";
 import { pluralMoments } from "@/lib/utils";
 import { consumeListNotice } from "@/lib/timelineRefresh";
 import { groupMomentsByMonth } from "@/lib/monthGroups";
+import { useBackPress } from "@/hooks/useBackPress";
 
 const STALE_TIME = ALBUM_DETAIL_STALE;
 
@@ -214,6 +215,8 @@ export default function AlbumDetailScreen() {
 
   // Leaving the screen (or pushing one over it) ends it.
   useFocusEffect(useCallback(() => exitSelect, [exitSelect]));
+  // Android back ends select mode before it leaves the screen.
+  useBackPress(selecting, exitSelect);
 
   // A moment that leaves the album leaves the selection too; with nothing
   // left to select, select mode ends.
