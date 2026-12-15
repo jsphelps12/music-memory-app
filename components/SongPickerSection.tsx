@@ -9,7 +9,8 @@ import { useRouter } from "expo-router";
 import { getNowPlaying, onNowPlayingChange } from "@/lib/now-playing";
 import { getProvider } from "@/lib/providers";
 import { identifyAudio, stopShazamListening } from "@/modules/shazam-kit";
-import { setAudioModeAsync } from "expo-audio";
+import { applyAppPlaybackMode } from "@/lib/audioMode";
+import { usePlayerActions } from "@/contexts/PlayerContext";
 import { onSongSelected } from "@/lib/songEvents";
 import { lookupItunesSong } from "@/lib/itunes";
 import { persistableArtworkUrl } from "@/lib/momentRow";
@@ -48,6 +49,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
   const styles = useMemo(() => createStyles(theme), [theme]);
   const posthog = usePostHog();
   const { preferredProvider } = useAuth();
+  const { getCurrentSong, stop: stopPlayback } = usePlayerActions();
   const listening = useListeningService();
 
   // The song we filled in from the system player, so the header can say
@@ -128,6 +130,10 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setIsShazaming(true);
     setShazamError("");
+    // Listening takes the audio session for recording, which silences a
+    // song playing here while the player would still say it's playing.
+    // Stop it first so the two agree.
+    if (getCurrentSong()) await stopPlayback();
     try {
       const result = await identifyAudio();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -174,9 +180,8 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
       setIsShazaming(false);
       // Listening switches the shared audio session to record-only, and
       // binaries before the native fix don't switch it back, which leaves
-      // previews silent. Re-apply the app's playback mode (the same one
-      // PlayerContext sets at launch).
-      setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+      // previews silent. Re-apply the app's playback mode.
+      void applyAppPlaybackMode();
     }
   };
 

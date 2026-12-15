@@ -10,7 +10,8 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { AppState } from "react-native";
-import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
+import { createAudioPlayer, AudioPlayer } from "expo-audio";
+import { applyAppPlaybackMode } from "@/lib/audioMode";
 import { getProvider } from "@/lib/providers";
 import { playbackMayAskForAccess } from "@/lib/listeningService";
 import { listeningServiceSnapshot, loadListeningService } from "@/lib/listeningServiceStore";
@@ -103,7 +104,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Fire-and-forget: if the audio session can't be configured, preview
     // playback still works, it just won't play through the silent switch.
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    void applyAppPlaybackMode();
     return () => {
       unloadSound();
       providerUnsubRef.current?.();

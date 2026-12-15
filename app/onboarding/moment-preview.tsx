@@ -4,7 +4,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppImage } from "@/components/AppImage";
 import { Icon } from "@/components/Icon";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
+import { createAudioPlayer, AudioPlayer } from "expo-audio";
+import { applyAppPlaybackMode } from "@/lib/audioMode";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
 import { getPublicPhotoUrl } from "@/lib/storage";
@@ -85,7 +86,7 @@ export default function OnboardingMomentPreviewScreen() {
   useEffect(() => {
     if (!moment?.songPreviewUrl) return;
 
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    void applyAppPlaybackMode();
 
     try {
       const player = createAudioPlayer({ uri: moment.songPreviewUrl });
