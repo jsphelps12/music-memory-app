@@ -15,6 +15,11 @@ const CAMERA_USAGE =
   "Soundtracks uses your camera to take photos for your moments and your profile picture.";
 const LOCATION_USAGE =
   "Soundtracks uses your location while you add a moment to suggest where it happened. You can change or remove the place before you save.";
+// Android Google Maps key (react-native-maps is Google Maps there). A build
+// variable, never committed; without it lib/maps.ts keeps maps hidden on
+// Android. Restrict it in Google Cloud to both packages and their signing
+// SHA-1s: it ends up in the APK and the embedded config.
+const GOOGLE_MAPS_ANDROID_API_KEY = process.env.GOOGLE_MAPS_ANDROID_API_KEY;
 const MICROPHONE_USAGE =
   "Soundtracks uses the microphone to identify a song playing around you, and to record what you say about a moment. It only listens while you're identifying a song or recording.";
 
@@ -88,7 +93,34 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       foregroundImage: "./assets/images/adaptive-icon.png",
       backgroundColor: "#FBF7F2",
     },
-    package: "com.joshuaphelps.musicmemory",
+    // Its own package for the beta, as on iOS, so both install side by side.
+    package: isPreview ? "com.joshuaphelps.musicmemory.preview" : "com.joshuaphelps.musicmemory",
+    // App Links, the Android side of associatedDomains: the same paths as
+    // web/public/.well-known/apple-app-site-association, production only.
+    // /c/<id> but not its sub-pages (contribute, qr), which stay on the web:
+    // pathAdvancedPattern needs Android 12, and older phones open the web.
+    // Verification needs web/public/.well-known/assetlinks.json with the
+    // Play app-signing SHA-256. The custom scheme above gets its intent
+    // filter from Expo already.
+    ...(isPreview
+      ? {}
+      : {
+          intentFilters: [
+            {
+              action: "VIEW",
+              autoVerify: true,
+              category: ["BROWSABLE", "DEFAULT"],
+              data: [
+                { scheme: "https", host: "soundtracks.app", path: "/confirm" },
+                { scheme: "https", host: "soundtracks.app", pathPrefix: "/m/" },
+                { scheme: "https", host: "soundtracks.app", pathPrefix: "/friend/" },
+                { scheme: "https", host: "soundtracks.app", pathAdvancedPattern: "/c/[^/]+" },
+              ],
+            },
+          ],
+        }),
+    // expo-media-library asks for audio files too; the app never reads them.
+    blockedPermissions: ["android.permission.READ_MEDIA_AUDIO"],
     // Firebase (FCM push), only when the build has the file: an EAS file
     // variable, a different file for the preview and production
     // environments, never committed. The fingerprint leaves this path out of
@@ -101,7 +133,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     favicon: "./assets/images/favicon.png",
   },
   plugins: [
-    ["react-native-maps", { useGoogleMapsOnAndroid: false }],
+    ["react-native-maps", GOOGLE_MAPS_ANDROID_API_KEY ? { androidGoogleMapsApiKey: GOOGLE_MAPS_ANDROID_API_KEY } : {}],
     [
       "@sentry/react-native/expo",
       {
@@ -171,6 +203,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
           NSExtensionActivationSupportsText: true,
           NSExtensionActivationSupportsImageWithMaxCount: 5,
         },
+        // Android: links from a player (text) and photos, one or several.
+        androidIntentFilters: ["text/*", "image/*"],
+        androidMultiIntentFilters: ["image/*"],
       },
     ],
     // The launch screen looks like the app already open: its paper color and
