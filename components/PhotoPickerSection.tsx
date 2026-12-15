@@ -1,5 +1,5 @@
 import { Ref, SetStateAction, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
-import { View, Text, Pressable, ActionSheetIOS, Alert, StyleSheet } from "react-native";
+import { View, Text, Pressable, Alert, Platform, StyleSheet } from "react-native";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
   SharedValue,
@@ -25,6 +25,7 @@ import { moveItem, slotForDrag } from "@/lib/reorder";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { dayLong } from "@/lib/formatDate";
+import { askPhotoSource, PhotoSourceSheet, type PhotoSource } from "@/components/PhotoSourceSheet";
 
 export interface PhotoMetaSuggestion {
   date?: Date;
@@ -96,6 +97,8 @@ export function PhotoPickerSection({
   const [dismissed, setDismissed] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
+  // Camera or library, where there's no ActionSheetIOS (Android).
+  const [sourceSheetOpen, setSourceSheetOpen] = useState(false);
 
   // The drag reorders this on the UI thread; React only hears the result on
   // release, through onChange.
@@ -115,81 +118,72 @@ export function PhotoPickerSection({
     }
   }, [suggestion]);
 
-  const handleAddPhotos = () => {
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        options: ["Cancel", "Take photo", "Choose from library"],
-        cancelButtonIndex: 0,
-        tintColor: theme.colors.text,
-        userInterfaceStyle: theme.isDark ? "dark" : "light",
-      },
-      async (buttonIndex) => {
-        let result: ImagePicker.ImagePickerResult | null = null;
-
-        if (buttonIndex === 1) {
-          if (!(await ensureCameraAccess())) return;
-          result = await ImagePicker.launchCameraAsync({
+  const addFrom = async (source: PhotoSource) => {
+    if (source === "camera" && !(await ensureCameraAccess())) return;
+    const result =
+      source === "camera"
+        ? await ImagePicker.launchCameraAsync({
             mediaTypes: ["images"],
             quality: 0.8,
             exif: true,
-          });
-        } else if (buttonIndex === 2) {
-          result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: onVideos ? ["images", "videos"] : ["images"],
+          })
+        : await ImagePicker.launchImageLibraryAsync({
+            // A video is linked from Photos by its iCloud id (videoPoster),
+            // which only iOS has, so elsewhere the library offers photos only.
+            mediaTypes: onVideos && Platform.OS === "ios" ? ["images", "videos"] : ["images"],
             allowsMultipleSelection: true,
             quality: 0.8,
             exif: true,
           });
-        }
 
-        if (result && !result.canceled) {
-          // Picked from the library (not the camera): remember which photo
-          // each is. A video joins as its poster frame and stays in Photos.
-          const ids: Record<string, string> = {};
-          const videos: Record<string, number> = {};
-          const uris: string[] = [];
-          let unlinkable = 0;
-          // Posters for the picked videos, three at a time (each can wait on
-          // iCloud); the loop below keeps the picked order.
-          const posters = await mapLimit(result.assets, 3, (a) =>
-            a.type === "video" && a.assetId ? videoPoster(a.assetId) : Promise.resolve(null)
-          );
-          for (const [i, a] of result.assets.entries()) {
-            if (a.type === "video") {
-              const poster = posters[i];
-              if (!poster || !a.assetId) {
-                unlinkable++;
-                continue;
-              }
-              ids[poster.uri] = a.assetId;
-              videos[poster.uri] = poster.durationMs;
-              uris.push(poster.uri);
-              continue;
-            }
-            if (a.assetId) ids[a.uri] = a.assetId;
-            uris.push(a.uri);
+    if (!result.canceled) {
+      // Picked from the library (not the camera): remember which photo
+      // each is. A video joins as its poster frame and stays in Photos.
+      const ids: Record<string, string> = {};
+      const videos: Record<string, number> = {};
+      const uris: string[] = [];
+      let unlinkable = 0;
+      // Posters for the picked videos, three at a time (each can wait on
+      // iCloud); the loop below keeps the picked order.
+      const posters = await mapLimit(result.assets, 3, (a) =>
+        a.type === "video" && a.assetId ? videoPoster(a.assetId) : Promise.resolve(null)
+      );
+      for (const [i, a] of result.assets.entries()) {
+        if (a.type === "video") {
+          const poster = posters[i];
+          if (!poster || !a.assetId) {
+            unlinkable++;
+            continue;
           }
-          if (unlinkable) {
-            Alert.alert(
-              unlinkable === 1 ? "That video can't be added" : "Some videos can't be added",
-              "Videos stay in your Photos library and are linked to the moment, so Soundtracks needs access to all your photos. You can change that in Settings."
-            );
-          }
-          if (Object.keys(ids).length) onAssetIds?.(ids);
-          if (Object.keys(videos).length) onVideos?.(videos);
-          if (uris.length === 0) return;
-          // Onto the photos as they are now, not as they were when the
-          // picker opened (the day-photos strip can attach one meanwhile).
-          onChange((current) => [...current, ...uris.filter((uri) => !current.includes(uri))]);
-          const meta = await extractPhotoMetadata(result.assets.filter((a) => a.type !== "video"));
-          if (meta.date || meta.location) {
-            setMetaSuggestion(meta);
-            setDismissed(false);
-          }
+          ids[poster.uri] = a.assetId;
+          videos[poster.uri] = poster.durationMs;
+          uris.push(poster.uri);
+          continue;
         }
+        if (a.assetId) ids[a.uri] = a.assetId;
+        uris.push(a.uri);
       }
-    );
+      if (unlinkable) {
+        Alert.alert(
+          unlinkable === 1 ? "That video can't be added" : "Some videos can't be added",
+          "Videos stay in your Photos library and are linked to the moment, so Soundtracks needs access to all your photos. You can change that in Settings."
+        );
+      }
+      if (Object.keys(ids).length) onAssetIds?.(ids);
+      if (Object.keys(videos).length) onVideos?.(videos);
+      if (uris.length === 0) return;
+      // Onto the photos as they are now, not as they were when the
+      // picker opened (the day-photos strip can attach one meanwhile).
+      onChange((current) => [...current, ...uris.filter((uri) => !current.includes(uri))]);
+      const meta = await extractPhotoMetadata(result.assets.filter((a) => a.type !== "video"));
+      if (meta.date || meta.location) {
+        setMetaSuggestion(meta);
+        setDismissed(false);
+      }
+    }
   };
+
+  const handleAddPhotos = () => askPhotoSource(theme, addFrom, () => setSourceSheetOpen(true));
 
   useImperativeHandle(ref, () => ({ openPicker: handleAddPhotos }));
 
@@ -341,6 +335,15 @@ export function PhotoPickerSection({
           initialIndex={viewerIndex ?? 0}
           visible={viewerIndex !== null}
           onClose={() => setViewerIndex(null)}
+        />
+      ) : null}
+
+      {Platform.OS !== "ios" ? (
+        <PhotoSourceSheet
+          visible={sourceSheetOpen}
+          title="Add photos"
+          onClose={() => setSourceSheetOpen(false)}
+          onPick={(source) => void addFrom(source)}
         />
       ) : null}
     </>

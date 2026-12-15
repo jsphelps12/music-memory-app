@@ -35,6 +35,8 @@ export const ICON_SYMBOLS = {
   book: { symbol: "book.fill", box: 1.13, y: -0.02 },
   "book-outline": { symbol: "book", box: 1.14 },
   "calendar-outline": { symbol: "calendar", box: 1.09 },
+  // Not measured yet: only Android's photo-source sheet draws it (Ionicons there).
+  "camera-outline": { symbol: "camera", box: 1.0 },
   checkmark: { symbol: "checkmark", box: 0.89 },
   "checkmark-circle": { symbol: "checkmark.circle.fill", box: 0.96 },
   "chevron-back": { symbol: "chevron.left", box: 0.8, x: 0.05 },

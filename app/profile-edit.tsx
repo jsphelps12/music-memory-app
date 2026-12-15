@@ -7,8 +7,8 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
-  ActionSheetIOS,
   Alert,
+  Platform,
   ScrollView,
   FlatList,
 } from "react-native";
@@ -25,6 +25,7 @@ import { TextField } from "@/components/TextField";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionLabel } from "@/components/SectionLabel";
 import { confirmSheet } from "@/components/ConfirmSheet";
+import { askPhotoSource, PhotoSourceSheet, type PhotoSource } from "@/components/PhotoSourceSheet";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
@@ -107,6 +108,8 @@ export default function ProfileEditScreen() {
 
   // ── Basic info ──────────────────────────────────────────────────────────
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  // Camera or library, where there's no ActionSheetIOS (Android).
+  const [avatarSourceOpen, setAvatarSourceOpen] = useState(false);
   const [nameInput, setNameInput] = useState(profile?.displayName ?? "");
   const [usernameInput, setUsernameInput] = useState(profile?.username ?? "");
   const [usernameStatus, setUsernameStatus] = useState<"idle" | "checking" | "available" | "taken" | "error">("idle");
@@ -274,40 +277,32 @@ export default function ProfileEditScreen() {
   }, [songResults]);
 
   // ── Avatar ──────────────────────────────────────────────────────────────
+  const avatarFrom = async (source: PhotoSource) => {
+    if (source === "camera" && !(await ensureCameraAccess())) return;
+    const result =
+      source === "camera"
+        ? await ImagePicker.launchCameraAsync({
+            mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: [1, 1],
+          })
+        : await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: [1, 1],
+          });
+    if (!result.canceled && result.assets[0] && user) {
+      setUploadingAvatar(true);
+      try {
+        const storagePath = await uploadAvatar(user.id, result.assets[0].uri);
+        await updateProfile({ avatarUrl: storagePath });
+      } catch (e) {
+        Alert.alert("Upload failed", friendlyError(e));
+      } finally {
+        setUploadingAvatar(false);
+      }
+    }
+  };
+
   const handleAvatarPress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        options: ["Cancel", "Take photo", "Choose from library"],
-        cancelButtonIndex: 0,
-        tintColor: theme.colors.text,
-        userInterfaceStyle: theme.isDark ? "dark" : "light",
-      },
-      async (buttonIndex) => {
-        let result: ImagePicker.ImagePickerResult | null = null;
-        if (buttonIndex === 1) {
-          if (!(await ensureCameraAccess())) return;
-          result = await ImagePicker.launchCameraAsync({
-            mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: [1, 1],
-          });
-        } else if (buttonIndex === 2) {
-          result = await ImagePicker.launchImageLibraryAsync({
-            mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: [1, 1],
-          });
-        }
-        if (result && !result.canceled && result.assets[0] && user) {
-          setUploadingAvatar(true);
-          try {
-            const storagePath = await uploadAvatar(user.id, result.assets[0].uri);
-            await updateProfile({ avatarUrl: storagePath });
-          } catch (e) {
-            Alert.alert("Upload failed", friendlyError(e));
-          } finally {
-            setUploadingAvatar(false);
-          }
-        }
-      }
-    );
+    askPhotoSource(theme, avatarFrom, () => setAvatarSourceOpen(true));
   };
 
   // ── Search handlers ─────────────────────────────────────────────────────
@@ -731,6 +726,15 @@ export default function ProfileEditScreen() {
           }}
         />
       </BottomSheet>
+
+      {Platform.OS !== "ios" ? (
+        <PhotoSourceSheet
+          visible={avatarSourceOpen}
+          title="Profile photo"
+          onClose={() => setAvatarSourceOpen(false)}
+          onPick={(source) => void avatarFrom(source)}
+        />
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
