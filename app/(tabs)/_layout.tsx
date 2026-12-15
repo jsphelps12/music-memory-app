@@ -58,6 +58,24 @@ export default function TabLayout() {
   };
   // Select mode's bar has the bottom to itself (lib/journalSelecting.ts).
   const journalSelecting = useJournalSelecting();
+  // Android's Material bar defaults to the wallpaper's dynamic colors
+  // (lavender): give it the paper, ink and hairline fill instead. iOS keeps
+  // the system bar exactly as it was (these props would restyle it there).
+  const androidBar =
+    Platform.OS === "android"
+      ? {
+          backgroundColor: theme.colors.tabBar,
+          indicatorColor: theme.colors.fillPressed,
+          rippleColor: theme.colors.fill,
+          iconColor: { default: theme.colors.tabBarInactive, selected: theme.colors.tabBarActive },
+          badgeBackgroundColor: theme.colors.accent,
+          labelVisibilityMode: "labeled" as const,
+          labelStyle: {
+            default: { fontFamily: theme.fonts.bodyMedium, fontSize: theme.fontSize.xs, color: theme.colors.tabBarInactive },
+            selected: { fontFamily: theme.fonts.bodyMedium, fontSize: theme.fontSize.xs, color: theme.colors.tabBarActive },
+          },
+        }
+      : null;
   return (
     <View style={styles.root}>
     <NativeTabs
@@ -65,6 +83,7 @@ export default function TabLayout() {
       minimizeBehavior="onScrollDown"
       hidden={journalSelecting}
       labelStyle={{ fontFamily: theme.fonts.bodyMedium, fontSize: 10 }}
+      {...androidBar}
     >
       {currentSong && HAS_ACCESSORY ? (
         <NativeTabs.BottomAccessory>
@@ -89,7 +108,9 @@ export default function TabLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger
         name="capture"
-        role="search"
+        // The search slot is iOS's; Android has no such tab role and logs
+        // "Unsupported Role value: search" for it.
+        role={Platform.OS === "ios" ? "search" : undefined}
         testID="tab-create"
         accessibilityLabel="Capture a song"
         // Never selected: iOS refuses a disabled tab but still reports the
