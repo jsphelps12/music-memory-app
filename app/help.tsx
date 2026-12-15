@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { View, Text, ScrollView, StyleSheet, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Icon } from "@/components/Icon";
+import { Icon, type IconName } from "@/components/Icon";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -15,17 +15,20 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 // when a way in is added. No count in the copy: it drifts.
 // `ios`: built on something only the iPhone has (ShazamKit, Journaling
 // Suggestions, the Music library, the widget extension, App Intents), so
-// Android leaves it out.
-const CAPTURE_METHODS = [
+// Android leaves it out. `android`: the description there, where the iOS one
+// names something Android doesn't have.
+const CAPTURE_METHODS: readonly { icon: IconName; label: string; desc: string; ios?: true; android?: string }[] = [
   {
     icon: "add",
     label: "The + button",
     desc: "The round + beside the tabs, on every tab. Search for any song by title or artist. If Apple Music is already playing, the song is filled in for you.",
+    android: "The + at the end of the tab bar, on every tab. Search for any song by title or artist.",
   },
   {
     icon: "list-outline",
     label: "More ways to start",
     desc: "While capture is still blank, tap More ways to start to begin from Last week, Your day or From before, or pick up a draft.",
+    android: "While capture is still blank, tap More ways to start to begin from Last week, or pick up a draft.",
   },
   {
     icon: "pencil-outline",
@@ -42,6 +45,7 @@ const CAPTURE_METHODS = [
     icon: "calendar-outline",
     label: "Last week",
     desc: "Each week, the songs you played most and the photos you took, ready to become moments. Find it at the top of your Journal.",
+    android: "Each week, the photos you took, ready to become moments. Find it at the top of your Journal.",
   },
   {
     icon: "journal-outline",
@@ -93,9 +97,11 @@ const CAPTURE_METHODS = [
     ios: true,
     desc: "Say “Save this song to Soundtracks” while a song is playing in the Music app. It's saved to your Journal without opening the app, ready for your words whenever you like. It can't see Spotify. The Action button can run it too: choose Controls (Shortcut on iOS 17), then Save this song.",
   },
-] as const;
+];
 
-const SHOWN_METHODS = CAPTURE_METHODS.filter((m) => Platform.OS === "ios" || !("ios" in m));
+const SHOWN_METHODS = CAPTURE_METHODS.filter((m) => Platform.OS === "ios" || !m.ios).map((m) =>
+  Platform.OS === "android" && m.android ? { ...m, desc: m.android } : m
+);
 
 export default function HelpScreen() {
   const theme = useTheme();

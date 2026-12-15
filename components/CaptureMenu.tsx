@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { useRouter, type Href } from "expo-router";
 import { usePostHog } from "posthog-react-native";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -184,7 +184,7 @@ export function CaptureMenu({
     {
       key: "last_week",
       label: "Last week",
-      subtitle: "Songs and photos from the week just ended",
+      subtitle: Platform.OS === "android" ? "Photos from the week just ended" : "Songs and photos from the week just ended",
       icon: "calendar-outline",
       onPress: () => go("last_week", "/last-week"),
     },
@@ -200,13 +200,19 @@ export function CaptureMenu({
           },
         ]
       : []),
-    {
-      key: "from_before",
-      label: "From before",
-      subtitle: "Old songs from your library, with their photos",
-      icon: "time-outline",
-      onPress: () => go("from_before", "/from-before"),
-    },
+    // Built on the Apple Music library, which Android can't read: there it
+    // would only ask for access it can never get.
+    ...(Platform.OS === "ios"
+      ? [
+          {
+            key: "from_before",
+            label: "From before",
+            subtitle: "Old songs from your library, with their photos",
+            icon: "time-outline" as const,
+            onPress: () => go("from_before", "/from-before"),
+          },
+        ]
+      : []),
   ];
 
   const now = Date.now();
