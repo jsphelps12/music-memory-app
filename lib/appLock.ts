@@ -37,6 +37,20 @@ export function parseLockSetting(value: string | null): boolean {
   return value === "1";
 }
 
+/**
+ * Whether the lock is on, from a read of the stored setting that may have
+ * failed. A failed read can't tell on from off, so it counts as on (fails
+ * closed): an unneeded unlock costs a glance, while a journal shown that
+ * should have been locked can't be taken back.
+ */
+export async function readLockSetting(read: Promise<string | null>): Promise<boolean> {
+  try {
+    return parseLockSetting(await read);
+  } catch {
+    return true;
+  }
+}
+
 export type BiometryKind = "face" | "touch" | "passcode";
 
 /**

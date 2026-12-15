@@ -42,10 +42,7 @@ function row(overrides: Record<string, unknown> = {}) {
     genre_preferences: ["Rock"],
     preferred_music_provider: "apple_music",
     notif_on_this_day: false,
-    notif_streak: true,
-    notif_prompts: true,
     notif_resurfacing: true,
-    notif_milestones: true,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-02T00:00:00Z",
     ...overrides,
@@ -131,7 +128,7 @@ describe("mapProfileRow", () => {
       customMoods: [],
       preferredMusicProvider: "apple_music",
       notifOnThisDay: true,
-      notifMilestones: true,
+      notifResurfacing: true,
     });
     expect(mapProfileRow(row()).notifOnThisDay).toBe(false);
   });
@@ -148,9 +145,9 @@ describe("sameProfile", () => {
 
 describe("toProfileDbFields", () => {
   it("writes only the keys present and maps them to columns", () => {
-    const { db, local } = toProfileDbFields({ notifStreak: false, country: null, displayName: undefined });
-    expect(db).toEqual({ notif_streak: false, country: null });
-    expect(local).toEqual({ notifStreak: false, country: null });
+    const { db, local } = toProfileDbFields({ notifSocial: false, country: null, displayName: undefined });
+    expect(db).toEqual({ notif_social: false, country: null });
+    expect(local).toEqual({ notifSocial: false, country: null });
   });
 
   it("normalizes the username and stores blank as null", () => {

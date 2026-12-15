@@ -9,6 +9,9 @@
 // Pure and tested (lib/__tests__/libraryMoments.test.ts); the screen is
 // app/dev/library.tsx.
 
+import { dayLong } from "@/lib/formatDate";
+import { dateToStr } from "@/lib/dateUtils";
+
 export interface LibrarySongLike {
   persistentId: string;
   title: string;
@@ -31,10 +34,7 @@ export const MIN_AGE_DAYS = 90;
 
 /** Local calendar day key, "2019-06-03". */
 export function dayKey(ms: number): string {
-  const d = new Date(ms);
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${d.getFullYear()}-${m}-${day}`;
+  return dateToStr(new Date(ms));
 }
 
 /** Days with more than `threshold` songs added, busiest first. */
@@ -89,7 +89,7 @@ export function pairingScore(photoCount: number, playCount: number): number {
 
 /** "You added Holocene June 3, 2019, the week of these 14 photos." */
 export function pairingLine(title: string, dateAdded: number, photoCount: number): string {
-  const when = new Date(dateAdded).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const when = dayLong(new Date(dateAdded));
   const photos = photoCount === 1 ? "this photo" : `these ${photoCount} photos`;
   return `You added ${title} ${when}, the week of ${photos}.`;
 }

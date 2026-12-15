@@ -85,10 +85,10 @@ export const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** A bound on storage, far above what a week of real use leaves behind. */
 export const MAX_DRAFTS = 20;
 
+// The single draft the first 1.4 builds kept (`captureDraft:<userId>`, no
+// ids) is no longer read: it expired after a week like any draft. Sign-out
+// still removes a leftover copy (its prefix is in lib/signOutKeys.ts).
 const key = (userId: string) => `captureDrafts:${userId}`;
-/** The single draft the first 1.4 builds kept, before drafts had ids. */
-const legacyKey = (userId: string) => `captureDraft:${userId}`;
-const LEGACY_ID = "legacy";
 
 // ── Pure rules ──────────────────────────────────────────────────────────────
 
@@ -365,8 +365,8 @@ function readDraft(value: unknown): CaptureDraft | null {
   return draft;
 }
 
-/** Parses the stored list and folds in a draft from the single-draft era. */
-export function parseStoredDrafts(raw: string | null, legacyRaw: string | null): CaptureDraft[] {
+/** Parses the stored list, dropping anything that isn't a draft. */
+export function parseStoredDrafts(raw: string | null): CaptureDraft[] {
   const drafts: CaptureDraft[] = [];
   try {
     const parsed: unknown = raw ? JSON.parse(raw) : [];
@@ -374,14 +374,6 @@ export function parseStoredDrafts(raw: string | null, legacyRaw: string | null):
       for (const item of parsed) {
         const draft = readDraft(item);
         if (draft) drafts.push(draft);
-      }
-    }
-  } catch {}
-  try {
-    const legacy = legacyRaw ? (JSON.parse(legacyRaw) as Omit<CaptureDraft, "id">) : null;
-    if (legacy && typeof legacy.reflection === "string" && typeof legacy.savedAt === "number") {
-      if (!drafts.some((d) => d.id === LEGACY_ID)) {
-        drafts.push({ id: LEGACY_ID, reflection: legacy.reflection, song: legacy.song ?? null, savedAt: legacy.savedAt });
       }
     }
   } catch {}
@@ -398,18 +390,12 @@ function serial<T>(op: () => Promise<T>): Promise<T> {
 }
 
 async function readDrafts(userId: string): Promise<CaptureDraft[]> {
-  const [raw, legacyRaw] = await Promise.all([
-    AsyncStorage.getItem(key(userId)),
-    AsyncStorage.getItem(legacyKey(userId)),
-  ]);
-  return parseStoredDrafts(raw, legacyRaw);
+  return parseStoredDrafts(await AsyncStorage.getItem(key(userId)));
 }
 
 async function writeDrafts(userId: string, drafts: CaptureDraft[]): Promise<void> {
   if (drafts.length) await AsyncStorage.setItem(key(userId), JSON.stringify(drafts));
   else await AsyncStorage.removeItem(key(userId));
-  // Folded into the list by readDrafts, so the old key can go.
-  await AsyncStorage.removeItem(legacyKey(userId));
   // Kept photo copies of drafts that have gone, or of photos taken off one,
   // and voice takes no draft points at any more.
   pruneDraftFiles(userId, keptFileNames(drafts, userId));
@@ -509,7 +495,6 @@ export function clearCaptureDraft(userId: string): Promise<void> {
   return serial(async () => {
     try {
       await AsyncStorage.removeItem(key(userId));
-      await AsyncStorage.removeItem(legacyKey(userId));
     } catch {}
     deleteDraftFiles(userId);
     deleteVoiceFiles(userId);

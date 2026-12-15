@@ -7,6 +7,8 @@
 // Pure (no I/O); the screen fetches with YEAR_REVIEW_COLUMNS and renders.
 // Tested in lib/__tests__/yearInReview.test.ts.
 
+import { formatDate } from "@/lib/formatDate";
+
 /** The fields the story reads; a Moment from YEAR_REVIEW_COLUMNS satisfies it. */
 export interface ReviewMoment {
   id: string;
@@ -249,7 +251,7 @@ export function timesWord(n: number): string {
 /** "2026-10" → "October". */
 export function monthName(monthKey: string): string {
   const [y, m] = monthKey.split("-").map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long" });
+  return formatDate(new Date(y, m - 1, 1), { month: "long" });
 }
 
 // ── Artwork layout ────────────────────────────────────────────────────────────

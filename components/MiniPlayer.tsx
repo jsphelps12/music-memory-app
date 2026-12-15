@@ -6,7 +6,7 @@ import { Icon } from "@/components/Icon";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useTheme } from "@/hooks/useTheme";
 import { useArtLightStrength } from "@/hooks/useArtLightStrength";
-import { formatTime } from "@/lib/formatTime";
+import { songTime } from "@/lib/formatDate";
 import { artworkUrlAtSize } from "@/lib/itunes";
 import { Theme } from "@/constants/theme";
 
@@ -110,7 +110,7 @@ export function MiniPlayer() {
       </View>
       {playbackDuration > 0 && (
         <View style={styles.scrubRow}>
-          <Text style={styles.time}>{formatTime(playbackTime)}</Text>
+          <Text style={styles.time}>{songTime(playbackTime * 1000)}</Text>
           <View
             style={styles.trackWrapper}
             onLayout={(e) => { barWidthRef.current = e.nativeEvent.layout.width; }}
@@ -120,7 +120,7 @@ export function MiniPlayer() {
               <View style={[styles.fill, { width: `${fillPct}%` }]} />
             </View>
           </View>
-          <Text style={styles.time}>{formatTime(playbackDuration)}</Text>
+          <Text style={styles.time}>{songTime(playbackDuration * 1000)}</Text>
         </View>
       )}
     </View>

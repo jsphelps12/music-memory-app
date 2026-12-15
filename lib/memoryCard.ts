@@ -3,6 +3,8 @@
 // full-screen card on night with the song already playing. Pure helpers;
 // tested in lib/__tests__/memoryCard.test.ts.
 
+import { dayLong } from "@/lib/formatDate";
+
 /**
  * "5 years ago today" when the moment's month and day are today's, otherwise
  * "5 years ago" (opened from a notification the day after, say), and
@@ -24,5 +26,5 @@ export function fullDateLabel(momentDate: string | null): string | null {
   if (!momentDate) return null;
   const [y, m, d] = momentDate.slice(0, 10).split("-").map(Number);
   if (!y || !m || !d) return null;
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  return dayLong(new Date(y, m - 1, d));
 }

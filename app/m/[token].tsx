@@ -32,6 +32,7 @@ import {
   openSharedMoment,
   SharedMomentView,
 } from "@/lib/sharedMomentLink";
+import { dayLong, parseDay } from "@/lib/formatDate";
 
 type ScreenState = "loading" | "not_found" | "error" | "ready";
 
@@ -142,11 +143,7 @@ export default function SharedMomentLinkScreen() {
     const parts: string[] = [];
     if (dateStr) {
       parts.push(
-        new Date(dateStr + "T00:00:00").toLocaleDateString("en-US", {
-          month: "long",
-          day: "numeric",
-          year: "numeric",
-        })
+        dayLong(parseDay(dateStr))
       );
     }
     if (location) parts.push(location);

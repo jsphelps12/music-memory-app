@@ -20,7 +20,8 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 vi.mock("../outboxFiles", () => ({}));
 vi.mock("expo-crypto", () => ({ randomUUID: () => "id" }));
 
-const { SIGN_OUT_KEYS, SIGN_OUT_PREFIXES, clearSignOutKeys, isSignOutKey } = await import("../signOutKeys");
+const { SIGN_OUT_KEYS, SIGN_OUT_PREFIXES, PER_ACCOUNT_PREFIXES, clearSignOutKeys, isSignOutKey, signOutKeysToRemove } =
+  await import("../signOutKeys");
 
 /** Files whose device-local records aren't keyed by user id. */
 const OWNERS = [
@@ -29,7 +30,6 @@ const OWNERS = [
   "lib/lastWeekSnapshots.ts",
   "lib/photoAnalysisStore.ts",
   "lib/nudgeQuestionStore.ts",
-  "lib/captureHint.ts",
   "hooks/useDeepLinkHandler.ts",
 ];
 
@@ -58,6 +58,9 @@ describe("SIGN_OUT_KEYS", () => {
     expect(isSignOutKey("frombefore_picks_v5_user-1")).toBe(true);
     expect(isSignOutKey("frombefore_dismissed_v2_user-2")).toBe(true);
     expect(isSignOutKey("lastweek_playcounts_v2:2026-11-16")).toBe(true);
+    expect(isSignOutKey("captureDraft:user-1")).toBe(true);
+    // Today's drafts are cleared by clearCaptureDraft, not by prefix.
+    expect(isSignOutKey("captureDrafts:user-1")).toBe(false);
     expect(isSignOutKey("app_lock_enabled")).toBe(false);
     expect(isSignOutKey("first_moment_saved_user-1")).toBe(false);
   });
@@ -101,6 +104,21 @@ describe("SIGN_OUT_KEYS", () => {
     expect(isSignOutKey("pending_share_token")).toBe(true);
   });
 
+  it("every per-account prefix is a sign-out prefix", () => {
+    for (const p of PER_ACCOUNT_PREFIXES) expect(SIGN_OUT_PREFIXES).toContain(p);
+  });
+
+  it("signOutKeysToRemove: a sign-out takes every listed and prefixed key", () => {
+    const all = ["capture_outbox_v1_u1", "pending_share_token", "app_lock_enabled", "photo_analysis_v1"];
+    const removed = signOutKeysToRemove(all);
+    expect(removed).toEqual(expect.arrayContaining(["capture_outbox_v1_u1", "pending_share_token", "photo_analysis_v1"]));
+    expect(removed).not.toContain("app_lock_enabled");
+    const lost = signOutKeysToRemove(all, { sessionLost: true });
+    expect(lost).toContain("photo_analysis_v1");
+    expect(lost).not.toContain("capture_outbox_v1_u1");
+    expect(lost).not.toContain("pending_share_token");
+  });
+
   it("has no duplicates", () => {
     expect(new Set(SIGN_OUT_KEYS).size).toBe(SIGN_OUT_KEYS.length);
   });
@@ -121,6 +139,25 @@ describe("clearSignOutKeys", () => {
     expect(storage.map.has("lastweek_playcounts_v2:2026-11-16")).toBe(false);
     expect(storage.map.get("app_lock_enabled")).toBe("1");
     expect(storage.map.get("has_launched")).toBe("true");
+  });
+
+  it("a lost session keeps per-account records and parked links", async () => {
+    for (const key of SIGN_OUT_KEYS) storage.seed(key, "x");
+    storage.seed("capture_outbox_v1_u1", "[]");
+    storage.seed("frombefore_picks_v5_u1", "x");
+    storage.seed("widget_words_v1_u1", "x");
+    storage.seed("lastweek_playcounts_v2:2026-11-16", "x");
+    await clearSignOutKeys({ sessionLost: true });
+    // The outbox survives a token expiry; so does anything named for the user.
+    expect(storage.map.has("capture_outbox_v1_u1")).toBe(true);
+    expect(storage.map.has("frombefore_picks_v5_u1")).toBe(true);
+    expect(storage.map.has("widget_words_v1_u1")).toBe(true);
+    expect(storage.map.has("pending_invite_code")).toBe(true);
+    // Device-wide records go, the old device-wide From before keys included.
+    expect(storage.map.has("photo_analysis_v1")).toBe(false);
+    expect(storage.map.has("nudge_questions_v1")).toBe(false);
+    expect(storage.map.has("frombefore_picks_v4")).toBe(false);
+    expect(storage.map.has("lastweek_playcounts_v2:2026-11-16")).toBe(false);
   });
 
   it("never throws", async () => {

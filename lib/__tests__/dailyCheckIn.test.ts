@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@react-native-async-storage/async-storage", () => ({ default: {} }));
 vi.mock("expo-notifications", () => ({ SchedulableTriggerInputTypes: { DATE: "date" } }));
+// Permission reads are native; these suites test the pure rules.
+vi.mock("@/lib/permissions", () => ({}));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
 
 import {

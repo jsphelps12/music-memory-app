@@ -2,6 +2,7 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import Constants from "expo-constants";
 import { supabase } from "@/lib/supabase";
+import { notificationAccess, requestNotificationAccess } from "@/lib/permissions";
 
 const MILESTONE_COUNTS = [25, 50, 100, 250, 500, 1000];
 
@@ -29,14 +30,10 @@ export async function registerForPushNotifications(
   userId: string,
   { mayAsk = true }: { mayAsk?: boolean } = {}
 ): Promise<void> {
-  const { status: existingStatus } = await Notifications.getPermissionsAsync();
-  const step = pushRegistrationStep(existingStatus, mayAsk);
+  const step = pushRegistrationStep(await notificationAccess(), mayAsk);
   if (step === "skip") return;
 
-  if (step === "ask") {
-    const { status } = await Notifications.requestPermissionsAsync();
-    if (status !== "granted") return;
-  }
+  if (step === "ask" && (await requestNotificationAccess()) !== "granted") return;
 
   if (Platform.OS === "android") {
     await Notifications.setNotificationChannelAsync("default", {

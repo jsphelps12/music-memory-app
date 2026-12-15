@@ -1,6 +1,5 @@
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
-import { isMissingRpcError } from "@/lib/sharedMomentLink";
 import type { Moment } from "@/types";
 
 /**
@@ -61,8 +60,7 @@ export function mapMomentView(row: any, viewerId: string | null | undefined): Mo
  * `own` is what the screen already knows: a moment it has on hand that is the
  * viewer's own is re-read from the table as before. Anything else goes
  * through `get_moment_view`, which returns the owner's full row to the owner
- * too. On a server without that RPC yet (an OTA ahead of the migration) it
- * falls back to the table read, shaped on the device.
+ * too.
  */
 export async function fetchMomentForViewer(
   id: string,
@@ -71,11 +69,9 @@ export async function fetchMomentForViewer(
 ): Promise<Moment | null> {
   if (!own) {
     const { data, error } = await supabase.rpc("get_moment_view", { p_moment_id: id });
-    if (!error) {
-      const row = Array.isArray(data) ? data[0] : data;
-      return row ? mapMomentView(row, viewerId) : null;
-    }
-    if (!isMissingRpcError(error)) throw error;
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    return row ? mapMomentView(row, viewerId) : null;
   }
 
   const { data, error } = await supabase.from("moments").select("*").eq("id", id).maybeSingle();

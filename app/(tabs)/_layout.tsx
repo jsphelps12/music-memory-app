@@ -5,7 +5,7 @@ import { NativeTabs } from "expo-router/native-tabs";
 import { MiniPlayer } from "@/components/MiniPlayer";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
-import { usePlayer } from "@/contexts/PlayerContext";
+import { usePlayerControls } from "@/contexts/PlayerContext";
 import { useTheme } from "@/hooks/useTheme";
 import { fetchPendingAlbumInviteCount, fetchSharedAlbumActivity } from "@/lib/albums";
 import { MiniPlayerAccessory } from "@/components/MiniPlayerAccessory";
@@ -36,7 +36,9 @@ const CLASSIC_TAB_BAR = 49;
 export default function TabLayout() {
   const theme = useTheme();
   const { user } = useAuth();
-  const { currentSong } = usePlayer();
+  // Controls only: the progress context changes every playback tick, and
+  // re-rendering the whole tab tree with it cost every tab a render per tick.
+  const { currentSong } = usePlayerControls();
   const { data: albumsBadge = 0 } = useQuery({
     queryKey: ["collectionsBadge", user?.id],
     queryFn: () => fetchAlbumsBadgeCount(user!.id),

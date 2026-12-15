@@ -5,12 +5,10 @@ import {
   AudioModule,
   AudioQuality,
   IOSOutputFormat,
-  setAudioModeAsync,
-  setIsAudioActiveAsync,
   useAudioRecorder,
-  type AudioMode,
   type RecordingOptions,
 } from "expo-audio";
+import { applyRecordingMode, restoreAppAudioMode } from "@/lib/audioMode";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/Button";
 import { VoiceProgress } from "@/components/VoiceProgress";
@@ -36,39 +34,6 @@ const VOICE_RECORDING: RecordingOptions = {
   web: { mimeType: "audio/mp4", bitsPerSecond: 64000 },
 };
 
-/**
- * Recording pauses other apps' music (Josh, 2026-11-26): "doNotMix" takes
- * the audio session for itself, so Music or Spotify playing when you tap
- * Record stops instead of being recorded under your voice.
- */
-const RECORDING_MODE: Partial<AudioMode> = { allowsRecording: true, playsInSilentMode: true, interruptionMode: "doNotMix" };
-
-/**
- * The app's own playback mode, the one PlayerContext sets at launch
- * (`{ playsInSilentMode: true }`: playback, mixing with others, not
- * recording). Keep the two the same.
- */
-const APP_PLAYBACK_MODE: Partial<AudioMode> = { playsInSilentMode: true };
-
-/**
- * Back to the app's playback mode after recording. The session is let go
- * first while it's still "doNotMix", which tells iOS to let the music that
- * recording paused carry on (notify others on deactivation); then the
- * playback mode goes back (while recording is allowed iOS plays through the
- * earpiece) and audio is switched on again, so the next play isn't ignored.
- * Each step is best effort and the last always runs.
- */
-async function restorePlaybackMode() {
-  try {
-    await setIsAudioActiveAsync(false);
-  } catch {}
-  try {
-    await setAudioModeAsync(APP_PLAYBACK_MODE);
-  } catch {}
-  try {
-    await setIsAudioActiveAsync(true);
-  } catch {}
-}
 
 type Phase = "idle" | "starting" | "recording" | "stopping" | "denied";
 
@@ -173,7 +138,7 @@ function VoiceRecorder({
     try {
       await recorder.stop();
     } catch {}
-    await restorePlaybackMode();
+    await restoreAppAudioMode();
     const recorded = recorder.uri;
     const abandoned = () => takeSession.current !== sessionRef.current;
     if (abandoned()) {
@@ -229,12 +194,12 @@ function VoiceRecorder({
     setRecorderState({ isRecording: false, durationMillis: 0 });
     let started = false;
     try {
-      await setAudioModeAsync(RECORDING_MODE);
+      await applyRecordingMode();
       await recorder.prepareToRecordAsync();
       recorder.record();
       started = true;
     } catch (e) {
-      await restorePlaybackMode();
+      await restoreAppAudioMode();
       setError(friendlyError(e));
     }
     setPhaseNow(started ? "recording" : "idle");
@@ -333,7 +298,7 @@ function VoiceRecorder({
   // and the audio session must not stay in recording mode.
   useEffect(
     () => () => {
-      if (takeInProgress(phaseRef.current)) void restorePlaybackMode();
+      if (takeInProgress(phaseRef.current)) void restoreAppAudioMode();
     },
     []
   );

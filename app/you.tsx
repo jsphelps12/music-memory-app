@@ -35,6 +35,7 @@ import { PhotoViewer } from "@/components/PhotoViewer";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useListeningService } from "@/hooks/useListeningService";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { LISTENING_SERVICES, SPOTIFY_SIGN_IN, listeningServiceLabel, type ListeningService } from "@/lib/listeningService";
 import type { ProviderSwitchResult } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
@@ -47,6 +48,7 @@ import { fetchBrowseMetadata } from "@/lib/browse";
 import { eligibleReviewYears } from "@/lib/yearInReview";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
+import { monthName, monthYear } from "@/lib/formatDate";
 
 // You (2026-11-20): a pushed screen, opened from the avatar on the Journal
 // header. A quiet header, your years, friends and the music service. What
@@ -137,14 +139,12 @@ export default function YouScreen() {
 
   // Pull-to-refresh is an explicit ask, so it bypasses the cooldown — but it
   // still stamps it, so the focus effect doesn't repeat the work moments later.
-  const [refreshing, setRefreshing] = useState(false);
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
+  const refreshAll = useCallback(() => {
     lastProfileRefresh.current = Date.now();
     refreshProfile();
-    await refetchSummary();
-    setRefreshing(false);
+    return refetchSummary();
   }, [refreshProfile, refetchSummary]);
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refreshAll);
 
   const avatarUri = profile?.avatarUrl ? getPublicPhotoUrl(profile.avatarUrl) : null;
   // URL currently shown in the full-screen viewer; null = closed.
@@ -248,12 +248,8 @@ export default function YouScreen() {
 
   const displayName = profile?.displayName || null;
   const initial = (displayName ?? user?.email ?? "?").charAt(0).toUpperCase();
-  const since = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString("en-US", {
-        month: "long",
-        ...(new Date(user.created_at).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
-      })
-    : null;
+  const joined = user?.created_at ? new Date(user.created_at) : null;
+  const since = joined ? (joined.getFullYear() !== new Date().getFullYear() ? monthYear(joined) : monthName(joined)) : null;
   const entryCount = summary.data?.entryCount;
   // The count lives in the stats row now; the subtitle just says since when.
   const subtitle =

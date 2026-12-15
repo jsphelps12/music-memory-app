@@ -11,7 +11,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as MediaLibrary from "expo-media-library/legacy";
 import { supabase } from "@/lib/supabase";
 import { keepInterestingCached } from "@/lib/photoAnalysisStore";
-import { itunesTrackToSong, type ItunesTrack } from "@/lib/itunes";
+import { lookupItunesSongs } from "@/lib/itunes";
+import { isBoolean, isNumber, isRecord, isString, isStringArray, orNull, readJson, writeJson } from "@/lib/jsonStore";
 import { dayKey } from "@/lib/libraryMoments";
 import { getLibrary } from "@/lib/libraryCache";
 import { countsFromLibrary, createSnapshotStore } from "@/lib/lastWeekSnapshots";
@@ -31,6 +32,7 @@ import {
   type WeekSong,
 } from "@/lib/lastWeek";
 import { getRecentlyPlayed, libraryAccessStatus, requestLibraryAccess } from "@/modules/now-playing";
+import { combineAccess, photosAccess, requestPhotosAccess, toAccess, type Access } from "@/lib/permissions";
 import type { Song } from "@/types";
 
 const STREAMED_KEY = "lastweek_streamed_v1";
@@ -65,21 +67,6 @@ const snapshots = createSnapshotStore(AsyncStorage);
 
 // ── Small stored flags ─────────────────────────────────────────────────────
 
-async function readJson<T>(key: string, fallback: T): Promise<T> {
-  try {
-    const raw = await AsyncStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-async function writeJson(key: string, value: unknown): Promise<void> {
-  try {
-    await AsyncStorage.setItem(key, JSON.stringify(value));
-  } catch {}
-}
-
 export async function dismissWeek(week: WeekRange): Promise<void> {
   await writeJson(DISMISSED_KEY, week.key);
 }
@@ -94,7 +81,7 @@ export async function dismissAccessAsk(): Promise<void> {
 
 /** Whether create offers that day's photos (on unless switched off). */
 export async function suggestDayPhotos(): Promise<boolean> {
-  return (await readJson<boolean>(DAY_PHOTOS_KEY, true)) !== false;
+  return (await readJson(DAY_PHOTOS_KEY, true, isBoolean)) !== false;
 }
 
 export async function setSuggestDayPhotos(on: boolean): Promise<void> {
@@ -103,16 +90,16 @@ export async function setSuggestDayPhotos(on: boolean): Promise<void> {
 
 // ── Access ─────────────────────────────────────────────────────────────────
 
-/** Library or photos readable: show what we can. Never prompts. */
+/**
+ * Library or photos readable: show what we can (combineAccess "any"; From
+ * before needs both). Never prompts.
+ */
 export async function lastWeekAccess(): Promise<LastWeekAccess> {
-  const library = libraryAccessStatus();
-  let photos: string = "undetermined";
+  let photos: Access = "undetermined";
   try {
-    photos = (await MediaLibrary.getPermissionsAsync()).status;
+    photos = await photosAccess();
   } catch {}
-  if (library === "authorized" || photos === "granted") return "granted";
-  if (library === "notDetermined" || photos === "undetermined") return "undetermined";
-  return "denied";
+  return combineAccess([toAccess(libraryAccessStatus()), photos], "any");
 }
 
 /** The one-time ask: Apple Music library, then photos. */
@@ -121,8 +108,7 @@ export async function requestLastWeekAccess(): Promise<LastWeekAccess> {
     if (libraryAccessStatus() === "notDetermined") await requestLibraryAccess();
   } catch {}
   try {
-    const p = await MediaLibrary.getPermissionsAsync();
-    if (p.status === "undetermined") await MediaLibrary.requestPermissionsAsync();
+    if ((await photosAccess()) === "undetermined") await requestPhotosAccess();
   } catch {}
   return lastWeekAccess();
 }
@@ -136,13 +122,18 @@ interface StreamedLog {
   entries: Record<string, StreamedTrack>;
 }
 
+const EMPTY_LOG: StreamedLog = { lastList: null, entries: {} };
+
+const isStreamedLog = (v: unknown): v is StreamedLog =>
+  isRecord(v) && (v.lastList === null || isStringArray(v.lastList)) && isRecord(v.entries);
+
 /**
  * Called when the Journal comes into focus (throttled): records this week's
  * starting play counts the first time the app is opened in a week, and any
  * song new to Apple Music's recently played list since the last look.
  */
 export async function observeListening(now = Date.now()): Promise<void> {
-  const last = await readJson<number>(OBSERVED_AT_KEY, 0);
+  const last = await readJson(OBSERVED_AT_KEY, 0, isNumber);
   if (now - last < OBSERVE_EVERY_MS) return;
   await writeJson(OBSERVED_AT_KEY, now);
 
@@ -160,7 +151,7 @@ export async function observeListening(now = Date.now()): Promise<void> {
 
   const recent = await getRecentlyPlayed(50);
   if (recent.length === 0) return;
-  const log = await readJson<StreamedLog>(STREAMED_KEY, { lastList: null, entries: {} });
+  const log = await readJson(STREAMED_KEY, EMPTY_LOG, isStreamedLog);
   const ids = recent.map((r) => r.storeId);
   // The first look only sets a baseline: its songs could be from any time.
   if (log.lastList) {
@@ -186,8 +177,7 @@ export async function observeListening(now = Date.now()): Promise<void> {
  */
 export async function cameraPhotosChecked(from: number, to: number): Promise<{ photos: WeekPhoto[]; unanalyzed: string[] }> {
   try {
-    const perm = await MediaLibrary.getPermissionsAsync();
-    if (perm.status !== "granted") return { photos: [], unanalyzed: [] };
+    if ((await photosAccess()) !== "granted") return { photos: [], unanalyzed: [] };
     const page = await MediaLibrary.getAssetsAsync({
       mediaType: MediaLibrary.MediaType.photo,
       createdAfter: from,
@@ -235,20 +225,8 @@ export async function photoFileUri(photo: WeekPhoto, localOnly = false): Promise
 // ── Catalog and saved ──────────────────────────────────────────────────────
 
 /** Catalog songs (artwork, preview, duration) for store ids, in batches. */
-export async function lookupCatalog(storeIds: string[]): Promise<Record<string, Song>> {
-  const out: Record<string, Song> = {};
-  for (let i = 0; i < storeIds.length; i += 50) {
-    const batch = storeIds.slice(i, i + 50);
-    try {
-      const res = await fetch(`https://itunes.apple.com/lookup?id=${batch.join(",")}&entity=song`);
-      if (!res.ok) continue;
-      const json = await res.json();
-      for (const t of (json.results ?? []) as ItunesTrack[]) {
-        if (t.trackId && t.trackName) out[String(t.trackId)] = itunesTrackToSong(t);
-      }
-    } catch {}
-  }
-  return out;
+export function lookupCatalog(storeIds: string[]): Promise<Record<string, Song>> {
+  return lookupItunesSongs(storeIds);
 }
 
 /** The song create should open with, from the catalog or what the phone knows. */
@@ -348,9 +326,9 @@ export async function loadLastWeek(userId: string, now = Date.now()): Promise<La
   const week = lastWeekRange(now);
   const [access, askDismissed, dismissedWeek, seenWeek] = await Promise.all([
     lastWeekAccess(),
-    readJson<boolean>(ASK_DISMISSED_KEY, false),
-    readJson<string | null>(DISMISSED_KEY, null),
-    readJson<string | null>(SEEN_KEY, null),
+    readJson(ASK_DISMISSED_KEY, false, isBoolean),
+    readJson(DISMISSED_KEY, null, orNull(isString)),
+    readJson(SEEN_KEY, null, orNull(isString)),
   ]);
   const empty: LastWeekData = {
     week,
@@ -374,7 +352,7 @@ export async function loadLastWeek(userId: string, now = Date.now()): Promise<La
     snapshots.read(week.key),
     // The next week's start is this one's end.
     snapshots.read(dayKey(week.end)),
-    readJson<StreamedLog>(STREAMED_KEY, { lastList: null, entries: {} }),
+    readJson(STREAMED_KEY, EMPTY_LOG, isStreamedLog),
   ]);
 
   const songs = buildWeekSongs({
@@ -417,7 +395,7 @@ export async function refreshWeekPhotos(data: LastWeekData): Promise<LastWeekDat
 
 /** Whether `week` was dismissed from the Journal. */
 export async function isWeekDismissed(week: WeekRange): Promise<boolean> {
-  return (await readJson<string | null>(DISMISSED_KEY, null)) === week.key;
+  return (await readJson(DISMISSED_KEY, null, orNull(isString))) === week.key;
 }
 
 /**
@@ -433,7 +411,7 @@ export async function weekSoFarHasContent(now = Date.now()): Promise<boolean> {
     getLibrary(),
     cameraPhotosChecked(week.start, now),
     snapshots.read(week.key),
-    readJson<StreamedLog>(STREAMED_KEY, { lastList: null, entries: {} }),
+    readJson(STREAMED_KEY, EMPTY_LOG, isStreamedLog),
   ]);
   const songs = buildWeekSongs({
     week,

@@ -92,7 +92,7 @@ import { CreateAlbumSheet } from "@/components/CreateAlbumSheet";
 import { IconButton } from "@/components/IconButton";
 import { MomentActionMenu, MomentMenuButton, MenuAnchor, MomentMenuItem } from "@/components/MomentActionMenu";
 import { Icon } from "@/components/Icon";
-import { formatTime } from "@/lib/formatTime";
+import { formatDate, parseDay, songTime } from "@/lib/formatDate";
 import { runWhenIdle } from "@/lib/whenIdle";
 import { HeroPhotoCycle } from "@/components/HeroPhotoCycle";
 import { VoiceNoteRow } from "@/components/VoiceNoteRow";
@@ -118,10 +118,9 @@ const AMBIENT_HERO_HEIGHT = 360;
 const INK_GLASS = overImage.glass;
 const PAPER_ON_GLASS = overImage.text;
 
-/** A clip's length for its badge: "0:12", "1:05". */
+/** A clip's length for its badge: "0:12", "1:05", to the nearest second. */
 function clipLength(ms: number | undefined): string {
-  const total = Math.round((ms ?? 0) / 1000);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  return songTime(Math.round((ms ?? 0) / 1000) * 1000);
 }
 
 /** Where a touch at `x` on the progress bar seeks to, in seconds. */
@@ -1155,10 +1154,10 @@ function MomentPage({
   const formatWhen = (dateStr: string | null, timeOfDay: string | null, location: string | null) => {
     const parts: string[] = [];
     if (dateStr) {
-      const d = new Date(dateStr + "T00:00:00");
+      const d = parseDay(dateStr);
       const sameYear = d.getFullYear() === new Date().getFullYear();
       parts.push(
-        d.toLocaleDateString("en-US", {
+        formatDate(d, {
           weekday: "long",
           month: "short",
           day: "numeric",
@@ -1682,7 +1681,7 @@ function PlaybackProgress({
         </View>
       </GestureDetector>
       <Text style={styles.progressTime}>
-        {formatTime(playbackTime)} / {formatTime(playbackDuration)}
+        {songTime(playbackTime * 1000)} / {songTime(playbackDuration * 1000)}
       </Text>
     </>
   );

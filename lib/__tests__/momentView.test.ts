@@ -166,14 +166,10 @@ describe("fetchMomentForViewer", () => {
     });
   });
 
-  it("falls back to the table on a server without the view, shaped on the device", async () => {
+  it("a server without the view is an error, not a table read", async () => {
     sb.queueError({ message: "Could not find the function", code: "PGRST202" });
-    sb.queueData(ownerRow());
-    const m = await fetchMomentForViewer("m1", "friend", false);
-    expect(sb.queries.map((q) => q.table)).toEqual(["__rpc__", "moments"]);
-    expect(m?.people).toEqual([]);
-    expect(m?.locationLat).toBeNull();
-    expect(m?.shareToken).toBeNull();
+    await expect(fetchMomentForViewer("m1", "friend", false)).rejects.toMatchObject({ code: "PGRST202" });
+    expect(sb.queries.map((q) => q.table)).toEqual(["__rpc__"]);
   });
 });
 
@@ -198,18 +194,7 @@ describe("fetchSharedWithMe", () => {
     expect(items[0].moment.people).toEqual([]);
   });
 
-  it("falls back to the table embed on a server without it, shaped on the device", async () => {
-    sb.queueError({ message: "missing", code: "42883" });
-    sb.queueData([{ ...inboxRow, moments: ownerRow() }]);
-    sb.queueData([{ id: "owner", display_name: "Josh" }]);
-    const items = await fetchSharedWithMe("friend");
-    expect(sb.queries.map((q) => q.table)).toEqual(["__rpc__", "moment_shares", "profiles"]);
-    expect(items[0].moment.people).toEqual([]);
-    expect(items[0].moment.location).toBeNull();
-    expect(items[0].moment.contributorName).toBe("Josh");
-  });
-
-  it("throws other errors", async () => {
+  it("throws errors", async () => {
     sb.queueError({ message: "network request failed" });
     await expect(fetchSharedWithMe("friend")).rejects.toMatchObject({ message: "network request failed" });
   });

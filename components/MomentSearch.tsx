@@ -15,6 +15,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { setCachedMoment } from "@/lib/momentCache";
 import { BROWSE_SEARCH_STALE, SEARCH_DEBOUNCE_MS } from "@/lib/queryConfig";
+import { dayShort, parseDay } from "@/lib/formatDate";
 
 // Full-library moment search results. Lived inside the Browse tab until the
 // reflections reorg folded the archive into Reflections; extracted so the
@@ -145,7 +146,7 @@ export function MomentSearch({
           </View>
           {item.momentDate ? (
             <Text style={styles.date}>
-              {new Date(item.momentDate + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              {dayShort(parseDay(item.momentDate))}
             </Text>
           ) : null}
         </TouchableOpacity>

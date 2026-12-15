@@ -1,10 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { QueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
 import { MOMENT_CARD_COLUMNS } from "@/lib/momentColumns";
 import { fetchAllRows } from "@/lib/fetchAllRows";
-import { BROWSE_META_STALE } from "@/lib/queryConfig";
 import { isMissingColumnError } from "@/lib/optionalColumns";
 import { chunk, ID_BATCH_SIZE } from "@/lib/people";
 import type { Moment } from "@/types";
@@ -84,18 +82,6 @@ export async function writeBrowseCache(userId: string, data: BrowseMeta[]): Prom
     // After the data, so a write cut short leaves no timestamp (stale), never
     // a fresh timestamp on old data.
     await AsyncStorage.setItem(browseCacheAtKey(userId), String(Date.now()));
-  } catch {}
-}
-
-/**
- * Marks the disk copy stale, so the next launch refetches it. Runs when the
- * in-memory entry is invalidated (see watchBrowseMetaInvalidation): with no
- * screen observing it nothing refetches, and a relaunch would otherwise trust
- * the old copy for BROWSE_META_STALE.
- */
-export async function markBrowseCacheStale(userId: string): Promise<void> {
-  try {
-    await AsyncStorage.removeItem(browseCacheAtKey(userId));
   } catch {}
 }
 
@@ -184,47 +170,6 @@ async function persistIfSignedIn(userId: string, meta: BrowseMeta[]): Promise<vo
     const { data } = await supabase.auth.getSession();
     if (data.session?.user.id === userId) await writeBrowseCache(userId, meta);
   } catch {}
-}
-
-/**
- * Launch warm-up for `["browseMeta", userId]`: paints the disk copy at once,
- * then refetches only when that copy is older than BROWSE_META_STALE (or its
- * age is unknown). Saves keep it fresh through invalidation, so a launch soon
- * after the last fetch no longer pulls the whole library again.
- */
-export async function prefetchBrowseMeta(queryClient: QueryClient, userId: string): Promise<void> {
-  watchBrowseMetaInvalidation(queryClient, userId);
-  const cached = await readBrowseCacheEntry(userId);
-  // A fetch that landed while the disk was being read is newer: keep it.
-  if (cached && queryClient.getQueryData(["browseMeta", userId]) === undefined) {
-    // Stamped with when it was fetched, not now, so the staleness check below
-    // (and every screen's) judges its real age.
-    queryClient.setQueryData(["browseMeta", userId], cached.data, { updatedAt: cached.fetchedAt });
-  }
-  await queryClient.prefetchQuery({
-    queryKey: ["browseMeta", userId],
-    queryFn: () => fetchBrowseMetadata(userId),
-    staleTime: BROWSE_META_STALE,
-  });
-}
-
-let watching: { queryClient: QueryClient; userId: string; stop: () => void } | null = null;
-
-/**
- * Saves invalidate `["browseMeta", userId]` (lib/cacheInvalidation.ts). When
- * that happens, the disk copy is marked stale too, so a relaunch before any
- * screen refetched it doesn't paint the pre-save library as fresh. One watcher
- * at a time; calling again for the same user is a no-op.
- */
-export function watchBrowseMetaInvalidation(queryClient: QueryClient, userId: string): void {
-  if (watching && watching.queryClient === queryClient && watching.userId === userId) return;
-  watching?.stop();
-  const stop = queryClient.getQueryCache().subscribe((event) => {
-    if (event.type !== "updated" || event.action.type !== "invalidate") return;
-    const [name, keyUserId] = event.query.queryKey;
-    if (name === "browseMeta" && keyUserId === userId) void markBrowseCacheStale(userId);
-  });
-  watching = { queryClient, userId, stop };
 }
 
 /** Every row of a moment-card query, paged; `page` builds it for one range. */

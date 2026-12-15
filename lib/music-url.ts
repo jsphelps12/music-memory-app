@@ -1,6 +1,6 @@
 import { getProvider } from "@/lib/providers";
 import { libraryAccessStatus } from "@/modules/now-playing";
-import { searchItunes } from "@/lib/itunes";
+import { lookupItunesSong, searchItunes } from "@/lib/itunes";
 import { rankSongResults } from "@/lib/musicSearch";
 import type { Song, MusicProviderType } from "@/types";
 
@@ -59,32 +59,6 @@ export function parseMusicUrl(url: string): ParsedMusicUrl | null {
     }
 
     return null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Look up an Apple Music song by its iTunes/Apple Music ID.
- */
-async function lookupAppleMusicSong(id: string): Promise<Song | null> {
-  try {
-    const response = await fetch(`https://itunes.apple.com/lookup?id=${id}`);
-    const json = await response.json();
-    const result = json.results?.[0];
-    if (!result || !result.trackId) return null;
-
-    return {
-      id: String(result.trackId),
-      title: result.trackName ?? "",
-      artistName: result.artistName ?? "",
-      albumName: result.collectionName ?? "",
-      artworkUrl: result.artworkUrl100?.replace("100x100", "600x600") ?? "",
-      provider: "apple_music" as const,
-      appleMusicId: String(result.trackId),
-      spotifyId: null,
-      durationMs: result.trackTimeMillis ?? 0,
-    };
   } catch {
     return null;
   }
@@ -187,7 +161,7 @@ export async function lookupSongFromUrl(
   if (!parsed) return { song: null };
 
   if (parsed.service === "apple-music") {
-    const song = await lookupAppleMusicSong(parsed.id);
+    const song = await lookupItunesSong(parsed.id);
     return { song };
   }
 

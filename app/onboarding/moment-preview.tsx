@@ -4,7 +4,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppImage } from "@/components/AppImage";
 import { Icon } from "@/components/Icon";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
+import { createAudioPlayer, AudioPlayer } from "expo-audio";
+import { applyAppPlaybackMode } from "@/lib/audioMode";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
 import { getPublicPhotoUrl } from "@/lib/storage";
@@ -16,6 +17,7 @@ import { IconButton } from "@/components/IconButton";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { Moment } from "@/types";
+import { formatDate, parseDay } from "@/lib/formatDate";
 
 type ScreenState = "loading" | "error" | "ready";
 
@@ -85,7 +87,7 @@ export default function OnboardingMomentPreviewScreen() {
   useEffect(() => {
     if (!moment?.songPreviewUrl) return;
 
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    void applyAppPlaybackMode();
 
     try {
       const player = createAudioPlayer({ uri: moment.songPreviewUrl });
@@ -156,7 +158,7 @@ export default function OnboardingMomentPreviewScreen() {
   // line instead of a row of pills.
   const metaLine = [
     moment.momentDate
-      ? new Date(moment.momentDate).toLocaleDateString("en-US", { month: "short", year: "numeric" })
+      ? formatDate(parseDay(moment.momentDate), { month: "short", year: "numeric" })
       : null,
     ...moment.moods,
     moment.location || null,

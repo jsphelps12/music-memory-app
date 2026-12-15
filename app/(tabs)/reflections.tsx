@@ -67,6 +67,7 @@ import {
   REFLECTIONS_STALE,
   REFLECTIONS_RANDOM_STALE,
 } from "@/lib/queryConfig";
+import { monthDay, monthYear, parseDay } from "@/lib/formatDate";
 
 // Reflections reorg (2026-08): the archive (old Browse tab) merged INTO this
 // screen. Order is deliberate — resurfacing first, browsing second:
@@ -179,7 +180,7 @@ function deriveYearCounts(meta: BrowseMeta[]) {
   const counts: Record<number, number> = {};
   for (const m of meta) {
     if (m.momentDate) {
-      const y = new Date(m.momentDate + "T00:00:00").getFullYear();
+      const y = parseDay(m.momentDate).getFullYear();
       counts[y] = (counts[y] ?? 0) + 1;
     }
   }
@@ -316,11 +317,11 @@ export default function ReflectionsScreen() {
   }, [refreshToday]);
 
   const dateParams = useMemo(() => {
-    const now = new Date(todayKey + "T00:00:00");
+    const now = parseDay(todayKey);
     const month = pad(now.getMonth() + 1);
     const day = pad(now.getDate());
     const thisYear = now.getFullYear();
-    const todayLabel = now.toLocaleDateString("en-US", { month: "long", day: "numeric" });
+    const todayLabel = monthDay(now);
     const currentMonthKey = `${thisYear}-${month}`;
     const weekSeed = isoWeekSeed(now);
     return { month, day, thisYear, todayLabel, currentMonthKey, weekSeed };
@@ -399,7 +400,7 @@ export default function ReflectionsScreen() {
   // Year in review, featured December 1 – January 31 for a year with enough
   // moments (lib/yearInReview.ts). todayKey keeps it in step with the date.
   const featuredReview = useMemo(() => {
-    const year = featuredReviewYear(new Date(todayKey + "T00:00:00"));
+    const year = featuredReviewYear(parseDay(todayKey));
     if (year === null || !eligibleReviewYears(meta).includes(year)) return null;
     const inYear = meta.filter((m) => m.momentDate?.startsWith(String(year)));
     const artwork = [...new Set(inYear.map((m) => m.songArtworkUrl).filter(Boolean))];
@@ -407,7 +408,7 @@ export default function ReflectionsScreen() {
   }, [meta, todayKey]);
   const albumCounts = useMemo(() => deriveAlbumCounts(meta), [meta]);
   // A journal under a year old: what comes back here and when (lib/comingUp.ts).
-  const comingUp = useMemo(() => rediscoverComingUp(meta, new Date(todayKey + "T00:00:00")), [meta, todayKey]);
+  const comingUp = useMemo(() => rediscoverComingUp(meta, parseDay(todayKey)), [meta, todayKey]);
   const topArtists = useMemo(() => deriveTopArtists(meta), [meta]);
   const topPeopleNames = useMemo(() => topPeople(meta), [meta]);
 
@@ -425,10 +426,7 @@ export default function ReflectionsScreen() {
   const rewindLabel = useMemo(
     () =>
       rewindMonthKey
-        ? new Date(rewindMonthKey + "-01T00:00:00").toLocaleDateString("en-US", {
-            month: "long",
-            year: "numeric",
-          })
+        ? monthYear(parseDay(rewindMonthKey + "-01"))
         : null,
     [rewindMonthKey]
   );
@@ -449,7 +447,7 @@ export default function ReflectionsScreen() {
     enabled: !!user,
     staleTime: DEVICE_LIBRARY_STALE,
   });
-  const weekKey = useMemo(() => currentWeek(new Date(todayKey + "T00:00:00").getTime()).key, [todayKey]);
+  const weekKey = useMemo(() => currentWeek(parseDay(todayKey).getTime()).key, [todayKey]);
   const { data: fromBefore, refetch: refetchFromBefore } = useQuery({
     queryKey: ["fromBefore", user?.id, weekKey],
     queryFn: () => loadFromBefore(user!.id),
@@ -526,7 +524,7 @@ export default function ReflectionsScreen() {
       onThisDay
         .map((moment) => ({
           moment,
-          yearsAgo: thisYear - new Date(moment.momentDate! + "T00:00:00").getFullYear(),
+          yearsAgo: thisYear - parseDay(moment.momentDate!).getFullYear(),
         }))
         .sort((a, b) => b.yearsAgo - a.yearsAgo),
     [onThisDay, thisYear]

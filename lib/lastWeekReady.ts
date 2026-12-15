@@ -12,6 +12,7 @@
 import * as Notifications from "expo-notifications";
 import { currentWeek, RECAP_HOUR_SUNDAY } from "@/lib/lastWeek";
 import { isWeekDismissed, weekSoFarHasContent } from "@/lib/lastWeekData";
+import { notificationAccess } from "@/lib/permissions";
 import type { UserProfile } from "@/types";
 
 const ID = "last-week-ready";
@@ -56,10 +57,9 @@ export async function refreshLastWeekReady(
 
   const at = recapReminderAt(now);
   try {
-    const { status } = await Notifications.getPermissionsAsync();
     if (
       !at ||
-      status !== "granted" ||
+      (await notificationAccess()) !== "granted" ||
       (await isWeekDismissed(currentWeek(now.getTime()))) ||
       !(await weekSoFarHasContent(now.getTime()))
     ) {

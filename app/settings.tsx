@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
-import * as Notifications from "expo-notifications";
+import { notificationAccess } from "@/lib/permissions";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
 import { useRouter } from "expo-router";
@@ -40,6 +40,7 @@ import { Theme } from "@/constants/theme";
 import { friendlyError } from "@/lib/errors";
 import { friendInviteUrl } from "@/lib/momentShares";
 import { FEEDBACK_EMAIL, MAIL_UNAVAILABLE_TEXT, mailtoUrl, openMail } from "@/lib/mail";
+import { formatDate } from "@/lib/formatDate";
 
 /** Prototype screens (app/dev) open in development and the beta app only. */
 const DEV_TOOLS = __DEV__ || process.env.EXPO_PUBLIC_APP_ENV === "preview";
@@ -55,12 +56,7 @@ function versionLine(): string {
   const binary = `${Application.nativeApplicationVersion ?? "?"} (${Application.nativeBuildVersion ?? "?"})`;
   if (__DEV__) return `${binary} · development`;
   if (Updates.isEmbeddedLaunch || !Updates.createdAt) return `${binary} · built-in bundle`;
-  const when = Updates.createdAt.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const when = formatDate(Updates.createdAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return `${binary} · update ${when}`;
 }
 
@@ -119,10 +115,8 @@ export default function SettingsScreen() {
   // every focus and every return to the app (coming back from iOS Settings
   // isn't a focus change); it's a local call.
   const readPermission = useCallback(() => {
-    Notifications.getPermissionsAsync()
-      .then(({ status }) =>
-        setNotifPermission(status === "granted" ? "granted" : status === "denied" ? "denied" : "undetermined")
-      )
+    notificationAccess()
+      .then(setNotifPermission)
       .catch(() => {});
   }, []);
   useFocusEffect(readPermission);

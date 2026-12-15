@@ -8,6 +8,7 @@ import {
   NEEDS_PASSCODE_MESSAGE,
   needsDeviceCheck,
   parseLockSetting,
+  readLockSetting,
   shouldLockOnReturn,
 } from "../appLock";
 
@@ -38,6 +39,17 @@ describe("shouldLockOnReturn", () => {
 
   it("takes a custom grace period", () => {
     expect(shouldLockOnReturn(true, t0, t0 + 1, 0)).toBe(true);
+  });
+});
+
+describe("readLockSetting", () => {
+  it("reads the stored setting", async () => {
+    expect(await readLockSetting(Promise.resolve("1"))).toBe(true);
+    expect(await readLockSetting(Promise.resolve(null))).toBe(false);
+  });
+
+  it("fails closed: a read that failed counts as on", async () => {
+    expect(await readLockSetting(Promise.reject(new Error("disk")))).toBe(true);
   });
 });
 

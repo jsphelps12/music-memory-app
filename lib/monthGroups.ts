@@ -5,6 +5,8 @@
 // once per moment on every list change. Here the key comes from the date
 // string itself and each month's label is formatted once, then remembered.
 
+import { monthYear } from "@/lib/formatDate";
+
 /** Section title for moments without a moment date. */
 export const NO_DATE_TITLE = "No Date";
 
@@ -21,7 +23,7 @@ export function monthLabel(key: string): string {
   let label = labelCache.get(key);
   if (label === undefined) {
     const [y, m] = key.split("-").map(Number);
-    label = new Date(y, m - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    label = monthYear(new Date(y, m - 1, 1));
     labelCache.set(key, label);
   }
   return label;
