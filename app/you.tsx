@@ -35,6 +35,7 @@ import { PhotoViewer } from "@/components/PhotoViewer";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useListeningService } from "@/hooks/useListeningService";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { LISTENING_SERVICES, SPOTIFY_SIGN_IN, listeningServiceLabel, type ListeningService } from "@/lib/listeningService";
 import type { ProviderSwitchResult } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
@@ -138,14 +139,12 @@ export default function YouScreen() {
 
   // Pull-to-refresh is an explicit ask, so it bypasses the cooldown — but it
   // still stamps it, so the focus effect doesn't repeat the work moments later.
-  const [refreshing, setRefreshing] = useState(false);
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
+  const refreshAll = useCallback(() => {
     lastProfileRefresh.current = Date.now();
     refreshProfile();
-    await refetchSummary();
-    setRefreshing(false);
+    return refetchSummary();
   }, [refreshProfile, refetchSummary]);
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refreshAll);
 
   const avatarUri = profile?.avatarUrl ? getPublicPhotoUrl(profile.avatarUrl) : null;
   // URL currently shown in the full-screen viewer; null = closed.

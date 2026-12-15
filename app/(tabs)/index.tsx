@@ -100,6 +100,7 @@ import { useLastWeek } from "@/hooks/useLastWeek";
 import { useMemoryWidget } from "@/hooks/useMemoryWidget";
 import { lastWeekRowState } from "@/lib/lastWeek";
 import { useOutbox } from "@/hooks/useOutbox";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { OutboxCard } from "@/components/OutboxCard";
 import { removeOutboxItem, retryOutboxItem, type OutboxItem } from "@/lib/outbox";
 import { subscribeOutboxSaved } from "@/lib/outboxSaved";
@@ -181,7 +182,6 @@ export default function TimelineScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [moments, setMoments] = useState<Moment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState("");
@@ -725,11 +725,12 @@ export default function TimelineScreen() {
 
   // The calendar is refreshed by applyList once the new list lands: fetching
   // it alongside used the snapshot from before the refresh.
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await Promise.all([fetchMoments(false), refetchUnviewed()]);
-    setRefreshing(false);
-  }, [fetchMoments, refetchUnviewed]);
+  // Only a pull shows the spinner (hooks/usePullToRefresh).
+  const refreshAll = useCallback(
+    () => Promise.all([fetchMoments(false), refetchUnviewed()]),
+    [fetchMoments, refetchUnviewed]
+  );
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refreshAll);
 
   const allMoods = useMemo(
     () => [...MOODS, ...(profile?.customMoods ?? [])],
