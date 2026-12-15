@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import { StyleSheet, TouchableOpacity, type StyleProp, type ViewStyle } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 
@@ -10,8 +9,6 @@ import { Theme } from "@/constants/theme";
 
 interface Props {
   onPress: () => void;
-  /** Hold: a Medium haptic first, as the tab bar's + gives. */
-  onLongPress?: () => void;
   testID?: string;
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -27,7 +24,6 @@ interface Props {
  */
 export function CaptureButton({
   onPress,
-  onLongPress,
   testID,
   accessibilityLabel = "Capture a song",
   accessibilityHint,
@@ -42,15 +38,6 @@ export function CaptureButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
-      onLongPress={
-        onLongPress
-          ? () => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              onLongPress();
-            }
-          : undefined
-      }
-      delayLongPress={350}
       activeOpacity={0.85}
       style={[styles.capture, LIQUID_GLASS && styles.captureGlass, style]}
     >

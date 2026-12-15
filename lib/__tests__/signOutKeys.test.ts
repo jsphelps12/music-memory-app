@@ -29,7 +29,6 @@ const OWNERS = [
   "lib/lastWeekSnapshots.ts",
   "lib/photoAnalysisStore.ts",
   "lib/nudgeQuestionStore.ts",
-  "lib/captureHint.ts",
   "hooks/useDeepLinkHandler.ts",
 ];
 

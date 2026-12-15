@@ -42,7 +42,7 @@ export const SIGN_OUT_KEYS: readonly string[] = [
   "photo_analysis_v1",
   // lib/nudgeQuestionStore.ts
   "nudge_questions_v1",
-  // lib/captureHint.ts
+  // The retired "Hold + for more" hint (lib/captureHint.ts, removed 2026-12).
   "capture_hold_hint_v1",
   // hooks/useDeepLinkHandler.ts: links parked until someone signs in. Left
   // behind, the next account to sign in here would open the last one's
