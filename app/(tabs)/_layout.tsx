@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { Platform, View, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -7,6 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { usePlayerControls } from "@/contexts/PlayerContext";
 import { useTheme } from "@/hooks/useTheme";
+import type { Theme } from "@/constants/theme";
 import { fetchPendingAlbumInviteCount, fetchSharedAlbumActivity } from "@/lib/albums";
 import { MiniPlayerAccessory } from "@/components/MiniPlayerAccessory";
 import { useJournalSelecting } from "@/lib/journalSelecting";
@@ -38,6 +40,7 @@ const CLASSIC_TAB_BAR = Platform.OS === "android" ? 80 : 49;
 // are iOS only, and without it the Android bar has no icons.
 export default function TabLayout() {
   const theme = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const { user } = useAuth();
   // Controls only: the progress context changes every playback tick, and
   // re-rendering the whole tab tree with it cost every tab a render per tick.
@@ -124,6 +127,15 @@ export default function TabLayout() {
         <NativeTabs.Trigger.Label>Capture</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
+    {/* DESIGN.md's hairline above the tab bar. Android's Material bar has no
+        border of its own, so it's drawn on its top edge here; iOS's bar
+        draws its own (or none, in Liquid Glass). */}
+    {Platform.OS === "android" && !journalSelecting ? (
+      <View
+        pointerEvents="none"
+        style={[styles.androidBarRule, { bottom: insets.bottom + CLASSIC_TAB_BAR }]}
+      />
+    ) : null}
     {!HAS_ACCESSORY && currentSong ? (
       <View pointerEvents="box-none" style={[styles.classicPlayer, { bottom: insets.bottom + CLASSIC_TAB_BAR }]}>
         <MiniPlayer />
@@ -133,7 +145,16 @@ export default function TabLayout() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1 },
-  classicPlayer: { position: "absolute", left: 0, right: 0 },
-});
+function createStyles(theme: Theme) {
+  return StyleSheet.create({
+    root: { flex: 1 },
+    classicPlayer: { position: "absolute", left: 0, right: 0 },
+    androidBarRule: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: theme.colors.tabBarBorder,
+    },
+  });
+}
