@@ -89,6 +89,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       backgroundColor: "#FBF7F2",
     },
     package: "com.joshuaphelps.musicmemory",
+    // Firebase (FCM push), only when the build has the file: an EAS file
+    // variable, a different file for the preview and production
+    // environments, never committed. The fingerprint leaves this path out of
+    // the iOS hash (and hashes the file itself only for Android).
+    ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
   },
   web: {
     bundler: "metro",
