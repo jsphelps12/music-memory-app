@@ -5,6 +5,7 @@ import { Session, User } from "@supabase/supabase-js";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Sentry from "@sentry/react-native";
 import { supabase } from "@/lib/supabase";
+import { markPasswordRecovery } from "@/lib/passwordRecoveryState";
 import { posthog } from "@/lib/posthog";
 import { markStartup } from "@/lib/perf";
 import { CustomMoodDefinition, CustomPromptCategory, FavoriteArtist, FavoriteSong, MusicProviderType, UserProfile } from "@/types";
@@ -359,8 +360,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
       if (suppressAuth.current) return;
+      // A reset verified without our code exchange (lib/passwordRecovery.ts
+      // handles the emailed link's code itself): the gate still opens
+      // /set-password.
+      if (event === "PASSWORD_RECOVERY") markPasswordRecovery();
       // Who was signed in until now, before enterAccount moves on.
       const leavingUserId = cacheOwnerRef.current ?? undefined;
       enterAccount(session?.user?.id ?? null);

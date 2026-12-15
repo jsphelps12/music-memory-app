@@ -50,6 +50,9 @@ export const SIGN_OUT_KEYS: readonly string[] = [
   "pending_friend_token",
   "pending_share_token",
   "pending_gift_token",
+  // lib/passwordRecovery.ts: the address a reset was asked for here, until
+  // its link is used. Parked like the links: a signed-out launch keeps it.
+  "pending_password_reset",
 ];
 
 /** The parked links above: kept when a session is lost. */

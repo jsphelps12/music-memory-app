@@ -143,4 +143,42 @@ describe("friendlyError", () => {
       );
     });
   });
+
+  describe("password reset and password rules", () => {
+    it("words Supabase's minimum length with its number", () => {
+      expect(friendlyError(new Error("Password should be at least 8 characters."))).toBe(
+        "Use at least 8 characters for your password."
+      );
+    });
+
+    it("words the character-class and leaked-password rules", () => {
+      expect(
+        friendlyError(new Error("Password should contain at least one character of each: abc, ABC, 123"))
+      ).toBe("Choose a stronger password: mix in capitals, numbers and symbols.");
+      expect(
+        friendlyError(new Error("Password is known to be weak and easy to guess, please choose a different one."))
+      ).toBe("That password is too easy to guess. Choose a different one.");
+    });
+
+    it("says when the new password is the old one", () => {
+      expect(friendlyError(new Error("New password should be different from the old password."))).toBe(
+        "That's already your password. Choose a new one."
+      );
+    });
+
+    it("words the 60-second wait and the request limit", () => {
+      expect(
+        friendlyError(new Error("For security purposes, you can only request this after 42 seconds."))
+      ).toBe("Please wait a minute, then try again.");
+      expect(friendlyError(new Error("Request rate limit reached"))).toBe(
+        "Too many attempts. Please wait a few minutes and try again."
+      );
+    });
+
+    it("asks for a fresh sign-in when a password change needs one", () => {
+      expect(friendlyError(new Error("Password update requires reauthentication"))).toBe(
+        "For your security, sign out and back in, then change your password."
+      );
+    });
+  });
 });
