@@ -103,7 +103,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
   useEffect(() => {
     // MPMusicPlayerController only reflects Apple Music system player, and
     // someone who listens elsewhere isn't asked for Music access (1.5).
-    if (song || !suggestNowPlaying || preferredProvider !== 'apple_music' || !asksForMusicAccess(listening.service)) return;
+    if (song || !suggestNowPlaying || preferredProvider !== 'apple_music' || !listening.loaded || !asksForMusicAccess(listening.service)) return;
 
     let cancelled = false;
     const use = (nowPlaying: Song | null) => {
@@ -116,7 +116,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
       cancelled = true;
       subscription.remove();
     };
-  }, [song, suggestNowPlaying, preferredProvider, applyNowPlaying, listening.service]);
+  }, [song, suggestNowPlaying, preferredProvider, applyNowPlaying, listening.loaded, listening.service]);
 
   const handleIdentify = async () => {
     if (isShazaming) {

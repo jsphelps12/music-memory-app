@@ -637,6 +637,16 @@ The starred ones bring the app to you, which serves the north star:
   pickers masked, no console or network logs. They start only once
   recording is on in the PostHog project. Privacy policy updated; the App
   Store privacy label needs "Product Interaction" checked for it.
+  **OTA to build 24 (2026-12-09):** recordings are opt-in (Settings →
+  Privacy → "Share screen recordings", off by default, per account on the
+  device; `components/ReplayController.tsx`, `lib/replayConsent.ts`) and
+  pause behind the app lock; maps and Photos videos are wrapped in
+  `PostHogMaskView`; screen events name the route pattern, never the path
+  or its params (`lib/screenEvent.ts`); the native SDK no longer sends the
+  push token or its own notification taps. Playback, search, now-playing,
+  Spotify links and Your day never ask for Apple Music access before the
+  account's music service is read, and only Apple Music listeners (or
+  accounts that never answered) are asked.
 - **Next, in order:** build 24 from `native/1.5` and submit it with the new
   screenshots (Josh pulled 23 to swap them).
 

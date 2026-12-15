@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { usePostHog } from "posthog-react-native";
+import { PostHogMaskView, usePostHog } from "posthog-react-native";
 import {
   View,
   Text,
@@ -1512,6 +1512,8 @@ function MomentPage({
                   Linking.openURL(`maps://?q=${label}&ll=${moment.locationLat},${moment.locationLng}`);
                 }}
               >
+                {/* Screen recordings don't mask maps on their own (lib/posthog.ts). */}
+                <PostHogMaskView style={StyleSheet.absoluteFill} pointerEvents="none">
                 <MapView
                   style={StyleSheet.absoluteFill}
                   provider={PROVIDER_DEFAULT}
@@ -1532,6 +1534,7 @@ function MomentPage({
                     pinColor={theme.colors.accent}
                   />
                 </MapView>
+                </PostHogMaskView>
                 <View style={styles.miniMapHint}>
                   <Icon name="map-outline" size={12} color={theme.colors.text} />
                   <Text style={styles.miniMapHintText}>Open in Maps</Text>

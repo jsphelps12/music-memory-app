@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Modal, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from "react-native";
+import { PostHogMaskView } from "posthog-react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -696,6 +697,8 @@ function VideoPage({
         onLoad={onPosterLoaded}
       />
       {usable && load && Video ? (
+        // Screen recordings can't mask video frames on their own (lib/posthog.ts).
+        <PostHogMaskView style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]} pointerEvents="none">
         <Video
           key={player}
           localId={localId}
@@ -718,6 +721,7 @@ function VideoPage({
             if (active) onFailed();
           }}
         />
+        </PostHogMaskView>
       ) : null}
       {!ready && active ? (
         <View style={styles.videoNote} pointerEvents="none">

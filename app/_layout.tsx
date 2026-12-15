@@ -26,6 +26,7 @@ import {
 } from "@expo-google-fonts/dm-sans";
 import { Newsreader_400Regular, Newsreader_500Medium } from "@expo-google-fonts/newsreader";
 import { Stack, useRouter, useSegments, usePathname, useGlobalSearchParams } from "expo-router";
+import { screenEvent } from "@/lib/screenEvent";
 import * as SplashScreen from "expo-splash-screen";
 import { resolveAuthRoute, ROUTE_TABS } from "@/lib/authRouting";
 import { markStartup, reportStartup } from "@/lib/perf";
@@ -56,6 +57,7 @@ import { checkUpdateRequired } from "@/lib/minBuildGate";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { PlayerProvider } from "@/contexts/PlayerContext";
 import { AppLockProvider } from "@/contexts/AppLockContext";
+import { ReplayController } from "@/components/ReplayController";
 import { useDeepLinkHandler, PENDING_INVITE_CODE_KEY } from "@/hooks/useDeepLinkHandler";
 import { useShareIntentHandler } from "@/hooks/useShareIntentHandler";
 import { useOtaUpdate } from "@/hooks/useOtaUpdate";
@@ -320,6 +322,8 @@ function RootLayout() {
           <AuthProvider>
             <PlayerProvider>
               <AppLockProvider fontsLoaded={loaded}>
+                {/* Screen recordings: only with consent, never behind the lock. */}
+                <ReplayController />
                 {loaded ? <RootLayoutNav /> : null}
               </AppLockProvider>
             </PlayerProvider>
@@ -378,16 +382,22 @@ function RootLayoutNav() {
     checkUpdateRequired().then(setUpdateRequired).catch(() => {});
   }, []);
 
+  // Screen views name the route's pattern (/friend/[token]), never the path or
+  // its params, which carry link tokens, file paths and names (lib/screenEvent.ts).
   const pathname = usePathname();
   const params = useGlobalSearchParams();
+  const routeSegments = useSegments();
   const previousPathname = useRef<string | undefined>(undefined);
+  const previousScreen = useRef<string | null>(null);
 
   useEffect(() => {
     if (previousPathname.current !== pathname) {
-      posthog.screen(pathname, { previous_screen: previousPathname.current ?? null, ...params });
+      const { name, properties } = screenEvent(routeSegments, params);
+      posthog.screen(name, { previous_screen: previousScreen.current, ...properties });
       previousPathname.current = pathname;
+      previousScreen.current = name;
     }
-  }, [pathname, params]);
+  }, [pathname, params, routeSegments]);
 
   useEffect(() => {
     if (!user || !profile?.onboardingCompleted) return;

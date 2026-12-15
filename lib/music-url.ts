@@ -1,4 +1,5 @@
 import { getProvider } from "@/lib/providers";
+import { libraryAccessStatus } from "@/modules/now-playing";
 import { searchItunes } from "@/lib/itunes";
 import { rankSongResults } from "@/lib/musicSearch";
 import type { Song, MusicProviderType } from "@/types";
@@ -149,10 +150,15 @@ async function lookupSpotifyViaAppleMusic(spotifyId: string): Promise<SongLookup
 
     const query = artist ? `${title} ${artist}` : title;
     // MusicKit's catalog needs Music access, which only Apple Music listeners
-    // are asked for (1.5); the open iTunes catalog has the same songs and ids.
-    let results = await getProvider("apple_music")
-      .search(query)
-      .catch(() => [] as Song[]);
+    // are asked for (1.5), and a catalog request can ask for it on its own:
+    // use it only once access is allowed. The open iTunes catalog has the
+    // same songs and ids.
+    let results =
+      libraryAccessStatus() === "authorized"
+        ? await getProvider("apple_music")
+            .search(query)
+            .catch(() => [] as Song[])
+        : [];
     if (results.length === 0) results = rankSongResults(query, await searchItunes(query));
 
     if (results.length === 0) return { song: null };

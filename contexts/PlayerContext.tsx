@@ -12,8 +12,8 @@ import React, {
 import { AppState } from "react-native";
 import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
 import { getProvider } from "@/lib/providers";
-import { asksForMusicAccess } from "@/lib/listeningService";
-import { listeningServiceSnapshot } from "@/lib/listeningServiceStore";
+import { playbackMayAskForAccess } from "@/lib/listeningService";
+import { listeningServiceSnapshot, loadListeningService } from "@/lib/listeningServiceStore";
 import { libraryAccessStatus } from "@/modules/now-playing";
 import type { MusicProvider } from "@/lib/providers";
 import { Song } from "@/types";
@@ -188,12 +188,17 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // The same goes for Music access (1.5): only someone who listens on
     // Apple Music is asked for it. Anyone else plays full songs only if they
     // already allowed it, and otherwise hears the preview.
-    const listensOn = listeningServiceSnapshot().service;
+    // The answer is read at sign-in; a tap right after launch waits for it.
+    let answer = listeningServiceSnapshot();
+    if (answer.userId && !answer.loaded) {
+      await loadListeningService(answer.userId).catch(() => null);
+      answer = listeningServiceSnapshot();
+    }
     const authorized = await (song.provider === "spotify"
       ? provider.isAvailable()
-      : listensOn && !asksForMusicAccess(listensOn)
-        ? Promise.resolve(libraryAccessStatus() === "authorized")
-        : provider.authorize()
+      : playbackMayAskForAccess(answer)
+        ? provider.authorize()
+        : Promise.resolve(libraryAccessStatus() === "authorized")
     ).catch(() => false);
 
     if (gen !== playGenRef.current) return;

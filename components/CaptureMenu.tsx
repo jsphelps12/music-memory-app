@@ -23,14 +23,16 @@ import {
   type CatalogSearch,
 } from "@/lib/yourDay";
 import { isYourDayAvailable, pickYourDay } from "@/modules/journaling-suggestions";
+import { libraryAccessStatus } from "@/modules/now-playing";
 
 /**
  * Your day's song is matched in the Apple Music catalog, then the no-auth
- * iTunes search when Apple Music can't answer (not authorized, no
- * subscription), like the share extension's songs.
+ * iTunes search when Apple Music can't answer (no subscription), like the
+ * share extension's songs. The catalog only once Music access is allowed: a
+ * catalog request can ask for it, and only Apple Music listeners are asked.
  */
 const YOUR_DAY_SEARCHES: CatalogSearch[] = [
-  (query) => getProvider("apple_music").search(query),
+  (query) => (libraryAccessStatus() === "authorized" ? getProvider("apple_music").search(query) : Promise.resolve([])),
   (query) => searchItunes(query, 10),
 ];
 

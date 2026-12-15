@@ -6,6 +6,7 @@ import {
   isListeningService,
   openInLabel,
   openInUrl,
+  playbackMayAskForAccess,
 } from "../listeningService";
 
 const song = { title: "Lovely Day", artistName: "Bill Withers", appleMusicId: "391725492", spotifyId: "0bRXwKfigvpKZUurwqAlEh" };
@@ -58,5 +59,23 @@ describe("defaults and access", () => {
     expect(isListeningService("tidal")).toBe(true);
     expect(isListeningService("deezer")).toBe(false);
     expect(isListeningService(null)).toBe(false);
+  });
+});
+
+describe("playbackMayAskForAccess", () => {
+  it("never asks before the answer is read", () => {
+    expect(playbackMayAskForAccess({ loaded: false, service: null })).toBe(false);
+    expect(playbackMayAskForAccess({ loaded: false, service: "apple_music" })).toBe(false);
+  });
+
+  it("asks Apple Music listeners, and accounts that never answered", () => {
+    expect(playbackMayAskForAccess({ loaded: true, service: "apple_music" })).toBe(true);
+    expect(playbackMayAskForAccess({ loaded: true, service: null })).toBe(true);
+  });
+
+  it("never asks someone who listens elsewhere", () => {
+    for (const s of ["spotify", "youtube_music", "amazon_music", "tidal", "other"] as const) {
+      expect(playbackMayAskForAccess({ loaded: true, service: s })).toBe(false);
+    }
   });
 });

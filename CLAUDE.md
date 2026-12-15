@@ -15,7 +15,7 @@ Soundtracks — an iOS app for capturing and revisiting music-linked memories ("
 - **Auth**: Supabase Auth (email/password with PKCE flow, Apple Sign-In via native `expo-apple-authentication`)
 - **State**: React Context (AuthContext with profile state, PlayerContext)
 - **Builds**: EAS Build + Submit for TestFlight distribution; OTA via EAS Update (preview + production channels — see `docs/DEPLOY.md`)
-- **Monitoring**: Sentry (`EXPO_PUBLIC_APP_ENV` sets the environment tag), PostHog (events carry an `app_env` super property)
+- **Monitoring**: Sentry (`EXPO_PUBLIC_APP_ENV` sets the environment tag), PostHog (events carry an `app_env` super property). Screen recordings (1.5) only for someone who turned on Settings → Privacy → "Share screen recordings" (`lib/replayConsent.ts`), never behind the app lock; a view the SDK can't mask (a map, a video, anything drawn natively) goes inside `PostHogMaskView`. Screen events send the route pattern only (`lib/screenEvent.ts`), never params
 - **Tests**: Vitest (`npm test`) — pure-logic suites in `lib/__tests__/`
 
 ## Common Commands
