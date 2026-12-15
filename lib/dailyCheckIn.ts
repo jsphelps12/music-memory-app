@@ -200,6 +200,18 @@ export function clearCheckInData(userId: string): Promise<void> {
   });
 }
 
+/**
+ * The session ended without a sign-out (a token that expired, say): no
+ * reminder for a phone nobody is signed in to, but the settings stay, and
+ * signing back in plans them again (refreshCheckIns from app/_layout.tsx).
+ */
+export function cancelCheckIns(): Promise<void> {
+  return serial(async () => {
+    lastPlan = null;
+    await cancelAllCheckIns();
+  });
+}
+
 // ── Scheduling ──────────────────────────────────────────────────────────
 
 async function cancelAllCheckIns(): Promise<void> {
