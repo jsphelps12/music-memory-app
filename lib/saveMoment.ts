@@ -12,7 +12,7 @@ import { buildPhotoColumns, newPhotoUris, type EditedPhoto, type PhotoColumns } 
 import { refsColumn, type MediaRefs } from "@/lib/linkedMedia";
 import { cloudIdsFor } from "@/modules/now-playing";
 import { EMPTY_SONG_LOOKUP, songMetadataColumns, type SongLookup } from "@/lib/songMetadata";
-import { MOMENT_OPTIONAL_COLUMNS, writeWithOptionalColumns } from "@/lib/optionalColumns";
+import { writeMomentRow } from "@/lib/optionalColumns";
 import type { CaptureSource } from "@/lib/captureSource";
 import type { LocalVoice } from "@/lib/voice";
 import { deleteVoice, uploadVoice } from "@/lib/voiceStorage";
@@ -189,22 +189,18 @@ export async function saveMoment(input: SaveMomentInput): Promise<SaveMomentResu
   const {
     data: insertedRow,
     error: insertError,
-    droppedOptional,
-  } = await writeWithOptionalColumns<Record<string, any>>(
+    droppedCaptureSource,
+  } = await writeMomentRow<Record<string, any>>(
     {
       id,
       user_id: input.userId,
       ...momentRowFields(input, preview.albumName),
       song_preview_url: preview.previewUrl,
-      // Optional until 20261120120000_song_metadata.sql is applied: dropped
-      // and retried once if the database doesn't have them yet.
       ...songMetadataColumns(preview),
       capture_source: input.captureSource ?? null,
       photo_urls: uploaded.photoPaths,
       photo_thumbnails: uploaded.thumbnailPaths,
       media_refs: refsColumn(refs),
-      // Optional until 20261124120000_voice_entries.sql is applied, like the
-      // song metadata.
       ...voiceColumns(voicePath, input.voiceDurationMs),
       time_of_day: getTimeOfDay(),
       weather_temp_f: input.weatherResult?.tempF ?? null,
@@ -213,11 +209,10 @@ export async function saveMoment(input: SaveMomentInput): Promise<SaveMomentResu
       // for stranded build-7 binaries and takes its 'private' DB default here.
       // Privacy is the absence of grant rows, not this column.
     },
-    MOMENT_OPTIONAL_COLUMNS,
     (row) => supabase.from("moments").insert(row).select("*").single()
   );
-  if (droppedOptional) {
-    Sentry.addBreadcrumb({ category: "moment", message: "insert retried without song metadata columns", level: "warning" });
+  if (droppedCaptureSource) {
+    Sentry.addBreadcrumb({ category: "moment", message: "insert retried without capture_source", level: "warning" });
   }
 
   let inserted = insertedRow;
@@ -243,15 +238,10 @@ export async function saveMoment(input: SaveMomentInput): Promise<SaveMomentResu
   const secondaryFailures: string[] = [];
   const secondaryOps: Promise<void>[] = [];
 
-  // This attempt's recording isn't the one the row points at: nothing will
-  // ever read it. Either a retry of a save that had already landed (the row
-  // keeps the first attempt's recording, which is fine), or a database
-  // without the voice columns yet, so the insert dropped them and the person
-  // should know their voice wasn't kept.
-  if (voicePath && inserted?.voice_path !== voicePath) {
-    void deleteVoice([voicePath]);
-    if (!inserted?.voice_path) secondaryFailures.push("the voice recording couldn't be kept");
-  }
+  // This attempt's recording isn't the one the row points at (a retry of a
+  // save that had already landed keeps the first attempt's): nothing will
+  // ever read it.
+  if (voicePath && inserted?.voice_path !== voicePath) void deleteVoice([voicePath]);
 
   if (input.selectedAlbum) {
     secondaryOps.push(
@@ -362,7 +352,7 @@ export async function updateMoment(input: UpdateMomentInput): Promise<Moment> {
     throw e;
   }
 
-  const { data: updatedRow, error: updateError } = await writeWithOptionalColumns<Record<string, any>>(
+  const { data: updatedRow, error: updateError } = await writeMomentRow<Record<string, any>>(
     {
       ...momentRowFields(input, preview?.albumName ?? null),
       // A new song gets its own preview and details (null where the lookup
@@ -374,7 +364,6 @@ export async function updateMoment(input: UpdateMomentInput): Promise<Moment> {
       // Only when the recording changed: a plain edit never touches it.
       ...(input.voice !== undefined ? voiceColumns(newVoicePath, input.voice?.durationMs) : {}),
     },
-    MOMENT_OPTIONAL_COLUMNS,
     (row) => supabase.from("moments").update(row).eq("id", input.momentId).select("*").single()
   );
 
@@ -400,8 +389,7 @@ export async function updateMoment(input: UpdateMomentInput): Promise<Moment> {
   }
 
   // The recording: whichever of the new and the old the row no longer points
-  // at goes. A new one the row doesn't have was dropped with the optional
-  // columns (a database without them yet); the old one stays then.
+  // at goes (a new one the row doesn't have is unused; the old one stays then).
   if (input.voice !== undefined) {
     const storedVoice: string | null = updated?.voice_path ?? null;
     if (newVoicePath && storedVoice !== newVoicePath) {
