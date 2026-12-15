@@ -20,6 +20,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 
@@ -93,6 +94,10 @@ export function BottomSheet({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { height: screenHeight } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
+  // Android draws the sheet under the navigation bar (edge-to-edge), whose
+  // height depends on gesture vs button navigation: clear it, then a little.
+  const insets = useSafeAreaInsets();
+  const androidBottom = Platform.OS === "android" ? { paddingBottom: insets.bottom + theme.spacing.md } : null;
 
   // The Modal stays mounted through the closing animation, then unmounts.
   const [mounted, setMounted] = useState(visible);
@@ -175,7 +180,7 @@ export function BottomSheet({
       <Animated.View
         testID={testID}
         accessibilityViewIsModal
-        style={[styles.sheet, { minHeight, maxHeight }, sheetStyle]}
+        style={[styles.sheet, androidBottom, { minHeight, maxHeight }, sheetStyle]}
       >
         <GestureDetector gesture={panGesture}>
           <View>
@@ -233,7 +238,7 @@ function createStyles(theme: Theme) {
       backgroundColor: theme.colors.backgroundSecondary,
       borderTopLeftRadius: theme.radii.lg,
       borderTopRightRadius: theme.radii.lg,
-      paddingBottom: Platform.OS === "ios" ? 34 : 24,
+      paddingBottom: 34,
       // Clips content to the sheet (it used to spill past the edge while the
       // keyboard moved). The scrim, not a shadow, separates it from the page.
       overflow: "hidden",
