@@ -33,7 +33,7 @@ vi.mock("@/lib/storage", () => ({
   deleteMomentPhotos: mocks.deleteMomentPhotos,
 }));
 
-import { saveMoment, updateMoment, type UpdateMomentInput } from "../saveMoment";
+import { captureTime, saveMoment, timeOfDay, updateMoment, type UpdateMomentInput } from "../saveMoment";
 import { EMPTY_SONG_LOOKUP, type SongLookup } from "../songMetadata";
 import * as Sentry from "@sentry/react-native";
 
@@ -446,5 +446,36 @@ describe("who was there links", () => {
     const chain = linkQueries()[0].chain;
     expect(chain[0].method).toBe("delete");
     expect(chain.find((c) => c.method === "in")?.args).toEqual(["friend_id", ["f1"]]);
+  });
+});
+
+describe("when the moment was captured (a queued save flushing later)", () => {
+  it("labels the time of day", () => {
+    expect(timeOfDay(new Date(2026, 11, 14, 4, 59))).toBe("Late Night");
+    expect(timeOfDay(new Date(2026, 11, 14, 5, 0))).toBe("Morning");
+    expect(timeOfDay(new Date(2026, 11, 14, 12, 0))).toBe("Afternoon");
+    expect(timeOfDay(new Date(2026, 11, 14, 17, 0))).toBe("Evening");
+    expect(timeOfDay(new Date(2026, 11, 14, 21, 0))).toBe("Late Night");
+  });
+
+  it("takes a capture time only from the past", () => {
+    expect(captureTime(undefined, 10_000)).toBeNull();
+    expect(captureTime(5_000, 10_000)).toBe(5_000);
+    expect(captureTime(20_000, 10_000)).toBeNull();
+    expect(captureTime(Number.NaN, 10_000)).toBeNull();
+  });
+
+  it("an evening capture saved the next morning keeps its evening and its date", async () => {
+    const evening = new Date(2026, 11, 14, 19, 30).getTime();
+    sb.queueData(row());
+    await saveMoment({ ...base, photos: [], capturedAt: evening });
+    expect(writeOf("insert")).toMatchObject({ time_of_day: "Evening", created_at: new Date(evening).toISOString() });
+  });
+
+  it("a capture saved now leaves created_at to the database", async () => {
+    sb.queueData(row());
+    await saveMoment({ ...base, photos: [] });
+    expect(writeOf("insert")).not.toHaveProperty("created_at");
+    expect(writeOf("insert").time_of_day).toBe(timeOfDay(new Date()));
   });
 });

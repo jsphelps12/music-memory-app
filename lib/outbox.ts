@@ -24,7 +24,9 @@ import {
  * A failed try is remembered with what kind of failure it was:
  * - "offline": no connection. Tried again whenever a flush runs (the
  *   connection coming back, the app coming to the foreground); never counts
- *   toward giving up.
+ *   toward giving up. A timeout looks the same, but one that keeps timing
+ *   out with a connection would hold up everything queued behind it, so
+ *   from the TIMEOUTS_BEFORE_BACKOFF-th it counts as "server".
  * - "server": the server failed (a 5xx, a timeout inside the database).
  *   Tried again after a growing wait (30 s, 2 min, 10 min, then hourly).
  * - "rejected": the save was refused in a way retrying won't fix (a
@@ -64,10 +66,17 @@ export interface OutboxItem {
   /** The moment's id: every try saves under it. */
   id: string;
   userId: string;
+  /**
+   * When it was queued: capture queues straight after its own try, so this
+   * is when the moment was captured, and the save is dated from it (unless
+   * the input carries its own `capturedAt`).
+   */
   queuedAt: number;
   /** Tries that reached the server and failed. Offline tries don't count. */
   attempts: number;
   lastAttemptAt: number | null;
+  /** Tries that timed out (see failureForItem). Missing on items queued before it was kept. */
+  timeouts?: number;
   lastErrorKind?: OutboxErrorKind;
   /** A friendly reason for the last failure (lib/errors.ts), for a rejected item's row. */
   lastError?: string;
@@ -77,6 +86,8 @@ export interface OutboxItem {
 export interface OutboxFailure {
   kind: OutboxErrorKind;
   message?: string;
+  /** The request timed out (classified "offline" on its own). */
+  timeout?: boolean;
 }
 
 /** The wait after the 1st, 2nd, 3rd and every later server failure. */
@@ -85,6 +96,8 @@ export const RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000, 60 * 60_000] as
 export const OFFLINE_RETRY_MS = 30_000;
 /** Server failures before an item stops being retried and waits for the person. */
 export const GIVE_UP_AFTER = 8;
+/** Timeouts before another one counts as a server failure instead of "offline". */
+export const TIMEOUTS_BEFORE_BACKOFF = 3;
 
 const key = (userId: string) => `capture_outbox_v1_${userId}`;
 /** Every outbox key starts with this (lib/signOutKeys.ts). */
@@ -120,6 +133,9 @@ export function fromOutboxInput(item: OutboxItem, live: (stored: string) => stri
     ...(input as Omit<OutboxInput, "momentDate">),
     momentDate: typeof ms === "number" ? new Date(ms) : null,
     momentId: item.id,
+    // Dated from when it was captured, not when it finally saves: an evening
+    // moment that goes up the next morning still reads "Evening".
+    capturedAt: typeof input.capturedAt === "number" ? input.capturedAt : item.queuedAt,
   };
 }
 
@@ -219,11 +235,26 @@ export function withoutItem(items: readonly OutboxItem[], id: string): OutboxIte
   return items.filter((i) => i.id !== id);
 }
 
-/** An item after a failed try. */
+/**
+ * The failure as this item counts it. A timeout is classified "offline", which
+ * is retried on every flush, never gives up, and stops the run. That's right
+ * while the connection is down, but a request that keeps timing out with a
+ * connection (a large upload on a weak link, a hung server) would then hold
+ * up every moment queued behind it, forever. From the
+ * TIMEOUTS_BEFORE_BACKOFF-th timeout it counts as a server failure instead:
+ * backed off, moved past, and given up after GIVE_UP_AFTER like any other.
+ */
+export function failureForItem(item: Pick<OutboxItem, "timeouts">, failure: OutboxFailure): OutboxFailure {
+  if (!failure.timeout || failure.kind !== "offline") return failure;
+  return (item.timeouts ?? 0) + 1 >= TIMEOUTS_BEFORE_BACKOFF ? { ...failure, kind: "server" } : failure;
+}
+
+/** An item after a failed try (pass the failure through failureForItem first). */
 export function afterFailure(item: OutboxItem, failure: OutboxFailure, now: number): OutboxItem {
   const next: OutboxItem = { ...item, lastAttemptAt: now, lastErrorKind: failure.kind };
   if (failure.message) next.lastError = failure.message;
   else delete next.lastError;
+  if (failure.timeout) next.timeouts = (item.timeouts ?? 0) + 1;
   if (failure.kind === "server") {
     next.attempts = item.attempts + 1;
     if (next.attempts >= GIVE_UP_AFTER) next.lastErrorKind = "rejected";
@@ -236,6 +267,7 @@ export function afterRetryAsked(item: OutboxItem): OutboxItem {
   const next: OutboxItem = { ...item, attempts: 0, lastAttemptAt: null };
   delete next.lastError;
   delete next.lastErrorKind;
+  delete next.timeouts;
   return next;
 }
 
@@ -246,7 +278,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 /** A stored item, or null when it doesn't read right. The input is kept as stored. */
 function readItem(value: unknown): OutboxItem | null {
   if (!isObject(value)) return null;
-  const { id, userId, queuedAt, attempts, lastAttemptAt, lastErrorKind, lastError, input } = value;
+  const { id, userId, queuedAt, attempts, lastAttemptAt, timeouts, lastErrorKind, lastError, input } = value;
   if (typeof id !== "string" || typeof userId !== "string" || typeof queuedAt !== "number") return null;
   if (!isObject(input) || !isObject(input.song) || !Array.isArray(input.photos)) return null;
   const item: OutboxItem = {
@@ -261,6 +293,7 @@ function readItem(value: unknown): OutboxItem | null {
     item.lastErrorKind = lastErrorKind;
   }
   if (typeof lastError === "string") item.lastError = lastError;
+  if (typeof timeouts === "number" && timeouts > 0) item.timeouts = timeouts;
   return item;
 }
 
@@ -369,7 +402,7 @@ export function outboxCount(userId: string): Promise<number> {
   return serial(async () => (await readItems(userId)).length);
 }
 
-/** Records a failed try. */
+/** Records a failed try (the flush has already passed it through failureForItem). */
 export function recordOutboxFailure(userId: string, id: string, failure: OutboxFailure, now = Date.now()): Promise<void> {
   return serial(async () => {
     const items = await readItems(userId);
