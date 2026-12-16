@@ -41,9 +41,11 @@ export default function SignUpScreen() {
     setError("");
     setLoading(true);
     try {
-      await signUp(email.trim(), password);
+      const { needsConfirmation } = await signUp(email.trim(), password);
       posthog.capture("signed_up", { method: "email" });
-      router.replace("/(auth)/sign-in?registered=1");
+      // Signed in: the auth gate moves them on to onboarding. The banner is
+      // only for a project that requires email confirmation.
+      if (needsConfirmation) router.replace("/(auth)/sign-in?registered=1");
     } catch (e: any) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setError(friendlyError(e));

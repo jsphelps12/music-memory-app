@@ -687,6 +687,13 @@ The starred ones bring the app to you, which serves the north star:
 
 ## Where things stood (2026-11-20)
 
+- **Email sign-up lands signed in (2026-12-16):** prod auto-confirms emails,
+  but sign-up signed new users back out and told them to wait for a
+  confirmation link that was never sent; 4 of 13 email sign-ups since June
+  left there, unidentified in PostHog. Sign-up now keeps its session and goes
+  to onboarding like Apple (the banner stays only if confirmation is turned
+  on). JS-only, for an OTA to build 16 and 1.5.
+
 - **Fixes from the systems-design review (2026-12-15):** editing a shared
   moment (and Copy link) uploads full-size originals; delete cleans up from
   the deleted row; edits reach Journal rows past the first page; queued saves
