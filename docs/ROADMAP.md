@@ -552,7 +552,20 @@ The starred ones bring the app to you, which serves the north star:
   stock Camera reads, or the custom mark plus a short URL under it. Each
   code maps to the moment's existing share token.
 
-## Where things stand (2026-12-03)
+## Where things stand (2026-12-16)
+
+- **Released (2026-12-16):** 1.5.0 build 24 is live on the App Store and
+  `native/1.5` is merged into `main`; OTAs for build 24 come from `main`.
+  Its first OTA (`09aa61fa`, 2026-12-16) carried the systems-design fixes,
+  password reset / Change password, and sharing in from YouTube Music,
+  YouTube and `spotify.link`. Build 16 is frozen at OTA `0e5f8977`.
+- **Android:** phase A runs on the emulator (`android/phase-a`): theme and
+  dark mode, platform copy, back button, Now playing from any app through
+  Notification access (`modules/media-sessions`). Native theme config and
+  the splash fix are on `android/phase-a-config`. Not yet: Apple sign-in on
+  Android, shared photos, quiet-hours channel, Play/Firebase accounts.
+
+### Earlier (2026-12-03)
 
 - **Store:** 1.4.1 (build 16) live, OTAs from `main`. **1.5.0 build 21**
   (runtime `5f681df2…`) is on TestFlight and passed Josh's device checks,
@@ -673,6 +686,13 @@ The starred ones bring the app to you, which serves the north star:
   Audio Data → submission. EAS cloud builds return 2026-12-01.
 
 ## Where things stood (2026-11-20)
+
+- **Fixes from the systems-design review (2026-12-15):** editing a shared
+  moment (and Copy link) uploads full-size originals; delete cleans up from
+  the deleted row; edits reach Journal rows past the first page; queued saves
+  keep their capture time and report album failures; repeated timeouts back
+  off; app lock fails closed. On `native/1.5` (PRs 162/163, plus cleanup) and
+  ported to `main` for build 16. 1.5 (build 24) submitted for review 2026-12-15.
 
 - **Streak milestones retired (2026-12-04):** no streak pushes from
   `send-notifications`, the switch is gone from Notifications, and the
