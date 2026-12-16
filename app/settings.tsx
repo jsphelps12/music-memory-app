@@ -27,6 +27,7 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionLabel } from "@/components/SectionLabel";
 import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
+import { hasPasswordSignIn } from "@/lib/passwordReset";
 import { AppLockRow } from "@/components/AppLockRow";
 import { WidgetWordsRow } from "@/components/WidgetWordsRow";
 import { ReplayConsentRow } from "@/components/ReplayConsentRow";
@@ -209,6 +210,10 @@ export default function SettingsScreen() {
         <SectionLabel style={styles.groupLabel}>Account</SectionLabel>
         <View style={styles.list}>
           <ListRow label="Edit profile" onPress={() => router.push("/profile-edit")} />
+          {/* Email accounts only: an Apple-only account has no password. */}
+          {hasPasswordSignIn(user) ? (
+            <ListRow label="Change password" onPress={() => router.push("/set-password")} />
+          ) : null}
           <ListRow label="Invite a friend" onPress={handleInvite} last />
         </View>
 

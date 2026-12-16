@@ -5,6 +5,7 @@ import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { handleAuthDeepLink } from "@/lib/auth-linking";
+import { readPendingReset } from "@/lib/passwordRecovery";
 import { wasShareTokenOpened } from "@/lib/sharedMomentLink";
 import { parkedLinkAction } from "@/lib/systemPath";
 
@@ -160,13 +161,23 @@ export function useDeepLinkHandler() {
     // single-use code, so ~half of email confirmations showed a false "link
     // expired" error. An allowlist also keeps unrelated callbacks (e.g.
     // spotify-callback?code=) from being POSTed to Supabase's token endpoint.
-    const isAuthCallback =
-      /^soundtracks(-beta)?:\/\/(\?|$)/.test(url) ||
-      /^soundtracks(-beta)?:\/\/confirm\b/.test(url);
+    const isBareSchemeCallback = /^soundtracks(-beta)?:\/\/(\?|$)/.test(url);
+    const isAuthCallback = isBareSchemeCallback || /^soundtracks(-beta)?:\/\/confirm\b/.test(url);
     if (isAuthCallback) {
-      handleAuthDeepLink(url).catch(() => {});
+      // A reset link comes back here only in the β build (lib/passwordReset.ts);
+      // the exchange and the move to /set-password happen in
+      // lib/passwordRecovery.ts and the auth gate. ://confirm also opens the
+      // /confirm route, which shows its own failure (the exchange is shared).
+      const result = await handleAuthDeepLink(url);
+      if (!isBareSchemeCallback || user) return;
+      if (result.kind !== "failed" && result.kind !== "link_error") return;
+      // A reset link that failed has no screen of its own here: offer a new
+      // one. Other failed links (an old sign-up confirmation) stay quiet, as before.
+      if (await readPendingReset()) {
+        router.push({ pathname: "/(auth)/forgot-password", params: { expired: "1" } });
+      }
     }
-  }, [handleInviteCode, handleFriendToken, parkIfSignedOut, user, profile?.onboardingCompleted]);
+  }, [handleInviteCode, handleFriendToken, parkIfSignedOut, router, user, profile?.onboardingCompleted]);
 
   // Clipboard check — deferred deep link fallback for cold installs via web invite/friend/gift pages
   useEffect(() => {

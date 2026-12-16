@@ -31,6 +31,7 @@ const OWNERS = [
   "lib/photoAnalysisStore.ts",
   "lib/nudgeQuestionStore.ts",
   "hooks/useDeepLinkHandler.ts",
+  "lib/passwordRecovery.ts",
 ];
 
 /** Keys in those files that belong to the device, not the person. */

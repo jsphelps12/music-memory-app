@@ -36,8 +36,30 @@ export function friendlyError(err: unknown): string {
   if (lower.includes("user already registered")) {
     return "An account with this email already exists.";
   }
-  if (lower.includes("email rate limit exceeded")) {
+  if (lower.includes("email rate limit exceeded") || lower.includes("request rate limit reached")) {
     return "Too many attempts. Please wait a few minutes and try again.";
+  }
+  // Supabase's 60-second wait between emails to one address.
+  if (lower.includes("for security purposes, you can only request this after")) {
+    return "Please wait a minute, then try again.";
+  }
+  // Password rules (sign-up, a new or changed password). The server sets
+  // them; these only put them in plain words.
+  const minLength = lower.match(/password should be at least (\d+) characters/);
+  if (minLength) {
+    return `Use at least ${minLength[1]} characters for your password.`;
+  }
+  if (lower.includes("password should contain")) {
+    return "Choose a stronger password: mix in capitals, numbers and symbols.";
+  }
+  if (lower.includes("password is known to be weak") || lower.includes("weak password")) {
+    return "That password is too easy to guess. Choose a different one.";
+  }
+  if (lower.includes("should be different from the old password")) {
+    return "That's already your password. Choose a new one.";
+  }
+  if (lower.includes("reauthentication")) {
+    return "For your security, sign out and back in, then change your password.";
   }
 
   // Not found (PostgREST)

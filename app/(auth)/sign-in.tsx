@@ -10,7 +10,7 @@ import { AppImage } from "@/components/AppImage";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const ICON = require("@/assets/images/app-icon.png");
 import * as AppleAuthentication from "expo-apple-authentication";
-import { Link, useLocalSearchParams } from "expo-router";
+import { Link, router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
@@ -177,6 +177,17 @@ export default function SignInScreen() {
           style={styles.button}
         />
 
+        <Button
+          testID="signin-forgot"
+          label="Forgot password?"
+          variant="text"
+          tone="secondary"
+          align="center"
+          onPress={() =>
+            router.push({ pathname: "/(auth)/forgot-password", params: email.trim() ? { email: email.trim() } : {} })
+          }
+          style={styles.forgot}
+        />
 
         <Link href="/(auth)/sign-up" replace asChild>
           <TouchableOpacity style={styles.linkContainer}>
@@ -247,8 +258,11 @@ function createStyles(theme: Theme) {
     button: {
       marginTop: theme.spacing.xs,
     },
+    forgot: {
+      marginTop: theme.spacing.md,
+    },
     linkContainer: {
-      marginTop: theme.spacing["2xl"],
+      marginTop: theme.spacing.xl,
       alignItems: "center",
     },
     linkText: {

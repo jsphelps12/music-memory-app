@@ -29,6 +29,7 @@ import { Stack, useRouter, useSegments, usePathname, useGlobalSearchParams } fro
 import { screenEvent } from "@/lib/screenEvent";
 import * as SplashScreen from "expo-splash-screen";
 import { resolveAuthRoute, ROUTE_TABS } from "@/lib/authRouting";
+import { useRecoveryState } from "@/hooks/useRecoveryState";
 import { markStartup, reportStartup } from "@/lib/perf";
 import { useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -155,6 +156,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const segments = useSegments();
   const router = useRouter();
   const colorScheme = useColorScheme();
+  // An emailed link being exchanged, or a password reset to finish.
+  const recovery = useRecoveryState();
   const [hasLaunched, setHasLaunched] = useState<boolean | null>(null);
 
   // Escape hatch for the blocking overlay. Every wait below is individually
@@ -186,6 +189,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     onboardingCompleted: profile?.onboardingCompleted,
     hasLaunched,
     segments,
+    recovery,
   });
 
   useEffect(() => {
@@ -620,6 +624,13 @@ function RootLayoutNav() {
           />
           <Stack.Screen
             name="notification-settings"
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="set-password"
+            // A screen: pushed from Settings (Change password), or the one the
+            // auth gate opens after a password-reset link. Swipe-back only
+            // from Settings; after a reset there's nothing under it to go to.
             options={{ headerShown: false }}
           />
           <Stack.Screen

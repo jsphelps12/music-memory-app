@@ -29,6 +29,7 @@ import { clearArtColorCache } from "@/lib/artColor";
 import { clearVoiceUrlCache } from "@/lib/voiceStorage";
 import { clearListeningService } from "@/lib/listeningServiceStore";
 import { clearReplayConsent } from "@/lib/replayConsent";
+import { clearPasswordRecovery } from "@/lib/passwordRecoveryState";
 import { clearMemoryWidget } from "@/lib/widgetData";
 import { clearYourDayFiles } from "@/modules/journaling-suggestions";
 import { disconnectSpotify } from "@/lib/providers";
@@ -86,6 +87,8 @@ registry.register({ name: "voice URLs", clear: () => clearVoiceUrlCache() });
 // memory for the signed-in account (the stored copies go by prefix).
 registry.register({ name: "listening service", clear: () => clearListeningService() });
 registry.register({ name: "replay consent", clear: () => clearReplayConsent() });
+// A password reset in progress belongs to the session that ended.
+registry.register({ name: "password reset", clear: () => clearPasswordRecovery() });
 
 // The Memory widget's file and artwork in the App Group, so the Home Screen
 // stops showing this person's moments, and Your day's photo copies.
