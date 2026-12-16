@@ -37,6 +37,21 @@ env:
     commands:
       - tapOn: "Close"
 
+# Same as subflows/sign-in-form.yaml: a fresh install reads the clipboard once
+# for a pending invite link, and iOS may ask "paste from CoreSimulator-Bridge?"
+# over the sign-in screen (even after e2e-local.sh empties the clipboard). The
+# app's hierarchy is empty until it's answered, so decline it before waiting
+# for the form.
+- extendedWaitUntil:
+    visible: "Don.t Allow Paste"
+    timeout: 8000
+    optional: true
+- runFlow:
+    when:
+      visible: "Don.t Allow Paste"
+    commands:
+      - tapOn: "Don.t Allow Paste"
+
 # Cold start also races the first tap: the JS bundle isn't loaded yet (seconds
 # in a release build, tens of seconds through Metro in dev). Wait for the
 # sign-in screen to actually exist.

@@ -1,8 +1,8 @@
 /**
- * The arrival (2026-12): a moment saved in capture lands lit in the Journal.
- * Its row slides down into place and fades in, its cover light starts at the
- * playing strength and settles to a row's, and the save's success haptic
- * fires as it lands rather than as capture closes.
+ * The arrival (2026-12): a moment saved in capture lands in the Journal.
+ * Its row slides down into place and fades in, and the save's success haptic
+ * fires as it lands rather than as capture closes. (It used to land lit and
+ * settle; rows lost their cover light in the clean pass, 2026-12-16.)
  *
  * Who fires the haptic: capture hands the moment over (expectArrival in
  * lib/timelineRefresh.ts) only when the Journal is the screen it closes to;
@@ -16,12 +16,8 @@ export const ARRIVAL_DELAY_MS = 150;
 export const ARRIVAL_SLIDE_MS = 320;
 /** How far above its place the row starts (pt). */
 export const ARRIVAL_RISE = 12;
-/** How long the light stays at the playing strength once the row is in. */
-export const ARRIVAL_HOLD_MS = ARRIVAL_DELAY_MS + ARRIVAL_SLIDE_MS;
-/** How long the light takes to settle to a row's. */
-export const ARRIVAL_SETTLE_MS = 1600;
-/** When the row stops being the arriving one (everything above, done). */
-export const ARRIVAL_DONE_MS = ARRIVAL_HOLD_MS + ARRIVAL_SETTLE_MS + 200;
+/** When the row stops being the arriving one (the slide done, with room). */
+export const ARRIVAL_DONE_MS = ARRIVAL_DELAY_MS + ARRIVAL_SLIDE_MS + 200;
 /** How long capture waits for the Journal to claim the arrival. */
 export const ARRIVAL_CLAIM_MS = 1000;
 /** Scrolled at most this far (pt), the top of the list is still in view. */

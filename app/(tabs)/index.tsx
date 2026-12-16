@@ -11,10 +11,8 @@ import {
   RefreshControl,
   StyleSheet,
   ActivityIndicator,
-  ScrollView,
   type ViewInstance,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  type ListViewToken,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import Animated, {
@@ -56,7 +54,7 @@ import {
 } from "@/lib/timelinePrefetch";
 import { MOMENT_CARD_COLUMNS } from "@/lib/momentColumns";
 import { fetchAllRows } from "@/lib/fetchAllRows";
-import { groupMomentsByMonth } from "@/lib/monthGroups";
+import { NO_DATE_TITLE, groupMomentsByMonth, headerMonth, monthKeyOf, monthKeysOf, monthLabel } from "@/lib/monthGroups";
 import { sequenceFromList, setMomentSequence } from "@/lib/momentSequence";
 import { fetchUnviewedSharedCount } from "@/lib/momentShares";
 import { MOODS } from "@/constants/Moods";
@@ -82,12 +80,13 @@ import {
   toggleSelected,
 } from "@/lib/momentSelection";
 import { invalidateMomentCaches } from "@/lib/cacheInvalidation";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { TabAction, TabScreen, TabScreenInset, TabScrollView, TabSectionList } from "@/components/TabScreen";
+import { MonthPickerSheet } from "@/components/MonthPickerSheet";
+import { DayPeekSheet } from "@/components/DayPeekSheet";
 import { Icon } from "@/components/Icon";
 import { CalendarView, type CalendarMoment } from "@/components/CalendarView";
 import { EmptyState } from "@/components/EmptyState";
 import { setJournalSelecting } from "@/lib/journalSelecting";
-import { PaneSwitcher } from "@/components/PaneSwitcher";
 import { SharedWithYouList, useSharedWithMe } from "@/components/SharedWithYouList";
 import { useFriends } from "@/hooks/useFriends";
 import { Avatar } from "@/components/Avatar";
@@ -154,6 +153,19 @@ function scrollToMoment(list: SectionList, sectionIndex: number, itemIndex: numb
   } catch {}
 }
 
+const MONTH_VIEWABILITY = { itemVisiblePercentThreshold: 10, minimumViewTime: 0 };
+// A month picked in the header lands just below the label under the clock.
+const MONTH_JUMP_OFFSET = 36;
+
+// A month's heading to the top, just under the label; a no-op if the list
+// isn't there (the failure handler retries one that isn't measured yet).
+function scrollToMonth(list: SectionList | null, sectionIndex: number) {
+  if (!list) return;
+  try {
+    list.scrollToLocation({ sectionIndex, itemIndex: 0, viewPosition: 0, viewOffset: MONTH_JUMP_OFFSET, animated: true });
+  } catch {}
+}
+
 export default function TimelineScreen() {
   const router = useRouter();
   const { user, profile } = useAuth();
@@ -212,10 +224,7 @@ export default function TimelineScreen() {
   // The moment just saved in capture, landing at the top (lib/momentArrival.ts).
   const [arrivingId, setArrivingId] = useState<string | null>(null);
   // How far the list is scrolled, for whether a landing row would be seen.
-  const scrollYRef = useRef(0);
-  const handleListScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => {
-    scrollYRef.current = e.nativeEvent.contentOffset.y;
-  }, []);
+  const listOffset = useSharedValue(0);
 
   // Select mode (list view only): taps tick cards, a bar offers Add to album
   // and Delete for all of them.
@@ -363,6 +372,8 @@ export default function TimelineScreen() {
   useEffect(() => {
     return navigation.addListener("tabPress" as any, () => {
       if (viewMode === "calendar") showView("list");
+      // Tapping Journal again (already on it) goes back to the top, where the title is.
+      else if (navigation.isFocused()) sectionListRef.current?.getScrollResponder()?.scrollTo({ y: 0, animated: true });
     });
   }, [navigation, viewMode, showView]);
 
@@ -370,6 +381,38 @@ export default function TimelineScreen() {
     showView("list");
     setPendingScrollId(momentId);
   }, [showView]);
+
+  // Long-press a calendar day: peek at it (DayPeekSheet); a row opens the
+  // moment once the sheet has gone.
+  const [peekDay, setPeekDay] = useState<CalendarMoment[] | null>(null);
+  const openAfterPeekRef = useRef<string | null>(null);
+  const handleDayLongPress = useCallback((dayMoments: CalendarMoment[]) => {
+    posthog?.capture("calendar_day_peeked", { count: dayMoments.length });
+    setPeekDay(dayMoments);
+  }, [posthog]);
+  const openFromPeek = useCallback((momentId: string) => {
+    openAfterPeekRef.current = momentId;
+    setPeekDay(null);
+  }, []);
+  const afterPeek = useCallback(() => {
+    const id = openAfterPeekRef.current;
+    openAfterPeekRef.current = null;
+    if (id) router.push({ pathname: "/moment/[id]", params: { id } });
+  }, [router]);
+
+  const handleYearPress = useCallback((year: number) => {
+    posthog?.capture("year_colour_opened", { from: "calendar" });
+    router.push(`/year-colour/${year}` as any);
+  }, [posthog, router]);
+
+  // The month at the top of each view, for the label under the clock.
+  const [visibleMonth, setVisibleMonth] = useState<string | null>(null);
+  const [calendarMonth, setCalendarMonth] = useState<string | null>(null);
+  const onViewableMonths = useCallback(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+    const first = viewableItems.find((v) => v.section);
+    const title = (first?.section as { title?: string } | undefined)?.title;
+    if (title) setVisibleMonth(title);
+  }, []);
 
   // The view button's menu, the three ways to see Yours: List and Calendar
   // are in-place views (both stay mounted), Map is its own screen. The native
@@ -411,6 +454,7 @@ export default function TimelineScreen() {
   // Each month's title is formatted once (lib/monthGroups.ts), not per moment.
   const sections = useMemo(() => groupMomentsByMonth(moments), [moments]);
 
+
   useEffect(() => {
     if (!pendingScrollId || sections.length === 0) return;
     const sectionIndex = sections.findIndex((s) => s.data.some((m) => m.id === pendingScrollId));
@@ -436,6 +480,97 @@ export default function TimelineScreen() {
     calendarFetchedRef.current = null;
     if (viewModeRef.current === "calendar") fetchCalendarMoments(true);
   }, [fetchCalendarMoments]);
+
+  // Tap the month under the clock: pick a month to jump to (MonthPickerSheet).
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const [pendingMonth, setPendingMonth] = useState<string | null>(null);
+  // Every month with a moment comes from the calendar's rows (the whole
+  // library); until they're in, null (a spinner), or the loaded list's if
+  // they couldn't be read.
+  const pickerMonths =
+    calendarMoments.length > 0
+      ? monthKeysOf(calendarMoments)
+      : calendarLoading
+        ? null
+        : monthKeysOf(moments);
+  const visibleMonthKey = monthKeyOf(sections.find((s) => s.title === visibleMonth)?.data[0]?.momentDate);
+  const openMonthPicker = () => {
+    Haptics.selectionAsync();
+    if (calendarFetchedRef.current !== true) void fetchCalendarMoments();
+    setMonthPickerOpen(true);
+  };
+
+  // Loads the list down through `key`'s month in one go (everything dated on
+  // or after its first day), so a month far below what's paged in can be
+  // jumped to. Paging carries on from there.
+  const loadThroughMonth = useCallback(
+    (key: string): Promise<boolean> => {
+      if (!userId || refreshInFlightRef.current) return Promise.resolve(false);
+      const loaded = momentsRef.current.length;
+      setLoadingMore(true);
+      return fetchAllRows<any>((from, to) =>
+        supabase
+          .from("moments")
+          .select(MOMENT_CARD_COLUMNS)
+          .eq("user_id", userId)
+          .gte("moment_date", `${key}-01`)
+          .order("moment_date", { ascending: false, nullsFirst: false })
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(loaded + from, loaded + to)
+      )
+        .then((rows) => {
+          if (userIdRef.current !== userId) return false;
+          const next = appendPage(momentsRef.current, rows.map(mapRowToMoment));
+          pageRef.current = lastLoadedPage(next.length);
+          applyList(next, true);
+          return true;
+        })
+        .catch((e: unknown) => {
+          setBannerError(friendlyError(e));
+          return false;
+        })
+        .finally(() => setLoadingMore(false));
+    },
+    [userId, applyList]
+  );
+
+  const jumpToMonth = (key: string) => {
+    setMonthPickerOpen(false);
+    posthog?.capture("journal_month_jumped");
+    const loaded = momentsRef.current.some((m) => monthKeyOf(m.momentDate) === key);
+    if (loaded || !hasMoreRef.current) {
+      setPendingMonth(key);
+      return;
+    }
+    void loadThroughMonth(key).then((ok) => {
+      if (ok) setPendingMonth(key);
+    });
+  };
+
+  // A jump that lands beyond what the list has measured: scroll near it by
+  // the average row, then try again once those rows are laid out.
+  const lastJumpRef = useRef<{ sectionIndex: number } | null>(null);
+  const handleScrollToIndexFailed = useCallback((info: { index: number; averageItemLength: number }) => {
+    sectionListRef.current?.getScrollResponder()?.scrollTo({ y: info.averageItemLength * info.index, animated: false });
+    const jump = lastJumpRef.current;
+    lastJumpRef.current = null;
+    if (!jump) return;
+    setTimeout(() => {
+      scrollToMonth(sectionListRef.current, jump.sectionIndex);
+    }, 150);
+  }, []);
+
+  useEffect(() => {
+    if (!pendingMonth) return;
+    const sectionIndex = sections.findIndex((s) => s.title === monthLabel(pendingMonth));
+    if (sectionIndex < 0) return;
+    setPendingMonth(null);
+    lastJumpRef.current = { sectionIndex };
+    setTimeout(() => {
+      scrollToMonth(sectionListRef.current, sectionIndex);
+    }, 100);
+  }, [pendingMonth, sections]);
 
   // The first page to disk, so the next launch paints what's on screen now.
   // `generation` is from when the data was fetched; see writeTimelineCache.
@@ -656,14 +791,14 @@ export default function TimelineScreen() {
       persistFirstPage(list);
     }
 
-    // The moment just saved lands (lib/momentArrival.ts): it slides in lit,
+    // The moment just saved lands (lib/momentArrival.ts): it slides in,
     // once, only where it can be seen, and the save's one success haptic
     // fires as it lands. Elsewhere it's simply there and the haptic fires now.
     if (arrival) {
       const animate = shouldAnimateArrival({
         index: arrivalIndex,
         // An empty Journal had no list to scroll: the first moment is on top.
-        scrollY: momentsRef.current.length <= 1 ? 0 : scrollYRef.current,
+        scrollY: momentsRef.current.length <= 1 ? 0 : listOffset.get(),
         listShowing: viewModeRef.current === "list" && paneRef.current === "yours",
       });
       if (animate) {
@@ -695,7 +830,7 @@ export default function TimelineScreen() {
 
     // The Shared label's unread dot, on the badge cooldown.
     if (userId && Date.now() - unviewedUpdatedAtRef.current >= SHARED_BADGE_STALE_MS) refetchUnviewed();
-  }, [fetchMoments, fetchCalendarMoments, userId, refetchUnviewed, applyList, persistFirstPage]);
+  }, [fetchMoments, fetchCalendarMoments, userId, refetchUnviewed, applyList, persistFirstPage, listOffset]);
   useFocusEffect(catchUp);
   // The outbox often saves while the Journal is on screen (the connection
   // comes back with it open): show the moment now, not on the next focus.
@@ -889,217 +1024,259 @@ export default function TimelineScreen() {
     </>
   );
 
+  // What the label under the clock says once the title has scrolled away.
+  const headerLabel = selecting
+    ? undefined
+    : pane === "shared"
+      ? "Shared with you"
+      : viewMode === "calendar"
+        ? calendarMonth ? headerMonth(calendarMonth) : "Journal"
+        : visibleMonth === NO_DATE_TITLE
+          ? "No date"
+          : visibleMonth ? headerMonth(visibleMonth) : "Journal";
+  const canPickMonth = !selecting && pane === "yours" && viewMode === "list" && moments.length > 0;
+
   return (
     <View style={styles.container}>
-      <ScreenHeader
-        leading="none"
+      <TabScreen
         title={selecting ? selectionTitle(selected.size) : "Journal"}
-        right={
+        label={headerLabel}
+        onLabelPress={canPickMonth ? openMonthPicker : undefined}
+        labelAccessibilityHint={canPickMonth ? "Pick a month to jump to" : undefined}
+        holdActions={selecting}
+        actions={
           selecting ? (
-            <Button
-              label="Done"
-              variant="text"
-              size="pill"
-              onPress={exitSelect}
-              testID="select-done"
-            />
+            <TabAction>
+              <Button
+                label="Done"
+                variant="text"
+                size="pill"
+                onPress={exitSelect}
+                testID="select-done"
+              />
+            </TabAction>
           ) : (
           <>
             {/* The view button: its icon is the view on screen, its menu
                 List / Calendar / Map. Yours only: Shared has one view. */}
             {pane === "yours" ? (
-              MenuButton ? (
-                // The native button is what's tapped (and carries the
-                // testID); the IconButton inside only draws the icon.
-                <MenuButton
-                  actions={viewMenuItems.map(nativeMenuAction)}
-                  onAction={(e) => viewMenuItems.find((item) => item.key === e.nativeEvent.id)?.onPress()}
-                  label={viewMode === "list" ? "View, List" : "View, Calendar"}
-                  testID="journal-view"
-                >
-                  <IconButton name={viewIcon} size={22} onPress={openViewMenu} />
-                </MenuButton>
-              ) : (
-                <View ref={viewButtonRef} collapsable={false}>
-                  <IconButton
-                    name={viewIcon}
-                    size={22}
-                    onPress={openViewMenu}
-                    accessibilityLabel={viewMode === "list" ? "View, List" : "View, Calendar"}
+              <TabAction>
+                {MenuButton ? (
+                  // The native button is what's tapped (and carries the
+                  // testID); the IconButton inside only draws the icon.
+                  <MenuButton
+                    actions={viewMenuItems.map(nativeMenuAction)}
+                    onAction={(e) => viewMenuItems.find((item) => item.key === e.nativeEvent.id)?.onPress()}
+                    label={viewMode === "list" ? "View, List" : "View, Calendar"}
                     testID="journal-view"
-                  />
-                </View>
-              )
+                  >
+                    <IconButton name={viewIcon} size={22} onPress={openViewMenu} />
+                  </MenuButton>
+                ) : (
+                  <View ref={viewButtonRef} collapsable={false}>
+                    <IconButton
+                      name={viewIcon}
+                      size={22}
+                      onPress={openViewMenu}
+                      accessibilityLabel={viewMode === "list" ? "View, List" : "View, Calendar"}
+                      testID="journal-view"
+                    />
+                  </View>
+                )}
+              </TabAction>
             ) : null}
             {/* You: profile, settings, friends (the /you screen). */}
-            <TouchableOpacity
-              style={styles.avatarButton}
-              onPress={() => {
-                posthog?.capture("you_opened");
-                router.push("/you" as any);
-              }}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel="You"
-              testID="journal-avatar"
-            >
-              <Avatar path={profile?.avatarUrl} name={profile?.displayName ?? user?.email} size={32} />
-            </TouchableOpacity>
+            <TabAction>
+              <TouchableOpacity
+                style={styles.avatarButton}
+                onPress={() => {
+                  posthog?.capture("you_opened");
+                  router.push("/you" as any);
+                }}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="You"
+                testID="journal-avatar"
+              >
+                <Avatar path={profile?.avatarUrl} name={profile?.displayName ?? user?.email} size={32} />
+              </TouchableOpacity>
+            </TabAction>
           </>
           )
         }
-      />
-      {/* The view menu's fallback; stays closed when the native MenuButton is there. */}
-      <MomentActionMenu anchor={viewMenuAnchor} items={viewMenuItems} onClose={() => setViewMenuAnchor(null)} />
-
-      <View style={styles.body}>
-        <PaneSwitcher
-          panes={[
-            { key: "yours", label: "Yours", testID: "journal-pane-yours" },
-            { key: "shared", label: "Shared", dot: unviewedCount > 0, testID: "journal-pane-shared" },
-          ]}
-          showSwitch={showShared}
-          // Selecting is Yours' alone: a stray swipe mustn't carry it off.
-          swipeEnabled={!selecting}
-          onPaneChange={handlePaneChange}
-        >
-          <GestureDetector gesture={pinchGesture}>
-            <View style={styles.viewsContainer}>
-              <Animated.View style={[StyleSheet.absoluteFill, listAnimStyle]} pointerEvents={viewMode === "list" ? "auto" : "none"}>
-                {loading && moments.length === 0 ? (
+        panes={[
+          { key: "yours", label: "Yours", testID: "journal-pane-yours" },
+          { key: "shared", label: "Shared", dot: unviewedCount > 0, testID: "journal-pane-shared" },
+        ]}
+        showSwitch={showShared}
+        // Selecting is Yours' alone: a stray swipe mustn't carry it off.
+        swipeEnabled={!selecting}
+        onPaneChange={handlePaneChange}
+      >
+        <GestureDetector gesture={pinchGesture}>
+          <View style={styles.viewsContainer}>
+            <Animated.View style={[StyleSheet.absoluteFill, listAnimStyle]} pointerEvents={viewMode === "list" ? "auto" : "none"}>
+              {loading && moments.length === 0 ? (
+                <TabScreenInset>
                   <View style={styles.skeletonList}>
                     {[0, 1, 2, 3].map((i) => (
                       <SkeletonTimelineCard key={i} />
                     ))}
                   </View>
-                ) : error ? (
+                </TabScreenInset>
+              ) : error ? (
+                <TabScreenInset>
                   <ErrorState
                     message={error}
                     onRetry={() => fetchMoments(true)}
                   />
-                ) : moments.length === 0 && !loading ? (
-                  // Scrollable so pull-to-refresh works here too: an empty list
-                  // that turned out to be wrong had no way to recover.
-                  <ScrollView
-                    contentContainerStyle={styles.emptyScroll}
-                    showsVerticalScrollIndicator={false}
-                    refreshControl={
-                      <RefreshControl
-                        refreshing={refreshing}
-                        onRefresh={handleRefresh}
-                        tintColor={theme.colors.textSecondary}
+                </TabScreenInset>
+              ) : moments.length === 0 && !loading ? (
+                // Scrollable so pull-to-refresh works here too: an empty list
+                // that turned out to be wrong had no way to recover.
+                <TabScrollView
+                  active={viewMode === "list"}
+                  contentContainerStyle={styles.emptyScroll}
+                  showsVerticalScrollIndicator={false}
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={handleRefresh}
+                      tintColor={theme.colors.textSecondary}
+                    />
+                  }
+                >
+                  <View style={styles.emptyHeader}>{listHeader}</View>
+                  {/* Not empty while a moment waits to save (above). */}
+                  {outbox.items.length === 0 ? (
+                    <EmptyState
+                      icon="musical-notes-outline"
+                      title="No moments yet"
+                      subtitle={"A moment is a song paired with a memory —\nwhat you felt, who you were with, and why it mattered."}
+                      action={{ label: "Capture a song", onPress: () => router.push("/create"), testID: "journal-empty-capture" }}
+                    />
+                  ) : null}
+                </TabScrollView>
+              ) : (
+                <TabSectionList
+                  ref={sectionListRef}
+                  active={viewMode === "list"}
+                  offset={listOffset}
+                  sections={sections}
+                  extraData={selected}
+                  keyExtractor={(item) => item.id}
+                  renderItem={renderMoment}
+                  onViewableItemsChanged={onViewableMonths}
+                  viewabilityConfig={MONTH_VIEWABILITY}
+                  onScrollToIndexFailed={handleScrollToIndexFailed}
+                  renderSectionHeader={({ section: { title } }) => {
+                    // The month as a chapter, in serif;
+                    // the year only when it isn't this one.
+                    const [month, year] = title.split(" ");
+                    const thisYear = year === String(new Date().getFullYear());
+                    return (
+                      <Text style={styles.monthHeader}>
+                        {month}
+                        {thisYear ? null : <Text style={styles.monthYear}>{"  "}{year}</Text>}
+                      </Text>
+                    );
+                  }}
+                  ListHeaderComponent={listHeader}
+                  onEndReached={handleLoadMore}
+                  removeClippedSubviews
+                  windowSize={10}
+                  maxToRenderPerBatch={5}
+                  initialNumToRender={10}
+                  onEndReachedThreshold={0.3}
+                  ListFooterComponent={
+                    loadingMore ? (
+                      <ActivityIndicator
+                        style={styles.footerSpinner}
+                        color={theme.colors.textSecondary}
                       />
-                    }
-                  >
-                    <View style={styles.emptyHeader}>{listHeader}</View>
-                    {/* Not empty while a moment waits to save (above). */}
-                    {outbox.items.length === 0 ? (
-                      <EmptyState
-                        icon="musical-notes-outline"
-                        title="No moments yet"
-                        subtitle={"A moment is a song paired with a memory —\nwhat you felt, who you were with, and why it mattered."}
-                        action={{ label: "Capture a song", onPress: () => router.push("/create"), testID: "journal-empty-capture" }}
-                      />
-                    ) : null}
-                  </ScrollView>
-                ) : (
-                  <SectionList
-                    ref={sectionListRef}
-                    sections={sections}
-                    extraData={selected}
-                    keyExtractor={(item) => item.id}
-                    renderItem={renderMoment}
-                    renderSectionHeader={({ section: { title } }) => {
-                      // The month as a chapter, in serif;
-                      // the year only when it isn't this one.
-                      const [month, year] = title.split(" ");
-                      const thisYear = year === String(new Date().getFullYear());
-                      return (
-                        <Text style={styles.monthHeader}>
-                          {month}
-                          {thisYear ? null : <Text style={styles.monthYear}>{"  "}{year}</Text>}
-                        </Text>
-                      );
-                    }}
-                    ListHeaderComponent={listHeader}
-                    onEndReached={handleLoadMore}
-                    removeClippedSubviews
-                    windowSize={10}
-                    maxToRenderPerBatch={5}
-                    initialNumToRender={10}
-                    onEndReachedThreshold={0.3}
-                    ListFooterComponent={
-                      loadingMore ? (
-                        <ActivityIndicator
-                          style={styles.footerSpinner}
-                          color={theme.colors.textSecondary}
-                        />
-                      ) : undefined
-                    }
-                    contentContainerStyle={styles.listContent}
-                    showsVerticalScrollIndicator={false}
-                    stickySectionHeadersEnabled={false}
-                    keyboardDismissMode="on-drag"
-                    onScroll={handleListScroll}
-                    scrollEventThrottle={100}
-                    refreshControl={
-                      <RefreshControl
-                        refreshing={refreshing}
-                        onRefresh={handleRefresh}
-                        tintColor={theme.colors.textSecondary}
-                      />
-                    }
-                  />
-                )}
-              </Animated.View>
+                    ) : undefined
+                  }
+                  contentContainerStyle={styles.listContent}
+                  showsVerticalScrollIndicator={false}
+                  stickySectionHeadersEnabled={false}
+                  keyboardDismissMode="on-drag"
+                  refreshControl={
+                    <RefreshControl
+                      refreshing={refreshing}
+                      onRefresh={handleRefresh}
+                      tintColor={theme.colors.textSecondary}
+                    />
+                  }
+                />
+              )}
+            </Animated.View>
 
-              <Animated.View style={[StyleSheet.absoluteFill, calendarAnimStyle]} pointerEvents={viewMode === "calendar" ? "auto" : "none"}>
-                <CalendarView moments={calendarMoments} onDayPress={handleDayPress} theme={theme} loading={calendarLoading} />
-              </Animated.View>
-            </View>
-          </GestureDetector>
-          {/* Mounted behind Yours; counts as seen only while it's showing. */}
-          <SharedWithYouList
-            active={pane === "shared" && isFocused}
-            contentContainerStyle={styles.sharedListContent}
+            <Animated.View style={[StyleSheet.absoluteFill, calendarAnimStyle]} pointerEvents={viewMode === "calendar" ? "auto" : "none"}>
+              <CalendarView
+                moments={calendarMoments}
+                onDayPress={handleDayPress}
+                theme={theme}
+                loading={calendarLoading}
+                active={viewMode === "calendar"}
+                onDayLongPress={handleDayLongPress}
+                onYearPress={handleYearPress}
+                onVisibleMonth={setCalendarMonth}
+              />
+            </Animated.View>
+          </View>
+        </GestureDetector>
+        {/* Mounted behind Yours; counts as seen only while it's showing. */}
+        <SharedWithYouList
+          active={pane === "shared" && isFocused}
+          contentContainerStyle={styles.sharedListContent}
+        />
+      </TabScreen>
+      <MonthPickerSheet
+        visible={monthPickerOpen}
+        months={pickerMonths}
+        current={visibleMonthKey}
+        onPick={jumpToMonth}
+        onClose={() => setMonthPickerOpen(false)}
+      />
+      <DayPeekSheet moments={peekDay} onClose={() => setPeekDay(null)} onClosed={afterPeek} onOpen={openFromPeek} />
+
+      {/* The view menu's fallback; stays closed when the native MenuButton is there. */}
+      <MomentActionMenu anchor={viewMenuAnchor} items={viewMenuItems} onClose={() => setViewMenuAnchor(null)} />
+
+      {/* Select mode's actions, just above the tab bar. Left-aligned so the
+          floating capture button keeps its corner. */}
+      {selecting ? (
+        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={styles.selectBar}>
+          <Button
+            label="Add to album"
+            icon="albums-outline"
+            variant="text"
+            size="pill"
+            disabled={selected.size === 0 || bulkDeleting}
+            onPress={() => setBulkAlbumVisible(true)}
+            testID="select-bar-album"
           />
-        </PaneSwitcher>
+          <Button
+            label="Delete"
+            icon="trash-outline"
+            variant="text"
+            size="pill"
+            tone="destructive"
+            disabled={selected.size === 0}
+            loading={bulkDeleting}
+            onPress={() => void handleBulkDelete()}
+            testID="select-bar-delete"
+          />
+        </Animated.View>
+      ) : null}
 
-        {/* Select mode's actions, just above the tab bar. Left-aligned so the
-            floating capture button keeps its corner. */}
-        {selecting ? (
-          <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={styles.selectBar}>
-            <Button
-              label="Add to album"
-              icon="albums-outline"
-              variant="text"
-              size="pill"
-              disabled={selected.size === 0 || bulkDeleting}
-              onPress={() => setBulkAlbumVisible(true)}
-              testID="select-bar-album"
-            />
-            <Button
-              label="Delete"
-              icon="trash-outline"
-              variant="text"
-              size="pill"
-              tone="destructive"
-              disabled={selected.size === 0}
-              loading={bulkDeleting}
-              onPress={() => void handleBulkDelete()}
-              testID="select-bar-delete"
-            />
+      <View style={styles.noticeWrap} pointerEvents="none">
+        {notice ? (
+          <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(200)} style={styles.notice}>
+            <Icon name="checkmark" size={16} color={theme.colors.text} />
+            <Text style={styles.noticeText} numberOfLines={2}>{notice}</Text>
           </Animated.View>
         ) : null}
-
-        <View style={styles.noticeWrap} pointerEvents="none">
-          {notice ? (
-            <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(200)} style={styles.notice}>
-              <Icon name="checkmark" size={16} color={theme.colors.text} />
-              <Text style={styles.noticeText} numberOfLines={2}>{notice}</Text>
-            </Animated.View>
-          ) : null}
-        </View>
       </View>
 
       {userId && shareMoment ? (
@@ -1143,9 +1320,6 @@ function createStyles(theme: Theme) {
       height: 44,
       alignItems: "center",
       justifyContent: "center",
-    },
-    body: {
-      flex: 1,
     },
     // Clears the floating capture button, like the Yours list.
     sharedListContent: {

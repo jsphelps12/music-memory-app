@@ -27,6 +27,7 @@ import {
   CARD_HEIGHT_POST,
   CARD_HEIGHT_STORY,
 } from "@/components/ShareCard";
+import { YearShareCard } from "@/components/YearShareCard";
 import { consumeShareCardData, ShareCardData } from "@/lib/shareCardStore";
 import { fitScale, type Size } from "@/lib/previewScale";
 import { useTheme } from "@/hooks/useTheme";
@@ -95,14 +96,17 @@ export default function ShareCardScreen() {
     );
   }
 
-  const { moment, photoUrls } = data;
+  const isYear = data.kind === "year";
+  const photoUrls = isYear ? [] : data.photoUrls;
   const cardHeight = variant === "story" ? CARD_HEIGHT_STORY : CARD_HEIGHT_POST;
   // The card renders, and exports, at its real size; only the preview is
   // scaled to fit the stage (a 9:16 Story is taller than the room on any
   // phone). Hidden for the one frame before the stage is measured.
   const scale = fitScale({ width: CARD_WIDTH, height: cardHeight }, stage);
   const shown = scale ?? 1;
-  const songSubtitle = [moment.songTitle, moment.songArtist].filter(Boolean).join(" · ");
+  const songSubtitle = isYear
+    ? `Your ${data.year} in colour`
+    : [data.moment.songTitle, data.moment.songArtist].filter(Boolean).join(" · ");
 
   return (
     <View style={styles.container}>
@@ -157,11 +161,15 @@ export default function ShareCardScreen() {
                 options={{ format: "png", quality: 1.0 }}
                 style={{ width: CARD_WIDTH, height: cardHeight }}
               >
-                <ShareCard
-                  moment={moment}
-                  photoUrl={photoUrls.length > 0 ? photoUrls[selectedIndex] : null}
-                  variant={variant}
-                />
+                {isYear ? (
+                  <YearShareCard year={data.year} days={data.days} momentCount={data.momentCount} variant={variant} />
+                ) : (
+                  <ShareCard
+                    moment={data.moment}
+                    photoUrl={photoUrls.length > 0 ? photoUrls[selectedIndex] : null}
+                    variant={variant}
+                  />
+                )}
               </ViewShot>
             </View>
           </View>

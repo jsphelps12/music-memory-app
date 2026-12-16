@@ -42,7 +42,7 @@ import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { setCachedMoment } from "@/lib/momentCache";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { ErrorState } from "@/components/ErrorState";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { TabScreen, TabScreenInset, TabScrollView } from "@/components/TabScreen";
 import { ComingUpRows } from "@/components/ComingUpRows";
 import { EmptyState } from "@/components/EmptyState";
 import { TextField } from "@/components/TextField";
@@ -552,10 +552,13 @@ export default function ReflectionsScreen() {
     // The header first, so the title doesn't pop in when the data lands.
     return (
       <View style={styles.container}>
-        <ScreenHeader leading="none" title="Rediscover" />
-        <View style={styles.centered}>
-          <ActivityIndicator color={theme.colors.textSecondary} />
-        </View>
+        <TabScreen title="Rediscover">
+          <TabScreenInset>
+            <View style={styles.centered}>
+              <ActivityIndicator color={theme.colors.textSecondary} />
+            </View>
+          </TabScreenInset>
+        </TabScreen>
       </View>
     );
   }
@@ -563,8 +566,11 @@ export default function ReflectionsScreen() {
   if (isError && onThisDay.length === 0 && meta.length === 0) {
     return (
       <View style={styles.container}>
-        <ScreenHeader leading="none" title="Rediscover" />
-        <ErrorState message={friendlyError(error)} onRetry={() => refetch()} />
+        <TabScreen title="Rediscover">
+          <TabScreenInset>
+            <ErrorState message={friendlyError(error)} onRetry={() => refetch()} />
+          </TabScreenInset>
+        </TabScreen>
       </View>
     );
   }
@@ -573,13 +579,16 @@ export default function ReflectionsScreen() {
   if (randomMoment === null && onThisDay.length === 0 && meta.length === 0 && phoneDays.length === 0 && beforePicks.length === 0) {
     return (
       <View style={styles.container}>
-        <ScreenHeader leading="none" title="Rediscover" />
-        <EmptyState
-          icon="time-outline"
-          title="Your memories resurface here"
-          subtitle="On this day, a weekly rewind, your moods and years: the songs that marked your life, brought back to you."
-          action={{ label: "Capture a song", onPress: () => router.push("/create") }}
-        />
+        <TabScreen title="Rediscover">
+          <TabScreenInset>
+            <EmptyState
+              icon="time-outline"
+              title="Your memories resurface here"
+              subtitle="On this day, a weekly rewind, your moods and years: the songs that marked your life, brought back to you."
+              action={{ label: "Capture a song", onPress: () => router.push("/create") }}
+            />
+          </TabScreenInset>
+        </TabScreen>
       </View>
     );
   }
@@ -588,284 +597,294 @@ export default function ReflectionsScreen() {
 
   return (
     <View style={styles.container}>
-      <ScreenHeader leading="none" title="Rediscover" />
-
-      {/* Search — the archive's front door, always visible */}
-      <TextField
-        ref={searchInputRef}
-        icon="search"
-        placeholder="Search songs, people, places, words"
-        shape="search"
-        value={searchText}
-        onChangeText={(t) => { setSearchText(t); if (!searchActive) setSearchActive(true); }}
-        onFocus={() => setSearchActive(true)}
-        autoCorrect={false}
-        autoCapitalize="none"
-        returnKeyType="search"
-        containerStyle={styles.searchField}
-        trailing={
-          searchActive ? (
-            <Button label="Cancel" variant="text" size="pill" onPress={handleSearchClose} />
-          ) : null
+      {/* Search, the archive's front door: under the title, scrolling away
+          with it like iOS's search bar; while searching it stays put. */}
+      <TabScreen
+        title="Rediscover"
+        accessory={
+          <TextField
+            ref={searchInputRef}
+            icon="search"
+            placeholder="Search songs, people, places, words"
+            shape="search"
+            value={searchText}
+            onChangeText={(t) => { setSearchText(t); if (!searchActive) setSearchActive(true); }}
+            onFocus={() => setSearchActive(true)}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            containerStyle={styles.searchField}
+            trailing={
+              searchActive ? (
+                <Button label="Cancel" variant="text" size="pill" onPress={handleSearchClose} />
+              ) : null
+            }
+          />
         }
-      />
-
-      {showSuggestions ? (
-        // Nothing typed yet: offer the artists and people you write about
-        // most instead of repeating the placeholder. One tap searches.
-        topArtists.length > 0 || topPeopleNames.length > 0 ? (
-          <ScrollView
-            style={styles.scroll}
-            contentContainerStyle={styles.suggestions}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-          >
-            {topArtists.length > 0 ? (
-              <View style={styles.suggestionGroup}>
-                <SectionLabel>Your artists</SectionLabel>
-                <View style={styles.suggestionChips}>
-                  {topArtists.map((artist) => (
-                    <Chip key={artist} label={artist} onPress={() => setSearchText(artist)} />
-                  ))}
-                </View>
-              </View>
-            ) : null}
-            {topPeopleNames.length > 0 ? (
-              <View style={styles.suggestionGroup}>
-                <SectionLabel>People</SectionLabel>
-                <View style={styles.suggestionChips}>
-                  {topPeopleNames.map((name) => (
-                    <Chip key={name} label={name} onPress={() => setSearchText(name)} />
-                  ))}
-                </View>
-              </View>
-            ) : null}
-          </ScrollView>
-        ) : (
-          <View style={styles.scroll} />
-        )
-      ) : searchActive ? (
-        <MomentSearch query={searchText} userId={user?.id ?? ""} meta={meta} allMoods={allMoods} />
-      ) : (
-        <ScrollView
-          style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
-          showsVerticalScrollIndicator={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={pull.refreshing}
-              onRefresh={pull.onRefresh}
-              tintColor={theme.colors.textSecondary}
-            />
-          }
-        >
-          {showBanner ? (
-            <ErrorBanner
-              message={friendlyError(error)}
-              onRetry={() => refetch()}
-              onDismiss={() => setBannerDismissedAt(errorUpdatedAt)}
-            />
-          ) : null}
-
-          {featuredReview ? (
-            <YearReviewEntry
-              year={featuredReview.year}
-              count={featuredReview.count}
-              artwork={featuredReview.artwork}
-              onPress={() => router.push(`/year/${featuredReview.year}`)}
-            />
-          ) : null}
-
-          {/* ── On This Day: saved moments, then songs added this day (phone) ── */}
-          {(onThisDaySorted.length > 0 || phoneDays.length > 0) && (
-            <View>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>On this day</Text>
-                <Text style={styles.sectionDetail}>{todayLabel}</Text>
-              </View>
-              {onThisDaySorted.length > 0 ? (
-                <OnThisDayHero
-                  moment={onThisDaySorted[0].moment}
-                  yearsAgo={onThisDaySorted[0].yearsAgo}
-                  onPress={() => openMemory(router, onThisDaySorted[0].moment)}
-                />
-              ) : null}
-              {onThisDaySorted.slice(1).map(({ moment, yearsAgo }) => (
-                <OnThisDayRow
-                  key={moment.id}
-                  moment={moment}
-                  yearsAgo={yearsAgo}
-                  onPress={() => openMemory(router, moment)}
-                />
-              ))}
-              {phoneOnThisDay
-                ? phoneDays.map((p, i) => (
-                    <PastPairingRow
-                      key={p.song.key}
-                      song={p.song}
-                      when={yearsSince(p.song.at, Date.now())}
-                      line={["You added it", photosLine(p.photoCount, "day")].filter(Boolean).join(" · ")}
-                      artworkUrl={songForCreate(p.song, phoneOnThisDay.catalog).artworkUrl}
-                      photoUris={p.photoUris}
-                      saved={!!phoneOnThisDay.saved[p.song.key]}
-                      first={onThisDaySorted.length === 0 && i === 0}
-                      onPress={() => openPairing(p, phoneOnThisDay, "on_this_day_phone", "day")}
-                      onOpenSaved={() => router.push(`/moment/${phoneOnThisDay.saved[p.song.key]}`)}
-                    />
-                  ))
-                : null}
-            </View>
-          )}
-
-          {/* ── Weekly Rewind ── */}
-          {rewindLabel && rewindMoments.length > 0 && (
-            <View style={styles.sectionSpaced}>
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>From {rewindLabel}</Text>
-              </View>
-              {/* One moment: a single wide card, not a shelf of one. */}
-              {rewindMoments.length === 1 ? (
-                <Pressable
-                  style={({ pressed }) => [styles.rewindSingle, pressed && { opacity: 0.85 }]}
-                  onPress={() => router.push({ pathname: "/moment/[id]", params: { id: rewindMoments[0].id } })}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${rewindMoments[0].songTitle} by ${rewindMoments[0].songArtist}`}
-                >
-                  {rewindMoments[0].songArtworkUrl ? (
-                    <AppImage
-                      source={{ uri: artworkUrlAtSize(rewindMoments[0].songArtworkUrl, 400) }}
-                      style={styles.rewindSingleArt}
-                      contentFit="cover"
-                    />
-                  ) : (
-                    <View style={[styles.rewindSingleArt, styles.shelfArtEmpty]} />
-                  )}
-                  <View style={styles.rewindSingleText}>
-                    <Text style={[styles.shelfTitle, styles.rewindSingleTitle]} numberOfLines={2}>{rewindMoments[0].songTitle}</Text>
-                    <Text style={styles.shelfArtist} numberOfLines={1}>{rewindMoments[0].songArtist}</Text>
-                    {rewindMoments[0].reflectionText ? (
-                      <Text style={styles.shelfReflection} numberOfLines={4}>
-                        {rewindMoments[0].reflectionText.replace(/\s+/g, " ").trim()}
-                      </Text>
-                    ) : null}
-                  </View>
-                </Pressable>
-              ) : (
-              /* A shelf of covers to flip through. */
+      >
+        {showSuggestions ? (
+          // Nothing typed yet: offer the artists and people you write about
+          // most instead of repeating the placeholder. One tap searches.
+          topArtists.length > 0 || topPeopleNames.length > 0 ? (
+            <TabScreenInset>
               <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.shelf}
-                style={styles.shelfScroll}
-                decelerationRate="fast"
-                snapToInterval={SHELF_CARD + 14}
+                style={styles.scroll}
+                contentContainerStyle={styles.suggestions}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
               >
-                {rewindMoments.map((m) => (
-                  <Pressable
-                    key={m.id}
-                    style={({ pressed }) => [styles.shelfCard, pressed && { opacity: 0.85 }]}
-                    onPress={() => router.push({ pathname: "/moment/[id]", params: { id: m.id } })}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${m.songTitle} by ${m.songArtist}`}
-                  >
-                    {m.songArtworkUrl ? (
-                      <AppImage source={{ uri: artworkUrlAtSize(m.songArtworkUrl, 600) }} style={styles.shelfArt} contentFit="cover" />
-                    ) : (
-                      <View style={[styles.shelfArt, styles.shelfArtEmpty]} />
-                    )}
-                    <Text style={styles.shelfTitle} numberOfLines={1}>{m.songTitle}</Text>
-                    <Text style={styles.shelfArtist} numberOfLines={1}>{m.songArtist}</Text>
-                    {m.reflectionText ? (
-                      <Text style={styles.shelfReflection} numberOfLines={2}>{m.reflectionText.replace(/\s+/g, " ").trim()}</Text>
-                    ) : null}
-                  </Pressable>
-                ))}
+                {topArtists.length > 0 ? (
+                  <View style={styles.suggestionGroup}>
+                    <SectionLabel>Your artists</SectionLabel>
+                    <View style={styles.suggestionChips}>
+                      {topArtists.map((artist) => (
+                        <Chip key={artist} label={artist} onPress={() => setSearchText(artist)} />
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
+                {topPeopleNames.length > 0 ? (
+                  <View style={styles.suggestionGroup}>
+                    <SectionLabel>People</SectionLabel>
+                    <View style={styles.suggestionChips}>
+                      {topPeopleNames.map((name) => (
+                        <Chip key={name} label={name} onPress={() => setSearchText(name)} />
+                      ))}
+                    </View>
+                  </View>
+                ) : null}
               </ScrollView>
-              )}
-            </View>
-          )}
+            </TabScreenInset>
+          ) : (
+            <TabScreenInset>
+              <View style={styles.scroll} />
+            </TabScreenInset>
+          )
+        ) : searchActive ? (
+          <TabScreenInset>
+            <MomentSearch query={searchText} userId={user?.id ?? ""} meta={meta} allMoods={allMoods} />
+          </TabScreenInset>
+        ) : (
+          <TabScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={pull.refreshing}
+                onRefresh={pull.onRefresh}
+                tintColor={theme.colors.textSecondary}
+              />
+            }
+          >
+            {showBanner ? (
+              <ErrorBanner
+                message={friendlyError(error)}
+                onRetry={() => refetch()}
+                onDismiss={() => setBannerDismissedAt(errorUpdatedAt)}
+              />
+            ) : null}
 
-          {/* ── Browse by ── */}
-          {browseRows.length > 0 && (
-            <View style={styles.sectionSpaced}>
-              <Text style={styles.sectionTitle}>Browse by</Text>
-              {/* Tiles, not settings rows. */}
-              <View style={styles.browseTiles}>
-                {browseRows.map((row) => (
+            {featuredReview ? (
+              <YearReviewEntry
+                year={featuredReview.year}
+                count={featuredReview.count}
+                artwork={featuredReview.artwork}
+                onPress={() => router.push(`/year/${featuredReview.year}`)}
+              />
+            ) : null}
+
+            {/* ── On This Day: saved moments, then songs added this day (phone) ── */}
+            {(onThisDaySorted.length > 0 || phoneDays.length > 0) && (
+              <View>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>On this day</Text>
+                  <Text style={styles.sectionDetail}>{todayLabel}</Text>
+                </View>
+                {onThisDaySorted.length > 0 ? (
+                  <OnThisDayHero
+                    moment={onThisDaySorted[0].moment}
+                    yearsAgo={onThisDaySorted[0].yearsAgo}
+                    onPress={() => openMemory(router, onThisDaySorted[0].moment)}
+                  />
+                ) : null}
+                {onThisDaySorted.slice(1).map(({ moment, yearsAgo }) => (
+                  <OnThisDayRow
+                    key={moment.id}
+                    moment={moment}
+                    yearsAgo={yearsAgo}
+                    onPress={() => openMemory(router, moment)}
+                  />
+                ))}
+                {phoneOnThisDay
+                  ? phoneDays.map((p, i) => (
+                      <PastPairingRow
+                        key={p.song.key}
+                        song={p.song}
+                        when={yearsSince(p.song.at, Date.now())}
+                        line={["You added it", photosLine(p.photoCount, "day")].filter(Boolean).join(" · ")}
+                        artworkUrl={songForCreate(p.song, phoneOnThisDay.catalog).artworkUrl}
+                        photoUris={p.photoUris}
+                        saved={!!phoneOnThisDay.saved[p.song.key]}
+                        first={onThisDaySorted.length === 0 && i === 0}
+                        onPress={() => openPairing(p, phoneOnThisDay, "on_this_day_phone", "day")}
+                        onOpenSaved={() => router.push(`/moment/${phoneOnThisDay.saved[p.song.key]}`)}
+                      />
+                    ))
+                  : null}
+              </View>
+            )}
+
+            {/* ── Weekly Rewind ── */}
+            {rewindLabel && rewindMoments.length > 0 && (
+              <View style={styles.sectionSpaced}>
+                <View style={styles.sectionHeader}>
+                  <Text style={styles.sectionTitle}>From {rewindLabel}</Text>
+                </View>
+                {/* One moment: a single wide card, not a shelf of one. */}
+                {rewindMoments.length === 1 ? (
                   <Pressable
-                    key={row.kind}
-                    style={({ pressed }) => [styles.browseTile, pressed && { opacity: 0.7 }]}
-                    onPress={() => setBrowseSheet(row.kind)}
+                    style={({ pressed }) => [styles.rewindSingle, pressed && { opacity: 0.85 }]}
+                    onPress={() => router.push({ pathname: "/moment/[id]", params: { id: rewindMoments[0].id } })}
                     accessibilityRole="button"
-                    accessibilityLabel={`Browse by ${row.label.toLowerCase()}${row.detail ? `, ${row.detail}` : ""}`}
+                    accessibilityLabel={`${rewindMoments[0].songTitle} by ${rewindMoments[0].songArtist}`}
                   >
-                    <Icon name={BROWSE_ICONS[row.kind]} size={22} color={theme.colors.text} />
-                    <View>
-                      <Text style={styles.browseLabel}>{row.label}</Text>
-                      <Text style={styles.browseDetail}>{row.detail}</Text>
+                    {rewindMoments[0].songArtworkUrl ? (
+                      <AppImage
+                        source={{ uri: artworkUrlAtSize(rewindMoments[0].songArtworkUrl, 400) }}
+                        style={styles.rewindSingleArt}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <View style={[styles.rewindSingleArt, styles.shelfArtEmpty]} />
+                    )}
+                    <View style={styles.rewindSingleText}>
+                      <Text style={[styles.shelfTitle, styles.rewindSingleTitle]} numberOfLines={2}>{rewindMoments[0].songTitle}</Text>
+                      <Text style={styles.shelfArtist} numberOfLines={1}>{rewindMoments[0].songArtist}</Text>
+                      {rewindMoments[0].reflectionText ? (
+                        <Text style={styles.shelfReflection} numberOfLines={4}>
+                          {rewindMoments[0].reflectionText.replace(/\s+/g, " ").trim()}
+                        </Text>
+                      ) : null}
                     </View>
                   </Pressable>
-                ))}
-              </View>
-            </View>
-          )}
-
-          {/* ── Surprise Me ── */}
-          {randomMoment && (
-            <View style={styles.sectionSpaced}>
-              <View style={[styles.sectionHeader, styles.sectionHeaderCentered]}>
-                <Text style={styles.sectionTitle}>Surprise me</Text>
-                {shuffling ? (
-                  <View style={styles.shuffleSlot}>
-                    <ActivityIndicator size="small" color={theme.colors.textSecondary} />
-                  </View>
                 ) : (
-                  <IconButton name="shuffle" onPress={handleShuffle} accessibilityLabel="Shuffle" style={styles.shuffleSlot} />
+                /* A shelf of covers to flip through. */
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.shelf}
+                  style={styles.shelfScroll}
+                  decelerationRate="fast"
+                  snapToInterval={SHELF_CARD + 14}
+                >
+                  {rewindMoments.map((m) => (
+                    <Pressable
+                      key={m.id}
+                      style={({ pressed }) => [styles.shelfCard, pressed && { opacity: 0.85 }]}
+                      onPress={() => router.push({ pathname: "/moment/[id]", params: { id: m.id } })}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${m.songTitle} by ${m.songArtist}`}
+                    >
+                      {m.songArtworkUrl ? (
+                        <AppImage source={{ uri: artworkUrlAtSize(m.songArtworkUrl, 600) }} style={styles.shelfArt} contentFit="cover" />
+                      ) : (
+                        <View style={[styles.shelfArt, styles.shelfArtEmpty]} />
+                      )}
+                      <Text style={styles.shelfTitle} numberOfLines={1}>{m.songTitle}</Text>
+                      <Text style={styles.shelfArtist} numberOfLines={1}>{m.songArtist}</Text>
+                      {m.reflectionText ? (
+                        <Text style={styles.shelfReflection} numberOfLines={2}>{m.reflectionText.replace(/\s+/g, " ").trim()}</Text>
+                      ) : null}
+                    </Pressable>
+                  ))}
+                </ScrollView>
                 )}
               </View>
-              <MomentCard item={randomMoment} allMoods={allMoods} />
-            </View>
-          )}
+            )}
 
-          {/* ── Coming up: a small journal's next things, so it isn't just waiting ── */}
-          {comingUp.length > 0 && (
-            <View style={styles.sectionSpaced}>
-              <Text style={styles.sectionTitle}>Coming up</Text>
-              <View style={styles.browseList}>
-                <ComingUpRows rows={comingUp} onOpenMoment={(id) => router.push(`/moment/${id}`)} />
-              </View>
-            </View>
-          )}
-
-          {/* ── From before: this week's old pairings (phone), last: it's
-              material for new moments, not the journal itself ── */}
-          {fromBefore && beforePicks.length > 0 && (
-            <View style={styles.sectionSpaced}>
-              <View style={styles.sectionHeaderStacked}>
-                <View style={styles.sectionHeaderRow}>
-                  <Text style={styles.sectionTitle}>From before</Text>
-                  <Button label="More" variant="text" size="pill" onPress={() => router.push("/from-before")} />
+            {/* ── Browse by ── */}
+            {browseRows.length > 0 && (
+              <View style={styles.sectionSpaced}>
+                <Text style={styles.sectionTitle}>Browse by</Text>
+                {/* Tiles, not settings rows. */}
+                <View style={styles.browseTiles}>
+                  {browseRows.map((row) => (
+                    <Pressable
+                      key={row.kind}
+                      style={({ pressed }) => [styles.browseTile, pressed && { opacity: 0.7 }]}
+                      onPress={() => setBrowseSheet(row.kind)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Browse by ${row.label.toLowerCase()}${row.detail ? `, ${row.detail}` : ""}`}
+                    >
+                      <Icon name={BROWSE_ICONS[row.kind]} size={22} color={theme.colors.text} />
+                      <View>
+                        <Text style={styles.browseLabel}>{row.label}</Text>
+                        <Text style={styles.browseDetail}>{row.detail}</Text>
+                      </View>
+                    </Pressable>
+                  ))}
                 </View>
-                <Text style={styles.sectionNote}>From your library and photos. Not in your journal yet.</Text>
               </View>
-              {beforePicks.map((p, i) => (
-                <PastPairingRow
-                  key={p.song.key}
-                  song={p.song}
-                  when={addedOnLabel(p.song.at)}
-                  line={pairingReason(p)}
-                  artworkUrl={songForCreate(p.song, fromBefore.catalog).artworkUrl}
-                  photoUris={p.photoUris}
-                  saved={!!fromBefore.saved[p.song.key]}
-                  first={i === 0}
-                  onPress={() => openPairing(p, fromBefore, "from_before", "week")}
-                  onOpenSaved={() => router.push(`/moment/${fromBefore.saved[p.song.key]}`)}
-                />
-              ))}
-            </View>
-          )}
-        </ScrollView>
-      )}
+            )}
+
+            {/* ── Surprise Me ── */}
+            {randomMoment && (
+              <View style={styles.sectionSpaced}>
+                <View style={[styles.sectionHeader, styles.sectionHeaderCentered]}>
+                  <Text style={styles.sectionTitle}>Surprise me</Text>
+                  {shuffling ? (
+                    <View style={styles.shuffleSlot}>
+                      <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+                    </View>
+                  ) : (
+                    <IconButton name="shuffle" onPress={handleShuffle} accessibilityLabel="Shuffle" style={styles.shuffleSlot} />
+                  )}
+                </View>
+                <MomentCard item={randomMoment} allMoods={allMoods} />
+              </View>
+            )}
+
+            {/* ── Coming up: a small journal's next things, so it isn't just waiting ── */}
+            {comingUp.length > 0 && (
+              <View style={styles.sectionSpaced}>
+                <Text style={styles.sectionTitle}>Coming up</Text>
+                <View style={styles.browseList}>
+                  <ComingUpRows rows={comingUp} onOpenMoment={(id) => router.push(`/moment/${id}`)} />
+                </View>
+              </View>
+            )}
+
+            {/* ── From before: this week's old pairings (phone), last: it's
+                material for new moments, not the journal itself ── */}
+            {fromBefore && beforePicks.length > 0 && (
+              <View style={styles.sectionSpaced}>
+                <View style={styles.sectionHeaderStacked}>
+                  <View style={styles.sectionHeaderRow}>
+                    <Text style={styles.sectionTitle}>From before</Text>
+                    <Button label="More" variant="text" size="pill" onPress={() => router.push("/from-before")} />
+                  </View>
+                  <Text style={styles.sectionNote}>From your library and photos. Not in your journal yet.</Text>
+                </View>
+                {beforePicks.map((p, i) => (
+                  <PastPairingRow
+                    key={p.song.key}
+                    song={p.song}
+                    when={addedOnLabel(p.song.at)}
+                    line={pairingReason(p)}
+                    artworkUrl={songForCreate(p.song, fromBefore.catalog).artworkUrl}
+                    photoUris={p.photoUris}
+                    saved={!!fromBefore.saved[p.song.key]}
+                    first={i === 0}
+                    onPress={() => openPairing(p, fromBefore, "from_before", "week")}
+                    onOpenSaved={() => router.push(`/moment/${fromBefore.saved[p.song.key]}`)}
+                  />
+                ))}
+              </View>
+            )}
+          </TabScrollView>
+        )}
+        </TabScreen>
 
       <BottomSheet visible={browseSheet === "mood"} onClose={() => setBrowseSheet(null)} title="Mood">
         <ScrollView contentContainerStyle={styles.sheetList}>

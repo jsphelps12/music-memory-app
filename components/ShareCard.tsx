@@ -12,6 +12,11 @@
 // must look identical from a dark-mode phone. They are the light theme's
 // paper and ink values (DESIGN.md, design sweep 2026-11), copied here so the
 // card stays self-contained when it renders off-screen.
+//
+// The mat wears the song (DESIGN.md, Cover Colours Rule): the cover's main
+// colour, with a thin crisp band of its second when it has a distinct one;
+// no blur, no gradient. The words are ink or paper, whichever reads on it.
+// A grey cover, or one that can't be measured, keeps the paper mat.
 
 import { View, Text, StyleSheet, Dimensions } from "react-native";
 import { Icon } from "@/components/Icon";
@@ -20,6 +25,8 @@ import { PartialMoment } from "@/types";
 import { MOODS } from "@/constants/Moods";
 import { fonts, lightColors } from "@/constants/theme";
 import { dayMedium, parseDay } from "@/lib/formatDate";
+import { useCoverColor } from "@/hooks/useCoverColors";
+import { matColors, withAlpha } from "@/lib/coverColor";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 export const CARD_WIDTH = SCREEN_WIDTH - 48;
@@ -71,8 +78,18 @@ export function ShareCard({ moment, photoUrl, variant = "post" }: Props) {
 
   const metaParts = [moodDef?.label, date, moment.location].filter(Boolean) as string[];
 
+  const colors = matColors(useCoverColor(moment.songArtworkUrl));
+  const tone = colors
+    ? {
+        card: { backgroundColor: colors.mat },
+        ink: { color: colors.text },
+        soft: { color: withAlpha(colors.text, 0.74) },
+        rule: { borderTopColor: withAlpha(colors.text, 0.22) },
+      }
+    : null;
+
   return (
-    <View style={[styles.card, { width: CARD_WIDTH, height: cardHeight }]}>
+    <View style={[styles.card, { width: CARD_WIDTH, height: cardHeight }, tone?.card]}>
       {/* ── Hero — clean print, nothing written on it ─────────────────── */}
       <View style={[styles.hero, { height: heroHeight }]}>
         {heroSource ? (
@@ -84,35 +101,38 @@ export function ShareCard({ moment, photoUrl, variant = "post" }: Props) {
         )}
       </View>
 
-      {/* ── Chrome — the cream mat ────────────────────────────────────── */}
+      {/* The cover's second colour: a thin band where the print meets the mat. */}
+      {colors?.band ? <View style={[styles.band, { backgroundColor: colors.band }]} /> : null}
+
+      {/* ── Chrome — the mat, in the cover's colour or cream ─────────────── */}
       <View style={styles.chrome}>
         <View style={styles.songRow}>
           {!artIsHero && moment.songArtworkUrl ? (
             <AppImage source={{ uri: moment.songArtworkUrl }} style={styles.artwork} contentFit="cover" />
           ) : null}
           <View style={styles.songInfo}>
-            <Text style={styles.songTitle} numberOfLines={1}>
+            <Text style={[styles.songTitle, tone?.ink]} numberOfLines={1}>
               {moment.songTitle}
             </Text>
-            <Text style={styles.songArtist} numberOfLines={1}>
+            <Text style={[styles.songArtist, tone?.soft]} numberOfLines={1}>
               {moment.songArtist}
             </Text>
           </View>
         </View>
 
         {reflection ? (
-          <Text style={styles.reflection} numberOfLines={variant === "story" ? 3 : 2}>
+          <Text style={[styles.reflection, tone?.ink]} numberOfLines={variant === "story" ? 3 : 2}>
             “{reflection}”
           </Text>
         ) : (
           <View style={styles.reflectionSpacer} />
         )}
 
-        <View style={styles.footer}>
-          <Text style={styles.meta} numberOfLines={1}>
+        <View style={[styles.footer, tone?.rule]}>
+          <Text style={[styles.meta, tone?.soft]} numberOfLines={1}>
             {metaParts.join(" · ")}
           </Text>
-          <Text style={styles.wordmark}>Soundtracks</Text>
+          <Text style={[styles.wordmark, tone?.ink]}>Soundtracks</Text>
         </View>
       </View>
     </View>
@@ -128,6 +148,9 @@ const styles = StyleSheet.create({
   hero: {
     width: "100%",
     backgroundColor: PAPER_DEEP,
+  },
+  band: {
+    height: 6,
   },
   heroEmpty: {
     flex: 1,

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  headerMonth,
+  monthKeysOf,
+  monthsByYear,
   buildCalendarMonths,
   groupMomentsByMonth,
   monthKeyOf,
@@ -99,5 +102,32 @@ describe("buildCalendarMonths", () => {
     const { months, undated } = buildCalendarMonths([mo("a", "2026-03-xx"), mo("b", "nope")]);
     expect(months).toEqual([]);
     expect(undated).toEqual([]);
+  });
+});
+
+describe("month picker helpers", () => {
+  it("lists each month with a dated moment once, newest first", () => {
+    const keys = monthKeysOf([
+      { momentDate: "2025-03-02" },
+      { momentDate: "2026-11-20" },
+      { momentDate: null },
+      { momentDate: "2025-03-28" },
+      { momentDate: "2026-01-05" },
+    ]);
+    expect(keys).toEqual(["2026-11", "2026-01", "2025-03"]);
+  });
+
+  it("groups months by year, newest first", () => {
+    expect(monthsByYear(["2025-03", "2026-01", "2026-11"])).toEqual([
+      { year: "2026", keys: ["2026-11", "2026-01"] },
+      { year: "2025", keys: ["2025-03"] },
+    ]);
+  });
+
+  it("drops this year from the header's month", () => {
+    const now = new Date(2026, 11, 16);
+    expect(headerMonth("November 2026", now)).toBe("November");
+    expect(headerMonth("March 2025", now)).toBe("March 2025");
+    expect(headerMonth("No Date", now)).toBe("No Date");
   });
 });

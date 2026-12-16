@@ -6,7 +6,6 @@ import {
   Pressable,
   StyleSheet,
   ActivityIndicator,
-  FlatList,
   Dimensions,
   RefreshControl,
   Alert,
@@ -30,9 +29,8 @@ import { ErrorBanner } from "@/components/ErrorBanner";
 import { ErrorState } from "@/components/ErrorState";
 import { ListRow } from "@/components/ListRow";
 import { MomentActionMenu, nativeMenuAction, type MenuAnchor, type MomentMenuItem } from "@/components/MomentActionMenu";
-import { PaneSwitcher } from "@/components/PaneSwitcher";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { TabAction, TabFlatList, TabScreen, TabScreenInset } from "@/components/TabScreen";
 import { SectionLabel } from "@/components/SectionLabel";
 import { TextField } from "@/components/TextField";
 import { ContextMenuView } from "@/modules/context-menu";
@@ -276,7 +274,7 @@ function AlbumGrid({
   const contentStyle =
     albums.length > 0 ? styles.listContent : header ? [styles.listContent, styles.emptyContent] : styles.emptyContent;
   return (
-    <FlatList
+    <TabFlatList
       data={albums}
       keyExtractor={(album) => album.id}
       numColumns={2}
@@ -518,34 +516,52 @@ export default function AlbumsScreen() {
     [refetch, friends]
   );
 
-  const header = (
-    <ScreenHeader
-      leading="none"
-      title="Albums"
-      right={
-        <Button
-          label="New album"
-          variant="text"
-          size="pill"
-          onPress={() => setNewAlbumVisible(true)}
-          testID="albums-new"
-        />
-      }
-    />
+  const newAlbum = (
+    <TabAction>
+      <Button
+        label="New album"
+        variant="text"
+        size="pill"
+        onPress={() => setNewAlbumVisible(true)}
+        testID="albums-new"
+      />
+    </TabAction>
   );
+  const banner = showBanner ? (
+    <View style={styles.bannerWrap}>
+      <ErrorBanner
+        message={friendlyError(error)}
+        onRetry={() => refetch()}
+        onDismiss={() => setBannerDismissedAt(errorUpdatedAt)}
+      />
+    </View>
+  ) : null;
 
   let body: ReactNode;
   if (isLoading) {
     body = (
-      <View style={styles.center}>
-        <ActivityIndicator color={theme.colors.textSecondary} />
-      </View>
+      <TabScreen title="Albums" actions={newAlbum} accessory={banner}>
+        <TabScreenInset>
+          <View style={styles.center}>
+            <ActivityIndicator color={theme.colors.textSecondary} />
+          </View>
+        </TabScreenInset>
+      </TabScreen>
     );
   } else if (isError && !data) {
-    body = <ErrorState message={friendlyError(error)} onRetry={() => refetch()} />;
+    body = (
+      <TabScreen title="Albums" actions={newAlbum} accessory={banner}>
+        <TabScreenInset>
+          <ErrorState message={friendlyError(error)} onRetry={() => refetch()} />
+        </TabScreenInset>
+      </TabScreen>
+    );
   } else {
     body = (
-      <PaneSwitcher
+      <TabScreen
+        title="Albums"
+        actions={newAlbum}
+        accessory={banner}
         panes={panes}
         showSwitch={showSwitch}
         onPaneChange={(key, via) => posthog?.capture("pane_switched", { tab: "albums", pane: key, via })}
@@ -609,24 +625,12 @@ export default function AlbumsScreen() {
             }
           />,
         ]}
-      </PaneSwitcher>
+      </TabScreen>
     );
   }
 
   return (
     <View style={styles.container}>
-      {header}
-
-      {showBanner ? (
-        <View style={styles.bannerWrap}>
-          <ErrorBanner
-            message={friendlyError(error)}
-            onRetry={() => refetch()}
-            onDismiss={() => setBannerDismissedAt(errorUpdatedAt)}
-          />
-        </View>
-      ) : null}
-
       {body}
 
       <CreateAlbumSheet visible={newAlbumVisible} onClose={handleNewAlbumClose} userId={userId ?? ""} />

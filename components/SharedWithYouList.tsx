@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo } from "react";
 import {
   View,
-  FlatList,
   RefreshControl,
   ActivityIndicator,
   StyleSheet,
@@ -16,6 +15,7 @@ import { Theme } from "@/constants/theme";
 import { MOODS } from "@/constants/Moods";
 import { MomentCard } from "@/components/MomentCard";
 import { ErrorState } from "@/components/ErrorState";
+import { TabFlatList, TabScreenInset } from "@/components/TabScreen";
 import { EmptyState } from "@/components/EmptyState";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { fetchSharedWithMe, markSharesViewed, SharedMoment, unviewedShareIds } from "@/lib/momentShares";
@@ -111,20 +111,28 @@ export function SharedWithYouList({ active, contentContainerStyle }: Props) {
     [allMoods, styles]
   );
 
+  // In the Journal's Shared pane these sit under its collapsing header
+  // (components/TabScreen); on app/shared.tsx the inset is 0.
   if (isLoading) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={theme.colors.textSecondary} />
-      </View>
+      <TabScreenInset>
+        <View style={styles.center}>
+          <ActivityIndicator color={theme.colors.textSecondary} />
+        </View>
+      </TabScreenInset>
     );
   }
 
   if (isError && items.length === 0) {
-    return <ErrorState message={friendlyError(error)} onRetry={() => refetch()} />;
+    return (
+      <TabScreenInset>
+        <ErrorState message={friendlyError(error)} onRetry={() => refetch()} />
+      </TabScreenInset>
+    );
   }
 
   return (
-    <FlatList
+    <TabFlatList
       data={items}
       keyExtractor={(item) => item.shareId}
       renderItem={renderItem}

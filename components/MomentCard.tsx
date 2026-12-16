@@ -4,7 +4,6 @@ import * as Haptics from "expo-haptics";
 import { usePostHog } from "posthog-react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppImage } from "@/components/AppImage";
-import { ArtLight } from "@/components/ArtLight";
 import { useRouter } from "expo-router";
 import Animated, {
   Easing,
@@ -27,7 +26,6 @@ import { friendlyError } from "@/lib/errors";
 import { useIsSongPlaying, usePlayerActions } from "@/contexts/PlayerContext";
 import { playbackSongId } from "@/lib/playbackStore";
 import { useTheme } from "@/hooks/useTheme";
-import { useArtLightStrength } from "@/hooks/useArtLightStrength";
 import { momentCardImageUrls } from "@/lib/storage";
 import { withoutOthersVideos } from "@/lib/linkedMedia";
 import { artworkUrlAtSize } from "@/lib/itunes";
@@ -48,13 +46,7 @@ import {
 } from "@/lib/momentActions";
 import { MomentCardData, Song } from "@/types";
 import { partStartSeconds } from "@/lib/songPart";
-import {
-  ARRIVAL_DELAY_MS,
-  ARRIVAL_HOLD_MS,
-  ARRIVAL_RISE,
-  ARRIVAL_SETTLE_MS,
-  ARRIVAL_SLIDE_MS,
-} from "@/lib/momentArrival";
+import { ARRIVAL_DELAY_MS, ARRIVAL_RISE, ARRIVAL_SLIDE_MS } from "@/lib/momentArrival";
 import { dayShort, formatDate, parseDay } from "@/lib/formatDate";
 
 interface Props {
@@ -100,8 +92,8 @@ interface Props {
   onOpen?: (item: MomentCardData) => void;
   /**
    * The moment just saved in capture, landing (lib/momentArrival.ts): the
-   * row slides down into place and its light starts at the playing strength,
-   * then settles to a row's. The host decides when (once, in view).
+   * row slides down into place and fades in. The host decides when (once,
+   * in view).
    */
   arriving?: boolean;
   /** The day in a column on the left (the Journal). */
@@ -185,25 +177,17 @@ function MomentCardComponent({
   const momentSongId = playbackSongId({ spotifyId: item.songSpotifyId, appleMusicId: item.songAppleMusicId });
   const isThisPlaying = useIsSongPlaying(momentSongId);
 
-  // Arriving: in from just above, fading in; Reduce Motion keeps the fade and
-  // the light but not the slide. The light holds at the playing strength
-  // until the row is in, then settles.
+  // Arriving: in from just above, fading in; Reduce Motion keeps the fade
+  // but not the slide.
   const reduceMotion = useReducedMotion();
   const arrival = useSharedValue(arriving ? 0 : 1);
-  const [settled, setSettled] = useState(false);
   useEffect(() => {
     if (!arriving) return;
     arrival.set(0);
     arrival.set(
       withDelay(ARRIVAL_DELAY_MS, withTiming(1, { duration: ARRIVAL_SLIDE_MS, easing: Easing.out(Easing.cubic) }))
     );
-    const t = setTimeout(() => setSettled(true), ARRIVAL_HOLD_MS);
-    return () => clearTimeout(t);
   }, [arriving, arrival]);
-  const arrivingLit = arriving && !settled;
-  const lightLit = isThisPlaying || arrivingLit;
-  const lightStrength = useArtLightStrength(item.songArtworkUrl, lightLit ? "playing" : "row");
-  const lightFadeMs = arriving ? (arrivingLit ? ARRIVAL_SLIDE_MS : ARRIVAL_SETTLE_MS) : undefined;
 
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
 
@@ -487,28 +471,8 @@ function MomentCardComponent({
 
   return (
     <Animated.View ref={animatedRef} style={[styles.row, animatedStyle]}>
-      {/* The cover's light (lib/artLight.ts): faint on every row, centered
-          behind the cover and title; stronger on the one playing (or just
-          saved), from the side, since the stronger light centered left a
-          smudge behind the words. The two cross-fade. Bleeds to the screen
-          edges past the list's xl gutter. */}
-      {item.songArtworkUrl ? (
-        <View style={styles.light}>
-          <ArtLight
-            uri={item.songArtworkUrl}
-            strength={lightLit ? 0 : lightStrength}
-            surface={theme.colors.background}
-            fadeMs={lightFadeMs}
-            shape="centered"
-          />
-          <ArtLight
-            uri={item.songArtworkUrl}
-            strength={lightLit ? lightStrength : 0}
-            surface={theme.colors.background}
-            fadeMs={lightFadeMs}
-          />
-        </View>
-      ) : null}
+      {/* No cover light on a row (DESIGN.md, "colour lives inside shapes;
+          the page is paper"): the cover stays crisp on plain paper. */}
       {nativeMenu && NativeMenu ? (
         <NativeMenu
           actions={nativeActions}
@@ -540,13 +504,6 @@ function createStyles(theme: Theme) {
       paddingVertical: theme.spacing.lg,
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: theme.colors.divider,
-    },
-    light: {
-      position: "absolute",
-      top: 0,
-      bottom: 0,
-      left: -theme.spacing.xl,
-      right: -theme.spacing.xl,
     },
     header: {
       flexDirection: "row",
