@@ -1636,6 +1636,13 @@ More social (friend feeds, following), new Spotify work beyond search and
 links (extended API access needs ~250k MAU), the Music Memory Engine
 questionnaire/ML, NFC products, Android.
 
+The engine's song data was researched on 2026-12-15 (weekly Billboard history,
+MusicBrainz/ListenBrainz, Discogs styles, iTunes previews), along with what to
+build with it. The era-station prototype was dropped as a product shape; a
+first-moment song deck is the strongest use. See "Where the data comes from"
+and "What to build with it" in `docs/MUSIC-MEMORY-ENGINE.md`. Nothing is
+decided yet.
+
 ## Tech and backend
 
 - [x] **Landing page rebuilt** (2026-10-19): "One song's life": a night

@@ -102,6 +102,32 @@ CREATE TABLE prompted_songs (
 | Last.fm API | Country-level charts + genre tags | Free tier; useful for enrichment |
 | MusicBrainz | Open music DB, extensive metadata | Good for genre tagging |
 
+**Researched 2026-12-15** (after looking at how skyofsound.com plays songs). Each source does one job; combine them:
+
+| Job | Best source | What it gives | Catch |
+|---|---|---|---|
+| **When** (popular when) | Billboard Hot 100, every week: [mhollingshead/billboard-hot-100](https://github.com/mhollingshead/billboard-hot-100) (JSON, updated daily), [utdata/rwd-billboard-data](https://github.com/utdata/rwd-billboard-data) (CSV) | ~3,500 weekly charts since 1958: peak, weeks on chart, the exact months a song was big ("the summer you were 15") | US only. Import once into Supabase; no scraping |
+| **When**, long tail | [ListenBrainz popularity API](https://listenbrainz.readthedocs.io/en/latest/users/api/popularity.html) | Listen counts per recording, an artist's top recordings: what people still play, not what charted | Open data, smaller, skewed to its users |
+| **Where** | MusicBrainz (+ ListenBrainz on the same MBIDs) | Artist origin (country → city), release dates, tags; free dumps | No popularity on its own |
+| **Where** + **sound** | Discogs monthly data dumps (CC0) | Release country, year, ~600 fine styles ("Cumbia", "Italo-Disco", "Emo"): the nearest downloadable thing to everynoise.com | Releases, not popularity |
+| **Mood** | Last.fm tags | "2000s", "summer", "road trip" | Messy |
+| **Sound** (tempo) | Deezer API (free, no auth) | BPM per track, 30s previews, genre radio | Spotify audio features/recommendations closed to new apps in late 2024 (Every Noise stopped updating with it) |
+| **Non-US charts** | Wikipedia per-country number-one lists (AU, DE, IE, JP/Oricon, recent Latin) | Parseable tables, fetchable from the browser (CORS) | Formats vary by page; years missing; Japanese titles are romanized, so Japan's iTunes store rarely matches |
+| **Playback** | iTunes Search/Lookup (what Sky of Sound uses) or the MusicKit catalog | 30s previews, no permission or login | iTunes ~20 lookups/min per IP, and throttle replies carry no CORS header; match on artist + title, skip live/remix/karaoke/club versions, check length |
+
+**The person's own data beats any chart.** `getLibrary()` already gives date added and play counts ("songs you added in 2016 and haven't played since"). Apple Music Replay would be ideal, but no public endpoint was found; the only route is private APIs with a privileged token ([MusanovaKit](https://github.com/rryam/MusanovaKit)), so don't build on it.
+
+**Pick if this gets built:** Billboard weekly (when) + MusicBrainz/ListenBrainz (where, long tail) + Discogs styles (sound), iTunes/MusicKit only to play. Open with the person's own library, fill in with their era's hits; Wikipedia only for countries nobody else covers.
+
+### What to build with it (2026-12-15)
+
+An **era station** (Sky of Sound, but by year: songs from ages 12–22, by country, by genre, a "takes me back" button) was prototyped and works. As a product it's the wrong shape for Soundtracks: endless lean-back listening competes with the music apps and few minutes end in a capture. Better shapes, from most to least leverage:
+
+1. **First moment from a song deck.** A new person with nothing in the journal gives a birth year; ten songs from their teens play one after another (previews, no permission); "this one takes me back" opens capture with the song filled in. Fixes the empty journal, and the December 2026 retention diagnosis found an invested first moment goes with coming back. Also gets round the Apple Music permission dead end, since previews need none.
+2. **A short deck in Rediscover, pulled not pushed.** Five songs from a year you have few moments in, then it ends. The weekly prompted song in this doc stays a pull, never an absence nudge.
+3. **Context on moments you already have.** "Number one the week you logged this", "this was everywhere when you were 17", on the moment or in Insights; feeds Your eras.
+4. **Fill your eras.** For a year with few moments, songs from that year's charts in the genres you write about most: "missing anything from 2009?"
+
 **Import pipeline:**
 1. Pull chart data for target years + countries (filter to top 40 charting songs minimum)
 2. Calculate `cultural_weight = (1 / peak_position) × log(weeks_on_chart + 1)`
