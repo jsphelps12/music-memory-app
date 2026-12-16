@@ -4,6 +4,7 @@ import PagerView from "react-native-pager-view";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { needsResync, restingPage } from "@/lib/paneSwitch";
+import { TabPaneContext } from "@/hooks/useTabScroll";
 
 /** How long a label tap's scroll gets before checking it landed. */
 const SETTLE_CHECK_MS = 600;
@@ -37,6 +38,13 @@ interface Props {
   swipeEnabled?: boolean;
   /** Called when the visible pane changes, saying whether a label tap or a swipe did it. */
   onPaneChange?: (key: string, via: "tap" | "swipe") => void;
+  /**
+   * TabScreen's collapsing header: the labels go inside it (it floats over
+   * the panes and scrolls away with them) instead of sitting above the pager.
+   */
+  renderHeader?: (labels: ReactNode) => ReactNode;
+  /** Where the pager is, continuously while swiping (0 = the first pane). */
+  onPosition?: (position: number) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -53,6 +61,8 @@ export function PaneSwitcher({
   showSwitch = true,
   swipeEnabled = true,
   onPaneChange,
+  renderHeader,
+  onPosition,
   style,
 }: Props) {
   const theme = useTheme();
@@ -130,33 +140,36 @@ export function PaneSwitcher({
   // switch appears (that would lose its list's scroll position).
   const shownChildren = showSwitch ? children : children.slice(0, 1);
 
+  const labels = showSwitch ? (
+    // box-none: a drag that starts between the labels reaches the list.
+    <View style={styles.labels} accessibilityRole="tablist" pointerEvents="box-none">
+      {panes.map((pane, i) => {
+        const active = i === index;
+        return (
+          <Pressable
+            key={pane.key}
+            testID={pane.testID}
+            onPress={() => select(i)}
+            hitSlop={8}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={pane.dot ? `${pane.label}, new` : pane.label}
+            style={styles.label}
+          >
+            <View style={styles.labelRow}>
+              <Text style={[styles.labelText, active && styles.labelTextActive]}>{pane.label}</Text>
+              {pane.dot ? <View style={styles.dot} /> : null}
+            </View>
+            <View style={[styles.underline, active && styles.underlineActive]} />
+          </Pressable>
+        );
+      })}
+    </View>
+  ) : null;
+
   return (
     <View style={[styles.fill, style]}>
-      {showSwitch ? (
-        <View style={styles.labels} accessibilityRole="tablist">
-          {panes.map((pane, i) => {
-            const active = i === index;
-            return (
-              <Pressable
-                key={pane.key}
-                testID={pane.testID}
-                onPress={() => select(i)}
-                hitSlop={8}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={pane.dot ? `${pane.label}, new` : pane.label}
-                style={styles.label}
-              >
-                <View style={styles.labelRow}>
-                  <Text style={[styles.labelText, active && styles.labelTextActive]}>{pane.label}</Text>
-                  {pane.dot ? <View style={styles.dot} /> : null}
-                </View>
-                <View style={[styles.underline, active && styles.underlineActive]} />
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
+      {renderHeader ? null : labels}
       <PagerView
         ref={pagerRef}
         style={styles.fill}
@@ -172,16 +185,18 @@ export function PaneSwitcher({
         }}
         onPageScroll={(e) => {
           scrollSeenRef.current = true;
+          onPosition?.(e.nativeEvent.position + e.nativeEvent.offset);
           const page = restingPage(e.nativeEvent.position, e.nativeEvent.offset);
           if (page !== null) restingRef.current = page;
         }}
       >
         {shownChildren.map((child, i) => (
           <View key={panes[i]?.key ?? i} style={styles.fill} collapsable={false}>
-            {child}
+            <TabPaneContext.Provider value={i}>{child}</TabPaneContext.Provider>
           </View>
         ))}
       </PagerView>
+      {renderHeader ? renderHeader(labels) : null}
     </View>
   );
 }
@@ -194,7 +209,7 @@ function createStyles(theme: Theme) {
     labels: {
       flexDirection: "row",
       gap: theme.spacing.lg,
-      // The page gutter, the same as ScreenHeader's title, so the labels line
+      // The page gutter, the same as the tab title (TabScreen), so the labels line
       // up under it on every tab. Deliberately not overridable.
       paddingHorizontal: theme.spacing.xl,
       borderBottomWidth: StyleSheet.hairlineWidth,

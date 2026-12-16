@@ -2,13 +2,13 @@ import { memo, useCallback, useMemo } from "react";
 import {
   View,
   Text,
-  FlatList,
   TouchableOpacity,
   StyleSheet,
   Dimensions,
   ActivityIndicator,
 } from "react-native";
 import { AppImage } from "@/components/AppImage";
+import { TabFlatList } from "@/components/TabScreen";
 import { Theme, overImage } from "@/constants/theme";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { MomentCardData } from "@/types";
@@ -43,6 +43,8 @@ interface Props {
   onDayPress: (momentId: string) => void;
   theme: Theme;
   loading?: boolean;
+  /** In a TabScreen: whether it's the view showing, so its scroll moves the header. */
+  active?: boolean;
 }
 
 type Styles = ReturnType<typeof createStyles>;
@@ -59,7 +61,7 @@ function todayString(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-function CalendarViewComponent({ moments, onDayPress, theme, loading }: Props) {
+function CalendarViewComponent({ moments, onDayPress, theme, loading, active }: Props) {
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const items = useMemo<Item[]>(() => {
@@ -98,7 +100,8 @@ function CalendarViewComponent({ moments, onDayPress, theme, loading }: Props) {
   }
 
   return (
-    <FlatList
+    <TabFlatList
+      active={active}
       data={items}
       keyExtractor={keyOf}
       renderItem={renderItem}

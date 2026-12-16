@@ -564,6 +564,9 @@ The starred ones bring the app to you, which serves the north star:
   Notification access (`modules/media-sessions`). Native theme config and
   the splash fix are on `android/phase-a-config`. Not yet: Apple sign-in on
   Android, shared photos, quiet-hours channel, Play/Firebase accounts.
+- **Clean pass (`design/clean-pass`, 2026-12-16, JS only):** rows lose
+  their cover light ("colour lives inside shapes; the page is paper"), and
+  the three tabs get one collapsing large-title header (`TabScreen`).
 
 ### Earlier (2026-12-03)
 

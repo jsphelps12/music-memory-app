@@ -191,17 +191,17 @@ Warm paper and blue-black ink, with a single terracotta signal and a muted slate
 
 **The Artwork Is the Color Rule.** No decorative color fields, gradients, or tinted panels. Saturation comes from album art and photographs; everything the system draws is paper, ink, or night.
 
-**The Cover Light Rule** (Josh, 2026-12). A cover may light its own surroundings, using only the artwork itself: the cover, small and heavily blurred, fading into the surface under it (`components/ArtLight`, rules in `lib/artLight.ts`). This is never a color picked from the art and never a flat tint. Where it appears:
-- A faint light behind every row in a list of moments, centered behind the cover and title and soft at the screen edge (Josh's pick of five, 2026-12-08: the light used to sit hard against the left edge). The playing row keeps the side light: at the playing strength the centered light left a smudge behind the words on paper. The two cross-fade.
-- A stronger light behind the row whose song is playing, and inside the mini player.
-- The moment just saved, as it lands in the Journal: its row arrives at the playing light and settles to a row's over about 1.6s, once.
+**The Paper Page Rule** (Josh, 2026-12-16). Colour lives inside shapes; the page is always paper (or night). Covers, photos and the cover light sit inside something with an edge (a cover tile, the mini player's capsule, the moment page's hero), never washed across a list or a whole screen. Lists and grids of moments (the Journal, Shared, an album, Rediscover, search, browse) show their covers crisp on plain paper.
+
+**The Cover Light Rule** (Josh, 2026-12). A cover may light its own surroundings, using only the artwork itself: the cover, small and heavily blurred, fading into the surface under it (`components/ArtLight`, rules in `lib/artLight.ts`). This is never a color picked from the art and never a flat tint. Rows in a list no longer get it (the clean pass, 2026-12-16: the row light, the playing row's light and the lit arrival of a just-saved moment were removed under the Paper Page Rule; a saved moment still slides into place). Where it appears:
+- Inside the mini player's capsule, clipped to it, while a song plays.
 - Behind the chosen song's block at the top of capture, fading out above the divider so the writing stays on plain paper or night.
 - The moment page's hero: the blurred cover reaches 140pt past the hero and fades into the page by the title (under a quarter of it left where the title starts), so it never ends in a hard line. While that song plays it breathes: a slow drift (1.06 scale, about 12pt, 14s each way), the veil thins about 15% and the cover settles from 0.98 to 1. With Reduce Motion only the veil changes.
 - Behind the medium Memory widget (build 21, `targets/widget/CoverLight.swift`), at the paused mini player's strength (0.27 paper, 0.48 night), full color only: no light on a tinted Home Screen, in StandBy at night or on the Lock Screen.
 
 Strengths:
-- Light mode: rows subtle (0.13), playing medium (0.5, mini player 0.45, capture's song 0.5).
-- Dark mode: rows medium (0.3), playing strong (0.85, mini player 0.8), capture's song 0.6 so its title stays readable over bright covers.
+- Light mode: mini player 0.45, capture's song 0.5.
+- Dark mode: mini player 0.8, capture's song 0.6 so its title stays readable over bright covers.
 
 On paper, a muted cover (blurred chroma 22 or under) gets no light, and its light fades in up to 45, so gray covers never leave a smudge. On night every cover glows. Nothing else gets cover light without a decision like this one.
 
@@ -269,6 +269,7 @@ Every element below has one shared implementation in `components/`. Screens comp
 | Chips (outline choice, filled value, dashed add, removable) | `Chip` |
 | Text fields (single line, search, multiline) | `TextField` |
 | Screen top (back or close, actions, serif Headline title) | `ScreenHeader` |
+| A tab's top (Journal, Albums, Rediscover: large title that scrolls away into a slim bar) | `TabScreen`, its lists via `TabFlatList` / `TabSectionList` / `TabScrollView`, loading and errors in `TabScreenInset` |
 | Section labels inside a screen or sheet | `SectionLabel` |
 | Bottom sheets | `BottomSheet`, and `confirmSheet()` for decisions |
 | Icon-only controls | `IconButton` (plain in headers; filled only over imagery) |
@@ -316,7 +317,8 @@ A shared album shown as a record's tracklist: 2px ink top rule, serif title with
 
 ### Navigation
 - **Tab bar (build 22):** the system tab bar (`NativeTabs`): Liquid Glass on iOS 26, which floats clear of the home indicator and shrinks to the current tab while you scroll down; the classic bar before iOS 26. Three tabs (Journal, Albums, Rediscover) in SF Symbols, filled when selected, tinted ink; capture is the separate circle. New activity is a badge on Albums, never a count in the label.
-- **Mini player:** in the tab bar's bottom accessory, Apple Music's slot (`MiniPlayerAccessory`): cover, song, artist, play/pause and ✕, a hairline of progress, lit by the cover. Beside a minimized bar it shrinks to cover, song and play. Before iOS 26 it floats above the classic bar (`MiniPlayer`).
+- **Tab header (clean pass, 2026-12-16):** each tab's top is `TabScreen`, the iOS large-title pattern. At rest: the serif Headline title on the left, the actions on the right (Journal: view menu and avatar; Albums: New album), then the tab's own row if it has one (Yours / Shared, Rediscover's search). The title and that row scroll away with the content; once they're gone a slim bar (52pt under the status bar) fades in with the title small and centered and the same actions in the same place. The bar is Liquid Glass tinted paper on iOS 26, like the tab bar, and paper with a hairline before. Swiping between Yours and Shared blends the header between the two panes' scroll positions; pull to refresh draws the header down so the spinner shows above the title. Screens never style it (`scripts/design-lint.mjs` rejects `ScreenHeader` in a tab).
+- **Mini player:** in the tab bar's bottom accessory, Apple Music's slot (`MiniPlayerAccessory`): cover, song, artist, play/pause and ✕, a hairline of progress, lit by the cover inside its capsule. Beside a minimized bar it shrinks to cover, song and play. Before iOS 26 it floats above the classic bar (`MiniPlayer`).
 - **Glass:** `IconButton variant="glass"`, the capture circle and capture's toolbar use real Liquid Glass (`expo-glass-effect`) where the system has it, and the old frosted paper disc before iOS 26. Glass is for controls that float; content stays on paper.
 - **Web nav:** the app icon tile (30px, 22.5% corners) beside the serif wordmark (24px DM Serif Display), on the night hero. Once the hero scrolls away, a frosted paper bar slides in with the same lockup and the App Store badge.
 - **Record mark (web):** the icon's record (ink disc, terracotta label, serif S) drawn without its tile. The hero shows it sliding out of a song's sleeve; keep the S label visible whenever it appears.
