@@ -83,36 +83,6 @@ export function SkeletonMomentDetail() {
   );
 }
 
-export function SkeletonProfile() {
-  const { spacing } = useTheme();
-
-  return (
-    <View style={skeletonStyles.profile}>
-      <Skeleton width={100} height={100} borderRadius={50} />
-      <View style={{ marginTop: spacing.xl, alignItems: "center", gap: spacing.sm }}>
-        <Skeleton width={140} height={18} borderRadius={4} />
-        <Skeleton width={180} height={14} borderRadius={4} />
-      </View>
-      <View
-        style={{
-          flexDirection: "row",
-          marginTop: spacing["3xl"],
-          gap: spacing["4xl"],
-        }}
-      >
-        <View style={{ alignItems: "center", gap: spacing.xs }}>
-          <Skeleton width={40} height={18} borderRadius={4} />
-          <Skeleton width={60} height={12} borderRadius={4} />
-        </View>
-        <View style={{ alignItems: "center", gap: spacing.xs }}>
-          <Skeleton width={80} height={18} borderRadius={4} />
-          <Skeleton width={90} height={12} borderRadius={4} />
-        </View>
-      </View>
-    </View>
-  );
-}
-
 const skeletonStyles = StyleSheet.create({
   timelineCard: {
     flexDirection: "row",
@@ -122,10 +92,5 @@ const skeletonStyles = StyleSheet.create({
   },
   momentDetail: {
     paddingTop: 80,
-  },
-  profile: {
-    alignItems: "center",
-    paddingTop: 80,
-    paddingHorizontal: 20,
   },
 });

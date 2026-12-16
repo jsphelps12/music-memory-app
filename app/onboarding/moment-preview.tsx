@@ -4,7 +4,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppImage } from "@/components/AppImage";
 import { Icon } from "@/components/Icon";
 import { useRouter, useLocalSearchParams } from "expo-router";
-import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
+import { createAudioPlayer, AudioPlayer } from "expo-audio";
+import { applyAppPlaybackMode } from "@/lib/audioMode";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
 import { getPublicPhotoUrl } from "@/lib/storage";
@@ -16,6 +17,7 @@ import { IconButton } from "@/components/IconButton";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { Moment } from "@/types";
+import { formatDate, parseDay } from "@/lib/formatDate";
 
 type ScreenState = "loading" | "error" | "ready";
 
@@ -85,7 +87,7 @@ export default function OnboardingMomentPreviewScreen() {
   useEffect(() => {
     if (!moment?.songPreviewUrl) return;
 
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    void applyAppPlaybackMode();
 
     try {
       const player = createAudioPlayer({ uri: moment.songPreviewUrl });
@@ -155,13 +157,8 @@ export default function OnboardingMomentPreviewScreen() {
   // Moods are words (DESIGN.md): date, moods, place and people as one Meta
   // line instead of a row of pills.
   const metaLine = [
-    // Parsed at local midnight: a bare "YYYY-MM-DD" is UTC midnight, the
-    // previous day (and month, on the 1st) west of Greenwich.
     moment.momentDate
-      ? new Date(moment.momentDate.slice(0, 10) + "T00:00:00").toLocaleDateString("en-US", {
-          month: "short",
-          year: "numeric",
-        })
+      ? formatDate(parseDay(moment.momentDate), { month: "short", year: "numeric" })
       : null,
     ...moment.moods,
     moment.location || null,

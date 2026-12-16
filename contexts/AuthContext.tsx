@@ -1,30 +1,25 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Session, User } from "@supabase/supabase-js";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Sentry from "@sentry/react-native";
 import { supabase } from "@/lib/supabase";
+import { markPasswordRecovery } from "@/lib/passwordRecoveryState";
 import { posthog } from "@/lib/posthog";
 import { markStartup } from "@/lib/perf";
 import { CustomMoodDefinition, CustomPromptCategory, FavoriteArtist, FavoriteSong, MusicProviderType, UserProfile } from "@/types";
 import { fetchOwnProfileRow, mapProfileRow, sameProfile, toProfileDbFields, type ProfilePatch } from "@/lib/profile";
-import { clearCaptureDraft } from "@/lib/captureDraft";
 import { getProvider, connectSpotify, disconnectSpotify } from "@/lib/providers";
 import type { SpotifyFailure } from "@/lib/providers/spotifyErrors";
-import { prefetchTimeline, clearTimelineCache } from "@/lib/timelinePrefetch";
-import { clearCheckInData } from "@/lib/dailyCheckIn";
-import { clearLastWeekReady } from "@/lib/lastWeekReady";
-import { clearSignOutKeys } from "@/lib/signOutKeys";
-import { clearOutbox } from "@/lib/outbox";
-import { clearPhotoAnalysisStore } from "@/lib/photoAnalysisStore";
-import { clearNudgeQuestions } from "@/lib/nudgeQuestionStore";
-import { clearArtColorCache } from "@/lib/artColor";
-import { clearLibraryCache } from "@/lib/libraryCache";
+import { prefetchTimeline } from "@/lib/timelinePrefetch";
 import { resetTimelineRefresh } from "@/lib/timelineRefresh";
 import { isAccountBoundary, mayClearOnLeave } from "@/lib/accountBoundary";
-import { clearLegacyAlbumCaches } from "@/lib/albums";
-import { readProfileCache, writeProfileCache, clearProfileCache } from "@/lib/profileCache";
-import { fetchBrowseMetadata, readBrowseCache, writeBrowseCache, clearBrowseCache } from "@/lib/browse";
+import { loadListeningService } from "@/lib/listeningServiceStore";
+import { readProfileCache, writeProfileCache } from "@/lib/profileCache";
+import { fetchBrowseMetadata, readBrowseCache, writeBrowseCache } from "@/lib/browse";
+import { ensureCaptureKey, ensureCaptureKeyOnResume, revokeCaptureKey } from "@/lib/captureKey";
+import { runSignOutCleanup } from "@/lib/signOutCleanup";
 
 export interface OnboardingData {
   displayName: string;
@@ -77,7 +72,12 @@ interface AuthState {
   saveCustomPromptCategory: (category: CustomPromptCategory) => Promise<void>;
   deleteCustomPromptCategory: (id: string) => Promise<void>;
   preferredProvider: MusicProviderType;
-  setPreferredProvider: (type: MusicProviderType) => Promise<ProviderSwitchResult>;
+  /**
+   * Switch the catalog. Spotify connects first; Apple Music asks for Music
+   * access unless `askAccess` is false (someone who listens elsewhere moving
+   * off Spotify: the open catalog needs no permission).
+   */
+  setPreferredProvider: (type: MusicProviderType, options?: { askAccess?: boolean }) => Promise<ProviderSwitchResult>;
 }
 
 // Upper bound on how long the blocking overlay waits for a profile fetch before
@@ -276,6 +276,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       hydratedUserIdRef.current = userId;
 
       startPrefetches(userId);
+      // What they listen on, read before anything can play: playback asks
+      // for Apple Music access only for someone who listens there.
+      void loadListeningService(userId);
+      // "Save this song" (1.5): the key Siri's background save uses.
+      // Usually just a keychain read; off the startup path either way.
+      setTimeout(() => void ensureCaptureKey(userId), 2000);
 
       try {
         const cached = await readProfileCache(userId);
@@ -342,17 +348,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           void hydrateUser(session.user.id, session.user.email);
         } else {
           setLoading(false);
+          // Whatever a session that ended while the app wasn't running left
+          // behind: the widget's file above all, and a capture key (a
+          // reinstall keeps keychain items, and a key still here would let
+          // Siri save to the last account while nobody is signed in).
+          void runSignOutCleanup({ reason: "session_lost" });
         }
       })
       .catch(async () => {
         // Corrupted session in storage (e.g. HTML error page cached during outage)
         await supabase.auth.signOut({ scope: "local" });
+        void runSignOutCleanup({ reason: "session_lost" });
         if (isMountedRef.current) setLoading(false);
       });
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      // A reset verified without our code exchange (lib/passwordRecovery.ts
+      // handles the emailed link's code itself): the gate still opens
+      // /set-password.
+      if (event === "PASSWORD_RECOVERY") markPasswordRecovery();
+      // Who was signed in until now, before enterAccount moves on.
+      const leavingUserId = cacheOwnerRef.current ?? undefined;
       enterAccount(session?.user?.id ?? null);
       setSession(session);
 
@@ -377,6 +395,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfileError(false);
         hydratingUserIdRef.current = null;
         hydratedUserIdRef.current = null;
+        // However the session ended (sign-out, a refresh token that expired
+        // or was revoked, the account deleted elsewhere), the person's records
+        // on this phone go with it, except their unsaved drafts and moments
+        // waiting to save (lib/signOutCleanup.ts). Idempotent (sign-out's own
+        // teardown runs everything again) and not awaited: supabase-js holds
+        // its auth lock while this runs.
+        void runSignOutCleanup({ reason: "session_lost", userId: leavingUserId });
       }
     });
 
@@ -384,6 +409,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isMountedRef.current = false;
       subscription.unsubscribe();
     };
+  }, []);
+
+  // "Save this song": coming back to the app re-checks the capture key
+  // (a keychain read; a new key is asked for at most every
+  // CAPTURE_KEY_REISSUE_MS), so a key the server revoked (a password change,
+  // the 10-key cap) and Siri deleted, or one that failed to issue, is put
+  // right without waiting for a cold start.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      const userId = sessionRef.current?.user?.id;
+      if (!userId || hydratedUserIdRef.current !== userId) return;
+      void ensureCaptureKeyOnResume(userId);
+    });
+    return () => sub.remove();
   }, []);
 
   const signIn = async (email: string, password: string) => {
@@ -459,31 +499,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // re-writing the cache cleared below.
     currentFetchUserIdRef.current = null;
     hydratedUserIdRef.current = null;
-    if (userId) {
-      await Promise.all([
-        clearTimelineCache(userId),
-        clearProfileCache(userId),
-        clearLegacyAlbumCaches(userId),
-        clearBrowseCache(userId),
-        clearCaptureDraft(userId),
-        // Moments that never saved, and their kept photos. Settings asks
-        // before signing out when there are any (lib/outboxUi.ts).
-        clearOutbox(userId),
-        clearCheckInData(userId),
-        clearLastWeekReady(),
-      ]);
-    }
-    // From before, Last week, photo analyses, nudge questions, the capture
-    // hint: one person's records, stored without a user id (lib/signOutKeys.ts).
-    await clearSignOutKeys();
-    // Their in-memory copies too, or the next write would put them back.
-    await Promise.all([clearPhotoAnalysisStore(), clearNudgeQuestions()]).catch(() => {});
-    clearLibraryCache();
-    // How colorful this person's covers measured (the cover light).
-    clearArtColorCache();
-    // Spotify's session is stored device-wide, not per user: the next person
-    // to sign in here must connect their own account.
-    await disconnectSpotify().catch(() => {});
+    // Every per-user store on this phone: caches, drafts, the outbox,
+    // scheduled reminders, the capture key, the widget (lib/signOutCleanup.ts).
+    await runSignOutCleanup({ reason: "sign_out", userId });
     // Drop in-memory query state and the one-shot cross-screen stores too.
     // Query keys are user-scoped so the next user can't *see* this data, but
     // consumeTimelineStale carries a pending Moment with no user scoping — it
@@ -514,6 +532,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (userId) {
       supabase.from("profiles").update({ push_token: null }).eq("id", userId).then(null, () => {});
     }
+    // Sign-out is global (every device's session ends), so every device's
+    // capture key goes too, revoked while the session can still say who we
+    // are. Bounded, never throws; if it can't reach the server this phone's
+    // key revokes itself, and the server revokes all keys when the last
+    // session ends anyway. clearLocalUserState empties the keychain.
+    await revokeCaptureKey("all");
     // Always clear locally even if the network call fails. supabase-js
     // reports most failures as a returned error (and then keeps the session)
     // rather than throwing, so both fall back to a local sign-out; before
@@ -549,13 +573,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(message);
     }
 
-    // Sign out locally only — the auth user no longer exists server-side
-    await supabase.auth.signOut({ scope: "local" });
-    // Same teardown as signOut. Without it the server row was gone but every
-    // moment, the profile and the browse/shared metadata stayed on disk, and the
-    // unscoped pending Moment in lib/timelineRefresh could still surface a
-    // deleted account's moment in the next account signed in on this device.
-    await clearLocalUserState(userId);
+    // Sign out locally only — the auth user no longer exists server-side.
+    // Same teardown as signOut, even when the local sign-out throws. Without
+    // it the server row was gone but every moment, the profile and the
+    // browse/shared metadata stayed on disk, and the unscoped pending Moment
+    // in lib/timelineRefresh could still surface a deleted account's moment
+    // in the next account signed in on this device.
+    try {
+      await supabase.auth.signOut({ scope: "local" });
+    } finally {
+      await clearLocalUserState(userId);
+    }
   };
 
   /**
@@ -580,7 +608,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const current = profileRef.current;
     if (current && current.id === userId) setProfile({ ...current, ...local });
-    await fetchProfile(userId);
+    // The write landed; a failed read-back must not wipe what's on screen.
+    await fetchProfile(userId, { keepOnError: true });
   };
 
   /** Edit a list stored on the profile, one edit at a time, from the latest list. */
@@ -606,7 +635,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshProfile = async () => {
     const userId = sessionRef.current?.user?.id;
-    if (userId) await fetchProfile(userId);
+    // A refresh of a loaded profile keeps it when the read fails: without
+    // this, opening You on a bad connection blanked the name and photo
+    // ("Add your name") until the next good fetch.
+    if (userId) await fetchProfile(userId, { keepOnError: true });
   };
 
   const saveOnboardingData = async (data: { displayName: string; username?: string; birthYear?: number | null; country?: string | null }) => {
@@ -651,7 +683,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       customPromptCategories: p.customPromptCategories.filter((c) => c.id !== id),
     }));
 
-  const setPreferredProvider = async (type: MusicProviderType): Promise<ProviderSwitchResult> => {
+  const setPreferredProvider = async (
+    type: MusicProviderType,
+    options?: { askAccess?: boolean }
+  ): Promise<ProviderSwitchResult> => {
     if (!sessionRef.current?.user) return { ok: false, reason: "save_failed" };
     // Authorize (and for Spotify, prove the account can use the API) before
     // persisting, so a failed or cancelled connect leaves the old provider.
@@ -660,7 +695,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const connected = await connectSpotify();
       if (!connected.ok) return connected;
       premium = connected.premium;
-    } else {
+    } else if (options?.askAccess !== false) {
       try {
         const authorized = await getProvider(type).authorize();
         if (!authorized) return { ok: false, reason: "apple_denied" };

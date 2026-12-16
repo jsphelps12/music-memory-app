@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { Alert, Linking, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import * as Notifications from "expo-notifications";
+import { notificationAccess } from "@/lib/permissions";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePostHog } from "posthog-react-native";
@@ -24,7 +24,7 @@ import type { NotifFrequency, UserProfile } from "@/types";
 // accept-friend-invite (_shared/socialPush.ts). Local: lib/dailyCheckIn.ts,
 // lib/lastWeekReady.ts.
 
-type Field = "notifOnThisDay" | "notifResurfacing" | "notifMilestones" | "notifSocial" | "notifQuietHours" | "notifLastWeek";
+type Field = "notifOnThisDay" | "notifResurfacing" | "notifSocial" | "notifQuietHours" | "notifLastWeek";
 
 const FREQUENCIES: { value: NotifFrequency; label: string; sub?: string }[] = [
   { value: "daily", label: "Daily" },
@@ -36,7 +36,6 @@ const FREQUENCIES: { value: NotifFrequency; label: string; sub?: string }[] = [
 const EVENT_NAME: Record<Field | "notifFrequency", string> = {
   notifOnThisDay: "notif_on_this_day",
   notifResurfacing: "notif_resurfacing",
-  notifMilestones: "notif_milestones",
   notifSocial: "notif_social",
   notifQuietHours: "notif_quiet_hours",
   notifLastWeek: "notif_last_week",
@@ -57,8 +56,8 @@ export default function NotificationSettingsScreen() {
   const [pending, setPending] = useState<Pending | null>(null);
 
   const readPermission = useCallback(() => {
-    Notifications.getPermissionsAsync()
-      .then(({ status }) => setPermission(status === "granted" ? "granted" : status === "denied" ? "denied" : "undetermined"))
+    notificationAccess()
+      .then(setPermission)
       .catch(() => {});
   }, []);
   useFocusEffect(readPermission);

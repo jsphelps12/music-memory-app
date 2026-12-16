@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, StyleSheet, Switch, Text, View } from "react-native";
 import DateTimePicker, { DateTimePickerEvent } from "@react-native-community/datetimepicker";
 import * as Haptics from "expo-haptics";
-import * as Notifications from "expo-notifications";
+import { notificationAccess } from "@/lib/permissions";
 import { useOnForeground } from "@/lib/appFocus";
 import { usePostHog } from "posthog-react-native";
 import { ListRow } from "@/components/ListRow";
@@ -73,9 +73,11 @@ export function DailyCheckInRow({ userId, last }: Props) {
   // Back from iOS Settings with notifications allowed: drop the warning.
   useOnForeground(() => {
     if (!denied) return;
-    void Notifications.getPermissionsAsync().then(({ status }) => {
-      if (status === "granted") setDenied(false);
-    });
+    notificationAccess()
+      .then((access) => {
+        if (access === "granted") setDenied(false);
+      })
+      .catch(() => {});
   });
 
   const apply = useCallback(

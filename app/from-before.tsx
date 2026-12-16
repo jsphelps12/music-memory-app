@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
-import * as MediaLibrary from "expo-media-library/legacy";
 import { Stack, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePostHog } from "posthog-react-native";
@@ -16,6 +15,7 @@ import { friendlyError } from "@/lib/errors";
 import { currentWeek } from "@/lib/lastWeek";
 import { captureParams, requestLastWeekAccess, songForCreate } from "@/lib/lastWeekData";
 import { libraryAccessStatus } from "@/modules/now-playing";
+import { combineAccess, photosAccess, toAccess, type Access } from "@/lib/permissions";
 import { useOnForeground } from "@/lib/appFocus";
 import { photoWindow } from "@/lib/libraryMoments";
 import { addedOnLabel, pairingReason } from "@/lib/pastPairings";
@@ -59,12 +59,14 @@ export default function FromBeforeScreen() {
   // offer the ask (or iOS Settings once declined).
   const [access, setAccess] = useState<"ok" | "ask" | "denied" | null>(null);
   const checkAccess = useCallback(async () => {
-    const library = libraryAccessStatus();
-    let photos = "undetermined";
+    let photos: Access = "undetermined";
     try {
-      photos = (await MediaLibrary.getPermissionsAsync()).status;
+      photos = await photosAccess();
     } catch {}
-    const next = library === "authorized" && photos === "granted" ? "ok" : library === "notDetermined" || photos === "undetermined" ? "ask" : "denied";
+    // Both, unlike Last week (combineAccess "any"): every pairing is a song
+    // from the library with photos from the same days.
+    const both = combineAccess([toAccess(libraryAccessStatus()), photos], "all");
+    const next = both === "granted" ? "ok" : both === "undetermined" ? "ask" : "denied";
     setAccess(next);
     return next;
   }, []);

@@ -1,28 +1,112 @@
-import { Tabs } from "expo-router/js-tabs";
-import { TabBar } from "@/components/TabBar";
+import { Platform, View, StyleSheet } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
+import { NativeTabs } from "expo-router/native-tabs";
+import { MiniPlayer } from "@/components/MiniPlayer";
+import { useQuery } from "@tanstack/react-query";
+import { useAuth } from "@/contexts/AuthContext";
+import { usePlayerControls } from "@/contexts/PlayerContext";
+import { useTheme } from "@/hooks/useTheme";
+import { fetchPendingAlbumInviteCount, fetchSharedAlbumActivity } from "@/lib/albums";
+import { MiniPlayerAccessory } from "@/components/MiniPlayerAccessory";
+import { useJournalSelecting } from "@/lib/journalSelecting";
 
-// Tabs with the bar at the bottom and no pager underneath (2026-11-20).
-//
-// Until 1.4.1 the tabs were Expo Router's TopTabs (a native pager) so a swipe
-// moved between them. Swiping between tabs went away with the three-tab
-// layout, and each tab gained its own Yours / Shared pager
-// (components/PaneSwitcher), which left a native pager nested in a native
-// pager: on a phone the outer one could lose its page position and show a
-// blank Journal (no header, only the tab bar and +) after switching tabs.
-// Plain tabs do the same job with nothing to scroll.
-//
-// lazy: Albums and Rediscover don't mount (and run their queries) behind the
-// Journal at cold start; TabBar preloads them once startup settles.
+// New moments in shared albums plus friends' invites waiting in Albums →
+// Shared: one dot, never a count.
+async function fetchAlbumsBadgeCount(userId: string): Promise<number> {
+  const [albums, invites] = await Promise.all([
+    fetchSharedAlbumActivity(userId),
+    fetchPendingAlbumInviteCount(userId).catch(() => 0),
+  ]);
+  return albums.reduce((sum, c) => sum + c.newMomentCount, 0) + invites;
+}
+
+const IOS_MAJOR = Platform.OS === "ios" ? parseInt(String(Platform.Version), 10) : 0;
+// The bottom accessory (and the glass bar) are iOS 26+. Before that the tab
+// bar is the classic one, and the mini player floats just above it.
+const HAS_ACCESSORY = IOS_MAJOR >= 26;
+const CLASSIC_TAB_BAR = 49;
+
+// Tabs (build 22, "the frame"): the system tab bar, so iOS 26 draws it in
+// Liquid Glass and shrinks it on scroll; the mini player in its bottom
+// accessory (where Apple Music's sits); capture as the separate circle at the
+// trailing end, the slot iOS gives a search tab: a disabled tab whose tap
+// opens /create (app/(tabs)/capture.tsx is only the route it needs).
+// Journal | Albums | Rediscover; You stays a pushed screen from the avatar.
 export default function TabLayout() {
+  const theme = useTheme();
+  const { user } = useAuth();
+  // Controls only: the progress context changes every playback tick, and
+  // re-rendering the whole tab tree with it cost every tab a render per tick.
+  const { currentSong } = usePlayerControls();
+  const { data: albumsBadge = 0 } = useQuery({
+    queryKey: ["collectionsBadge", user?.id],
+    queryFn: () => fetchAlbumsBadgeCount(user!.id),
+    enabled: !!user,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+  });
+
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const openCapture = () => {
+    router.navigate("/");
+    router.push("/create");
+  };
+  // Select mode's bar has the bottom to itself (lib/journalSelecting.ts).
+  const journalSelecting = useJournalSelecting();
   return (
-    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, lazy: true }}>
-      {/* 2026-11-20: Journal | Albums | Rediscover. You is a pushed screen
-          (app/you.tsx) opened from the avatar on the Journal header. Route
-          names stay stable so deep links and pushes keep working: /albums
-          lands on the Albums tab. */}
-      <Tabs.Screen name="index" options={{ title: "Journal" }} />
-      <Tabs.Screen name="albums" options={{ title: "Albums" }} />
-      <Tabs.Screen name="reflections" options={{ title: "Rediscover" }} />
-    </Tabs>
+    <View style={styles.root}>
+    <NativeTabs
+      tintColor={theme.colors.text}
+      minimizeBehavior="onScrollDown"
+      hidden={journalSelecting}
+      labelStyle={{ fontFamily: theme.fonts.bodyMedium, fontSize: 10 }}
+    >
+      {currentSong && HAS_ACCESSORY ? (
+        <NativeTabs.BottomAccessory>
+          <MiniPlayerAccessory />
+        </NativeTabs.BottomAccessory>
+      ) : null}
+      <NativeTabs.Trigger name="index" testID="tab-journal">
+        <NativeTabs.Trigger.Icon sf={IOS_MAJOR >= 17 ? { default: "book.pages", selected: "book.pages.fill" } : { default: "book.closed", selected: "book.closed.fill" }} />
+        <NativeTabs.Trigger.Label>Journal</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="albums" testID="tab-albums">
+        <NativeTabs.Trigger.Icon sf={{ default: "rectangle.stack", selected: "rectangle.stack.fill" }} />
+        <NativeTabs.Trigger.Label>Albums</NativeTabs.Trigger.Label>
+        {albumsBadge > 0 ? <NativeTabs.Trigger.Badge> </NativeTabs.Trigger.Badge> : null}
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="reflections" testID="tab-rediscover">
+        <NativeTabs.Trigger.Icon sf="memories" />
+        <NativeTabs.Trigger.Label>Rediscover</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger
+        name="capture"
+        role="search"
+        testID="tab-create"
+        accessibilityLabel="Capture a song"
+        // Never selected: iOS refuses a disabled tab but still reports the
+        // tap (isPrevented), so the + can't become "the selected tab" and get
+        // out of step with the router; the tap opens capture over the Journal.
+        disabled
+        listeners={{ tabPress: openCapture }}
+      >
+        <NativeTabs.Trigger.Icon sf="plus" />
+        <NativeTabs.Trigger.Label>Capture</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+    </NativeTabs>
+    {!HAS_ACCESSORY && currentSong ? (
+      <View pointerEvents="box-none" style={[styles.classicPlayer, { bottom: insets.bottom + CLASSIC_TAB_BAR }]}>
+        <MiniPlayer />
+      </View>
+    ) : null}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  classicPlayer: { position: "absolute", left: 0, right: 0 },
+});

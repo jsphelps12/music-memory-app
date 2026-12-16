@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
-import * as Notifications from "expo-notifications";
+import { notificationAccess } from "@/lib/permissions";
 import * as Application from "expo-application";
 import * as Updates from "expo-updates";
 import { useRouter } from "expo-router";
@@ -27,7 +27,10 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionLabel } from "@/components/SectionLabel";
 import { Button } from "@/components/Button";
 import { ListRow } from "@/components/ListRow";
+import { hasPasswordSignIn } from "@/lib/passwordReset";
 import { AppLockRow } from "@/components/AppLockRow";
+import { WidgetWordsRow } from "@/components/WidgetWordsRow";
+import { ReplayConsentRow } from "@/components/ReplayConsentRow";
 import { exportJournalPdf } from "@/lib/journalExportDevice";
 import { moodLabel } from "@/lib/moodLabels";
 import { MOODS } from "@/constants/Moods";
@@ -38,6 +41,7 @@ import { Theme } from "@/constants/theme";
 import { friendlyError } from "@/lib/errors";
 import { friendInviteUrl } from "@/lib/momentShares";
 import { FEEDBACK_EMAIL, MAIL_UNAVAILABLE_TEXT, mailtoUrl, openMail } from "@/lib/mail";
+import { formatDate } from "@/lib/formatDate";
 
 /** Prototype screens (app/dev) open in development and the beta app only. */
 const DEV_TOOLS = __DEV__ || process.env.EXPO_PUBLIC_APP_ENV === "preview";
@@ -53,12 +57,7 @@ function versionLine(): string {
   const binary = `${Application.nativeApplicationVersion ?? "?"} (${Application.nativeBuildVersion ?? "?"})`;
   if (__DEV__) return `${binary} · development`;
   if (Updates.isEmbeddedLaunch || !Updates.createdAt) return `${binary} · built-in bundle`;
-  const when = Updates.createdAt.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  const when = formatDate(Updates.createdAt, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return `${binary} · update ${when}`;
 }
 
@@ -117,10 +116,8 @@ export default function SettingsScreen() {
   // every focus and every return to the app (coming back from iOS Settings
   // isn't a focus change); it's a local call.
   const readPermission = useCallback(() => {
-    Notifications.getPermissionsAsync()
-      .then(({ status }) =>
-        setNotifPermission(status === "granted" ? "granted" : status === "denied" ? "denied" : "undetermined")
-      )
+    notificationAccess()
+      .then(setNotifPermission)
       .catch(() => {});
   }, []);
   useFocusEffect(readPermission);
@@ -213,7 +210,11 @@ export default function SettingsScreen() {
         <SectionLabel style={styles.groupLabel}>Account</SectionLabel>
         <View style={styles.list}>
           <ListRow label="Edit profile" onPress={() => router.push("/profile-edit")} />
-          <ListRow label="Invite a friend" onPress={handleInvite} />
+          {/* Email accounts only: an Apple-only account has no password. */}
+          {hasPasswordSignIn(user) ? (
+            <ListRow label="Change password" onPress={() => router.push("/set-password")} />
+          ) : null}
+          <ListRow label="Invite a friend" onPress={handleInvite} last />
         </View>
 
         <SectionLabel style={[styles.groupLabel, styles.groupLabelSpaced]}>Journal</SectionLabel>
@@ -251,13 +252,15 @@ export default function SettingsScreen() {
 
         <SectionLabel style={[styles.groupLabel, styles.groupLabelSpaced]}>Privacy</SectionLabel>
         <View style={styles.list}>
-          <AppLockRow last />
+          <AppLockRow />
+          <WidgetWordsRow />
+          <ReplayConsentRow last />
         </View>
 
         <SectionLabel style={[styles.groupLabel, styles.groupLabelSpaced]}>Support</SectionLabel>
         <View style={styles.list}>
           <ListRow label="Help" onPress={() => router.push("/help")} />
-          <ListRow label="Share feedback" onPress={handleFeedback} />
+          <ListRow label="Share feedback" onPress={handleFeedback} last />
         </View>
 
         {signOutError ? <Text style={styles.signOutErrorText}>{signOutError}</Text> : null}
@@ -330,11 +333,14 @@ function createStyles(theme: Theme) {
       marginBottom: theme.spacing.xs,
     },
     groupLabelSpaced: {
-      marginTop: theme.spacing["3xl"],
+      marginTop: theme.spacing["2xl"],
     },
+    // Each group a rounded card, like iOS Settings.
     list: {
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.divider,
+      backgroundColor: theme.colors.fill,
+      borderRadius: theme.radii.lg,
+      paddingHorizontal: theme.spacing.lg,
+      overflow: "hidden",
     },
     expandBody: {
       paddingBottom: theme.spacing.md,

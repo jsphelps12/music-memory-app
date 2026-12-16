@@ -7,6 +7,8 @@ import {
   writingPattern,
 } from "@/lib/insights";
 import { MIN_REVIEW_MOMENTS } from "@/lib/yearInReview";
+import { monthDay, parseDay } from "@/lib/formatDate";
+import { dateToStr } from "@/lib/dateUtils";
 
 /**
  * What a small journal has coming (docs/PLAN-1.5.md, "6. Polish"): instead
@@ -34,18 +36,6 @@ type Meta = Pick<BrowseMeta, "id" | "momentDate" | "songTitle" | "songArtist" | 
 const more = (n: number) => `${n} more`;
 const moments = (n: number) => `${n} more moment${n === 1 ? "" : "s"}`;
 
-function dayOf(date: string): Date {
-  return new Date(date.slice(0, 10) + "T00:00:00");
-}
-
-function formatDay(d: Date, now: Date): string {
-  return d.toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  });
-}
-
 /**
  * A journal with no moment a year old yet: nothing can come back "on this
  * day", so Rediscover is mostly waiting. Empty journals aren't small (they
@@ -55,7 +45,7 @@ export function isSmallJournal(meta: readonly Pick<Meta, "momentDate">[], now: D
   const dated = meta.filter((m) => m.momentDate);
   if (dated.length === 0) return false;
   const yearAgo = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
-  return dated.every((m) => dayOf(m.momentDate!) > yearAgo);
+  return dated.every((m) => parseDay(m.momentDate!) > yearAgo);
 }
 
 /**
@@ -74,23 +64,23 @@ export function rediscoverComingUp(meta: readonly Meta[], now: Date = new Date()
   const rows: ComingUpRow[] = [];
 
   const first = dated[0];
-  const firstDay = dayOf(first.momentDate!);
+  const firstDay = parseDay(first.momentDate!);
   const anniversary = new Date(firstDay.getFullYear() + 1, firstDay.getMonth(), firstDay.getDate());
   rows.push({
     key: "on_this_day",
     label: first.songTitle.trim() || "Your first moment",
-    subtitle: `Comes back on this day, ${formatDay(anniversary, now)}`,
+    subtitle: `Comes back on this day, ${monthDay(anniversary, now)}`,
     momentId: first.id,
     artworkUrl: first.songArtworkUrl || undefined,
   });
 
-  const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const thisMonth = dateToStr(now).slice(0, 7);
   if (dated.every((m) => m.momentDate!.slice(0, 7) === thisMonth)) {
     const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
     rows.push({
       key: "rewind",
       label: "Weekly rewind",
-      subtitle: `From ${formatDay(nextMonth, now)}, a past month comes back each week`,
+      subtitle: `From ${monthDay(nextMonth, now)}, a past month comes back each week`,
     });
   }
 
@@ -100,7 +90,7 @@ export function rediscoverComingUp(meta: readonly Meta[], now: Date = new Date()
   if (now.getMonth() !== 0) {
     const inYear = dated.filter((m) => m.momentDate!.startsWith(String(year))).length;
     const need = MIN_REVIEW_MOMENTS - inYear;
-    const opens = now.getMonth() === 11 ? null : formatDay(new Date(year, 11, 1), now);
+    const opens = now.getMonth() === 11 ? null : monthDay(new Date(year, 11, 1), now);
     if (need > 0) {
       rows.push({
         key: "year_review",

@@ -1,15 +1,17 @@
 import { supabase } from "@/lib/supabase";
 import { deleteMomentPhotos } from "@/lib/storage";
+import { deleteVoice } from "@/lib/voiceStorage";
 import { markTimelineDeleted } from "@/lib/timelineRefresh";
-import type { MomentCardData } from "@/types";
+import type { Moment, MomentCardData } from "@/types";
 
 /** The storage objects a deleted row pointed at. */
 export interface DeletedMedia {
   photoPaths: string[];
   thumbnailPaths: string[];
+  voicePaths: string[];
 }
 
-type DeletedRow = { photo_urls?: string[] | null; photo_thumbnails?: string[] | null };
+type DeletedRow = { photo_urls?: string[] | null; photo_thumbnails?: string[] | null; voice_path?: string | null };
 
 /**
  * What to remove from storage after a delete: every path the deleted row held,
@@ -20,39 +22,42 @@ type DeletedRow = { photo_urls?: string[] | null; photo_thumbnails?: string[] | 
  */
 export function mediaToDelete(
   rows: readonly DeletedRow[],
-  snapshot: Pick<MomentCardData, "photoUrls" | "photoThumbnails">
+  snapshot: Pick<MomentCardData, "photoUrls" | "photoThumbnails"> & Pick<Partial<Moment>, "voicePath">
 ): DeletedMedia {
   const unique = (paths: (string | null | undefined)[]) => [...new Set(paths.filter((p): p is string => !!p))];
   return {
     photoPaths: unique([...rows.flatMap((r) => r.photo_urls ?? []), ...snapshot.photoUrls]),
     thumbnailPaths: unique([...rows.flatMap((r) => r.photo_thumbnails ?? []), ...snapshot.photoThumbnails]),
+    voicePaths: unique([...rows.map((r) => r.voice_path), snapshot.voicePath]),
   };
 }
 
 /**
  * Delete a moment row plus everything that must go with it: the storage
- * objects (the bucket is public and URLs are guessable, so orphans stay
- * readable forever) and the timeline stale signal. The delete hands back the
- * row's photo paths, so cleanup works from what the row held when it went,
- * not from the caller's possibly older copy.
+ * objects (the photo bucket is public and URLs are guessable, so orphans
+ * stay readable forever; the voice recording goes with its moment too) and
+ * the timeline stale signal. The delete hands back the row's photo and voice
+ * paths, so cleanup works from what the row held when it went, not from the
+ * caller's possibly older copy (card rows don't carry `voice_path` at all).
  *
  * Callers own the confirmation UI, analytics capture, and query-cache
  * invalidation — those differ per screen.
  */
 export async function deleteMomentWithCleanup(
-  moment: Pick<MomentCardData, "id" | "photoUrls" | "photoThumbnails">
+  moment: Pick<MomentCardData, "id" | "photoUrls" | "photoThumbnails"> & Pick<Partial<Moment>, "voicePath">
 ): Promise<{ error: Error | null }> {
   const { data, error } = await supabase
     .from("moments")
     .delete()
     .eq("id", moment.id)
-    .select("photo_urls, photo_thumbnails");
+    .select("photo_urls, photo_thumbnails, voice_path");
   if (error) return { error };
 
   // Row is gone — now remove the objects, or they stay publicly readable at
   // their deterministic URLs forever.
   const media = mediaToDelete((data ?? []) as DeletedRow[], moment);
   void deleteMomentPhotos(media.photoPaths, media.thumbnailPaths);
+  void deleteVoice(media.voicePaths);
   markTimelineDeleted(moment.id);
   return { error: null };
 }

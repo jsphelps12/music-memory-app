@@ -3,7 +3,9 @@ import SwiftUI
 import WidgetKit
 
 // iOS 18 controls: Control Center, the Lock Screen's bottom buttons and the
-// Action button. Each one just opens the capture screen through its deep link.
+// Action button. Capture and Identify open the capture screen through its
+// deep link; Save this song (build 21) saves what's playing without opening
+// the app.
 
 @available(iOSApplicationExtension 18.0, *)
 struct CaptureControl: ControlWidget {
@@ -31,5 +33,26 @@ struct IdentifyControl: ControlWidget {
   }
 }
 
-// The intents themselves are in _shared/ControlIntents.swift: they must be
-// built into the app too, or tapping a control opens nothing.
+@available(iOSApplicationExtension 18.0, *)
+struct SaveSongControl: ControlWidget {
+  var body: some ControlWidgetConfiguration {
+    StaticControlConfiguration(kind: "soundtracks.save-song") {
+      ControlWidgetButton(action: SaveThisSongControlIntent()) {
+        Label("Save this song", systemImage: "square.and.arrow.down")
+      } actionLabel: { isActive in
+        // Shown while it saves (the Action button, the Lock Screen).
+        if isActive {
+          Label("Saving…", systemImage: "square.and.arrow.down")
+        } else {
+          Label("Save this song", systemImage: "square.and.arrow.down")
+        }
+      }
+    }
+    .displayName("Save this song")
+    .description("Save the song playing in the Music app without opening Soundtracks.")
+  }
+}
+
+// The intents themselves are in _shared/ControlIntents.swift and
+// _shared/SaveThisSongIntent.swift: they must be
+// built into the app too, or tapping a control does nothing.

@@ -2,6 +2,7 @@
 // looked at once. A few thousand small entries; oldest dropped first.
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isRecord, readJson, writeJson } from "@/lib/jsonStore";
 import { analyzePhotos, type PhotoAnalysis } from "@/modules/on-device-ai";
 import { interest, isBoring } from "@/lib/photoInterest";
 
@@ -10,19 +11,18 @@ const KEY = PHOTO_ANALYSIS_KEY;
 const MAX_ENTRIES = 4000;
 const BATCH = 24;
 
+/** Stored analyses: id → analysis. A value from an older shape is dropped. */
+function isAnalysisMap(v: unknown): v is Record<string, PhotoAnalysis> {
+  return isRecord(v) && Object.values(v).every((a) => isRecord(a) && Array.isArray(a.labels));
+}
+
 let memory: Record<string, PhotoAnalysis> | null = null;
 let loading: Promise<Record<string, PhotoAnalysis>> | null = null;
 /** Bumped by clearPhotoAnalysisStore(), so reads and writes already under way don't bring data back. */
 let generation = 0;
 
 async function readStored(gen: number): Promise<Record<string, PhotoAnalysis>> {
-  let read: Record<string, PhotoAnalysis>;
-  try {
-    const raw = await AsyncStorage.getItem(KEY);
-    read = raw ? (JSON.parse(raw) as Record<string, PhotoAnalysis>) : {};
-  } catch {
-    read = {};
-  }
+  const read = await readJson<Record<string, PhotoAnalysis>>(KEY, {}, isAnalysisMap);
   if (gen === generation) {
     memory = read;
     loading = null;
@@ -42,9 +42,7 @@ async function save(all: Record<string, PhotoAnalysis>): Promise<void> {
   if (all !== memory) return;
   const ids = Object.keys(all);
   if (ids.length > MAX_ENTRIES) for (const id of ids.slice(0, ids.length - MAX_ENTRIES)) delete all[id];
-  try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(all));
-  } catch {}
+  await writeJson(KEY, all);
 }
 
 /**

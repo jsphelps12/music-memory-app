@@ -1,13 +1,13 @@
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
-import { isMissingRpcError } from "@/lib/sharedMomentLink";
 import type { Moment } from "@/types";
 
 /**
  * The shared view (docs/ROADMAP.md, "Sharing work, in order"). Everyone but a
  * moment's owner reads it through the server's `get_moment_view` /
  * `get_shared_with_me` / album and link RPCs, all shaped by
- * `moment_view_for`: no place, no people's names, no share link token. Only
+ * `moment_view_for`: no place, no people's names, no share link token, no
+ * voice recording (owner-only, 20261124120000_voice_entries.sql). Only
  * the owner can pass a moment on (link, share card, send, add to album).
  */
 
@@ -36,6 +36,8 @@ export function shapeForViewer<T extends Partial<Moment> & { userId?: string | n
     locationLng: null,
     people: [],
     shareToken: null,
+    voicePath: null,
+    voiceDurationMs: null,
   };
 }
 
@@ -58,8 +60,7 @@ export function mapMomentView(row: any, viewerId: string | null | undefined): Mo
  * `own` is what the screen already knows: a moment it has on hand that is the
  * viewer's own is re-read from the table as before. Anything else goes
  * through `get_moment_view`, which returns the owner's full row to the owner
- * too. On a server without that RPC yet (an OTA ahead of the migration) it
- * falls back to the table read, shaped on the device.
+ * too.
  */
 export async function fetchMomentForViewer(
   id: string,
@@ -68,11 +69,9 @@ export async function fetchMomentForViewer(
 ): Promise<Moment | null> {
   if (!own) {
     const { data, error } = await supabase.rpc("get_moment_view", { p_moment_id: id });
-    if (!error) {
-      const row = Array.isArray(data) ? data[0] : data;
-      return row ? mapMomentView(row, viewerId) : null;
-    }
-    if (!isMissingRpcError(error)) throw error;
+    if (error) throw error;
+    const row = Array.isArray(data) ? data[0] : data;
+    return row ? mapMomentView(row, viewerId) : null;
   }
 
   const { data, error } = await supabase.from("moments").select("*").eq("id", id).maybeSingle();

@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import * as Haptics from "expo-haptics";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/Button";
+import { EmptyState } from "@/components/EmptyState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { useAuth } from "@/contexts/AuthContext";
 import { AlbumUnavailableError, fetchAlbumByInviteCode, joinAlbum } from "@/lib/albums";
@@ -121,14 +122,12 @@ export default function JoinScreen() {
       )}
 
       {state === "not_found" && (
-        <View style={styles.centered}>
-          <Icon name="link-outline" size={44} color={theme.colors.textSecondary} />
-          <Text style={styles.stateTitle}>Link not found</Text>
-          <Text style={styles.body}>
-            This invite link may have expired or the album was made private.
-          </Text>
-          <Button label="Go back" onPress={leave} style={styles.primary} />
-        </View>
+        <EmptyState
+          icon="link-outline"
+          title="This link doesn't work anymore"
+          subtitle="The invite may have expired, or the album was made private."
+          action={{ label: "Go back", onPress: leave }}
+        />
       )}
 
       {state === "error" && (

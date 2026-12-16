@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { loadsVideo, PHOTO_MS, videoHoldMs, videoLoad } from "../filmPlayback";
+import {
+  clipSoundDuck,
+  filmPlaysVoice,
+  heldSongAction,
+  voiceDuck,
+  loadsVideo,
+  PHOTO_MS,
+  videoHoldMs,
+  videoLoad,
+  VOICE_LEAD_MS,
+  VOICE_SONG_WAIT_MS,
+  VOICE_STALL_MS,
+  voiceSounds,
+  voiceStartInMs,
+  type FilmVoiceState,
+} from "../filmPlayback";
+import { MAX_VOICE_MS } from "../voice";
 
 const on = { active: true, playing: true, loop: false, usable: true, ready: true };
 
@@ -74,5 +90,128 @@ describe("videoLoad", () => {
   it("a single item is full; going back makes the item left behind light", () => {
     expect(modes(0, null, 1)).toEqual(["full"]);
     expect(modes(1, 2, 4)).toEqual([null, "full", "light", null]);
+  });
+});
+
+describe("filmPlaysVoice", () => {
+  const own = { hasRecording: true, ownMoment: true, filmLike: true };
+
+  it("plays the owner's recording in a film", () => {
+    expect(filmPlaysVoice(own)).toBe(true);
+  });
+
+  it("never for someone else's moment, a moment without one, or a single photo", () => {
+    expect(filmPlaysVoice({ ...own, ownMoment: false })).toBe(false);
+    expect(filmPlaysVoice({ ...own, hasRecording: false })).toBe(false);
+    expect(filmPlaysVoice({ ...own, filmLike: false })).toBe(false);
+  });
+});
+
+describe("voiceStartInMs", () => {
+  const waiting: FilmVoiceState = { phase: "waiting", filmPlaying: true, songPlaying: true, held: false };
+
+  it("the song goes first: the voice comes in a short lead-in after it's heard", () => {
+    expect(voiceStartInMs(waiting)).toBe(VOICE_LEAD_MS);
+    expect(VOICE_LEAD_MS).toBeGreaterThanOrEqual(1500);
+    expect(VOICE_LEAD_MS).toBeLessThan(PHOTO_MS);
+  });
+
+  it("with no song playing, it waits longer for one, then plays alone", () => {
+    expect(voiceStartInMs({ ...waiting, songPlaying: false })).toBe(VOICE_SONG_WAIT_MS);
+    expect(VOICE_SONG_WAIT_MS).toBeGreaterThan(VOICE_LEAD_MS);
+  });
+
+  it("doesn't count down while paused, closed, in the background, or giving way", () => {
+    expect(voiceStartInMs({ ...waiting, filmPlaying: false })).toBeNull();
+    expect(voiceStartInMs({ ...waiting, held: true })).toBeNull();
+  });
+
+  it("only before it has started, once per opening", () => {
+    expect(voiceStartInMs({ ...waiting, phase: "started" })).toBeNull();
+    expect(voiceStartInMs({ ...waiting, phase: "done" })).toBeNull();
+  });
+});
+
+describe("voiceSounds", () => {
+  const started = { phase: "started" as const, filmPlaying: true, held: false };
+
+  it("sounds once started while the film plays", () => {
+    expect(voiceSounds(started)).toBe(true);
+  });
+
+  it("waits where it is while paused, in the background, or giving way to a clip's sound", () => {
+    expect(voiceSounds({ ...started, filmPlaying: false })).toBe(false);
+    expect(voiceSounds({ ...started, held: true })).toBe(false);
+  });
+
+  it("not before the lead-in, and not again after it ended or was dropped", () => {
+    expect(voiceSounds({ ...started, phase: "waiting" })).toBe(false);
+    expect(voiceSounds({ ...started, phase: "done" })).toBe(false);
+  });
+});
+
+describe("voice timing", () => {
+  it("drops a recording that can't be heard well before a long one would end", () => {
+    expect(VOICE_STALL_MS).toBeGreaterThan(VOICE_LEAD_MS);
+    expect(VOICE_STALL_MS).toBeLessThan(MAX_VOICE_MS / 10);
+  });
+});
+
+describe("voiceDuck", () => {
+  const heard = { audible: true, ducked: false, songHeld: false, isPreview: false, songPlaying: true };
+
+  it("turns full playback down through iOS once the voice is heard", () => {
+    expect(voiceDuck(heard)).toBe("others");
+  });
+
+  it("fades a preview down instead", () => {
+    expect(voiceDuck({ ...heard, isPreview: true })).toBe("preview");
+    expect(voiceDuck({ ...heard, isPreview: true, songPlaying: false })).toBe("preview");
+  });
+
+  it("does nothing before the voice is heard, twice, or while the song is paused for it", () => {
+    expect(voiceDuck({ ...heard, audible: false })).toBeNull();
+    expect(voiceDuck({ ...heard, ducked: true })).toBeNull();
+    expect(voiceDuck({ ...heard, songHeld: true })).toBeNull();
+  });
+
+  it("leaves a full song that isn't playing yet, and ducks it once it starts", () => {
+    expect(voiceDuck({ ...heard, songPlaying: false })).toBeNull();
+    expect(voiceDuck({ ...heard, songPlaying: true })).toBe("others");
+  });
+});
+
+describe("heldSongAction", () => {
+  const held = { songHeld: true, voiceWanted: false, visible: true, paused: false, appActive: true };
+
+  it("brings the song back when the voice stops sounding in a playing film", () => {
+    expect(heldSongAction(held)).toBe("resume");
+  });
+
+  it("keeps it paused while the voice still sounds, or when nothing is held", () => {
+    expect(heldSongAction({ ...held, voiceWanted: true })).toBe("keep");
+    expect(heldSongAction({ ...held, songHeld: false })).toBe("keep");
+  });
+
+  it("waits in the background: the voice carries on when the app is back", () => {
+    expect(heldSongAction({ ...held, appActive: false })).toBe("keep");
+  });
+
+  it("lets go without starting the song after a close or a pause", () => {
+    expect(heldSongAction({ ...held, paused: true })).toBe("release");
+    expect(heldSongAction({ ...held, visible: false })).toBe("release");
+    expect(heldSongAction({ ...held, visible: false, appActive: false })).toBe("release");
+  });
+});
+
+describe("clipSoundDuck", () => {
+  it("takes over a song paused for the voice: it stays paused under the clip", () => {
+    expect(clipSoundDuck({ voiceHeldSong: true, isPreview: false, songPlaying: false })).toBe("takeHeldSong");
+  });
+
+  it("otherwise turns the song down like for the voice", () => {
+    expect(clipSoundDuck({ voiceHeldSong: false, isPreview: true, songPlaying: true })).toBe("preview");
+    expect(clipSoundDuck({ voiceHeldSong: false, isPreview: false, songPlaying: true })).toBe("others");
+    expect(clipSoundDuck({ voiceHeldSong: false, isPreview: false, songPlaying: false })).toBeNull();
   });
 });

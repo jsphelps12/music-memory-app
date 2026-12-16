@@ -54,7 +54,7 @@ export function spotifyFailureMessage(reason: SpotifyFailure): string | null {
     case "unavailable":
       return "Spotify isn't available in this version of Soundtracks. Apple Music still works.";
     case "not_registered":
-      return "Spotify only lets a limited set of accounts connect to Soundtracks while we wait for Spotify's approval, and yours isn't one of them yet. Apple Music works for everyone in the meantime.";
+      return "Spotify only lets a few accounts connect to Soundtracks until it approves the app, and yours isn't one yet. You can still find any song here and open it in Spotify.";
     case "signed_out":
       return "Spotify signed you out. Reconnect it from You → Music service, or switch to Apple Music there.";
     case "network":

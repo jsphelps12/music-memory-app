@@ -2,6 +2,7 @@
 // opening capture never waits on the model. See lib/nudgeQuestion.ts.
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { isStringRecord, readJson, writeJson } from "@/lib/jsonStore";
 import { askQuestion, canAsk } from "@/modules/on-device-ai";
 import { factsText, templateQuestion, validQuestion, type QuestionFacts } from "@/lib/nudgeQuestion";
 
@@ -14,9 +15,7 @@ const inFlight = new Set<string>();
 
 async function load(): Promise<Record<string, string>> {
   if (memory) return memory;
-  loading ??= AsyncStorage.getItem(KEY)
-    .then((raw) => (raw ? (JSON.parse(raw) as Record<string, string>) : {}))
-    .catch(() => ({}));
+  loading ??= readJson<Record<string, string>>(KEY, {}, isStringRecord);
   memory = await loading;
   return memory;
 }
@@ -25,9 +24,7 @@ async function save(): Promise<void> {
   if (!memory) return;
   const keys = Object.keys(memory);
   if (keys.length > MAX) for (const k of keys.slice(0, keys.length - MAX)) delete memory[k];
-  try {
-    await AsyncStorage.setItem(KEY, JSON.stringify(memory));
-  } catch {}
+  await writeJson(KEY, memory);
 }
 
 /** Forget every stored question (sign-out). The next load starts empty. */

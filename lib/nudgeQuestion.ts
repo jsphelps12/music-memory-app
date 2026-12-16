@@ -6,6 +6,7 @@
 // Pure parts are tested in lib/__tests__/nudgeQuestion.test.ts.
 
 import { eventPhrase, type EventKind } from "@/lib/photoInterest";
+import { monthYear } from "@/lib/formatDate";
 
 export interface QuestionFacts {
   song: string;
@@ -20,7 +21,7 @@ export interface QuestionFacts {
 
 /** The facts as plain lines for the model; nothing else is sent to it. */
 export function factsText(f: QuestionFacts): string {
-  const when = new Date(f.at).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const when = monthYear(new Date(f.at));
   return [
     `Song: ${f.song} by ${f.artist}`,
     `They added it to their library in ${when}`,

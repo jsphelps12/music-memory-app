@@ -27,11 +27,18 @@ describe("monthLabel", () => {
   });
 
   it("formats each month once", () => {
-    const spy = vi.spyOn(Date.prototype, "toLocaleDateString");
+    // `format` is a getter on Intl.DateTimeFormat: count the reads.
+    const real = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, "format")!.get!;
+    const formats = vi.fn();
+    const proto = Intl.DateTimeFormat.prototype as unknown as { format: unknown };
+    const spy = vi.spyOn(proto, "format", "get").mockImplementation(function (this: unknown) {
+      formats();
+      return real.call(this);
+    });
     monthLabel("2031-07");
     monthLabel("2031-07");
     monthLabel("2031-07");
-    expect(spy).toHaveBeenCalledTimes(1);
+    expect(formats).toHaveBeenCalledTimes(1);
     spy.mockRestore();
   });
 });

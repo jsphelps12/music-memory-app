@@ -2,6 +2,7 @@ import "../wdyr";
 import * as Sentry from "@sentry/react-native";
 import * as Updates from "expo-updates";
 import { isSimulatorBundle, updateTags } from "@/lib/sentryTags";
+import { hermesInternalFramesIntegration } from "@/lib/sentryFrames";
 import { Paths } from "expo-file-system";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -25,8 +26,10 @@ import {
 } from "@expo-google-fonts/dm-sans";
 import { Newsreader_400Regular, Newsreader_500Medium } from "@expo-google-fonts/newsreader";
 import { Stack, useRouter, useSegments, usePathname, useGlobalSearchParams } from "expo-router";
+import { screenEvent } from "@/lib/screenEvent";
 import * as SplashScreen from "expo-splash-screen";
 import { resolveAuthRoute, ROUTE_TABS } from "@/lib/authRouting";
+import { useRecoveryState } from "@/hooks/useRecoveryState";
 import { markStartup, reportStartup } from "@/lib/perf";
 import { useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -40,6 +43,7 @@ import { PostHogProvider } from "posthog-react-native";
 import { posthog } from "@/lib/posthog";
 import { View, ActivityIndicator } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { useHeroStatusBarLight } from "@/lib/heroStatusBar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import "react-native-reanimated";
 import * as Notifications from "expo-notifications";
@@ -54,6 +58,7 @@ import { checkUpdateRequired } from "@/lib/minBuildGate";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { PlayerProvider } from "@/contexts/PlayerContext";
 import { AppLockProvider } from "@/contexts/AppLockContext";
+import { ReplayController } from "@/components/ReplayController";
 import { useDeepLinkHandler, PENDING_INVITE_CODE_KEY } from "@/hooks/useDeepLinkHandler";
 import { useShareIntentHandler } from "@/hooks/useShareIntentHandler";
 import { useOtaUpdate } from "@/hooks/useOtaUpdate";
@@ -98,6 +103,9 @@ if (!__DEV__ && !runningInSimulator()) {
     tracesSampleRate: 0.1,   // capture 10% of transactions for performance monitoring
     enableAutoSessionTracking: true,
     sessionTrackingIntervalMillis: 30_000,
+    // Ahead of the defaults: it must see Hermes's built-in frames before
+    // RewriteFrames renames them to main.jsbundle (lib/sentryFrames.ts).
+    integrations: (defaults) => [hermesInternalFramesIntegration(), ...defaults],
   });
   // Which bundle is running (an OTA id, or "embedded"), so an error can be
   // traced to one update. Reading the constants never needs the network; the
@@ -148,6 +156,8 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const segments = useSegments();
   const router = useRouter();
   const colorScheme = useColorScheme();
+  // An emailed link being exchanged, or a password reset to finish.
+  const recovery = useRecoveryState();
   const [hasLaunched, setHasLaunched] = useState<boolean | null>(null);
 
   // Escape hatch for the blocking overlay. Every wait below is individually
@@ -179,6 +189,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
     onboardingCompleted: profile?.onboardingCompleted,
     hasLaunched,
     segments,
+    recovery,
   });
 
   useEffect(() => {
@@ -315,6 +326,8 @@ function RootLayout() {
           <AuthProvider>
             <PlayerProvider>
               <AppLockProvider fontsLoaded={loaded}>
+                {/* Screen recordings: only with consent, never behind the lock. */}
+                <ReplayController />
                 {loaded ? <RootLayoutNav /> : null}
               </AppLockProvider>
             </PlayerProvider>
@@ -331,6 +344,7 @@ export default Sentry.wrap(RootLayout);
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
+  const heroStatusBarLight = useHeroStatusBarLight();
   const router = useRouter();
   const { user, profile } = useAuth();
   useDeepLinkHandler();
@@ -372,16 +386,22 @@ function RootLayoutNav() {
     checkUpdateRequired().then(setUpdateRequired).catch(() => {});
   }, []);
 
+  // Screen views name the route's pattern (/friend/[token]), never the path or
+  // its params, which carry link tokens, file paths and names (lib/screenEvent.ts).
   const pathname = usePathname();
   const params = useGlobalSearchParams();
+  const routeSegments = useSegments();
   const previousPathname = useRef<string | undefined>(undefined);
+  const previousScreen = useRef<string | null>(null);
 
   useEffect(() => {
     if (previousPathname.current !== pathname) {
-      posthog.screen(pathname, { previous_screen: previousPathname.current ?? null, ...params });
+      const { name, properties } = screenEvent(routeSegments, params);
+      posthog.screen(name, { previous_screen: previousScreen.current, ...properties });
       previousPathname.current = pathname;
+      previousScreen.current = name;
     }
-  }, [pathname, params]);
+  }, [pathname, params, routeSegments]);
 
   useEffect(() => {
     if (!user || !profile?.onboardingCompleted) return;
@@ -441,9 +461,14 @@ function RootLayoutNav() {
       const id = response.notification.request.identifier;
       if (handledNotificationIds.has(id)) return;
       handledNotificationIds.add(id);
-      handleNotificationData(
-        response.notification.request.content.data as Record<string, any> | undefined
-      );
+      const data = response.notification.request.content.data as Record<string, any> | undefined;
+      // Which kind of push brought someone in: its type and source only,
+      // never its text (pushes, and analytics, never carry a person's words).
+      posthog.capture("notification_opened", {
+        type: typeof data?.type === "string" ? data.type : null,
+        source: typeof data?.source === "string" ? data.source : null,
+      });
+      handleNotificationData(data);
     }
 
     // Handle tap when app was cold-launched from a notification.
@@ -479,11 +504,19 @@ function RootLayoutNav() {
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <StatusBar style="auto" />
       <AuthGate>
-        <Stack screenOptions={{ contentStyle: { backgroundColor: colorScheme === "dark" ? darkColors.background : lightColors.background } }}>
+        <Stack
+          screenOptions={{
+            contentStyle: { backgroundColor: colorScheme === "dark" ? darkColors.background : lightColors.background },
+            // A moment's photo hero is a transparentModal over these screens;
+            // iOS takes its status bar from them (lib/heroStatusBar.ts).
+            ...(heroStatusBarLight ? { statusBarStyle: "light" as const } : {}),
+          }}
+        >
           <Stack.Screen name="(auth)" options={{ headerShown: false }} />
           <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="celebration" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="+not-found" options={{ headerShown: false }} />
           <Stack.Screen
             name="create"
             options={{ headerShown: false }}
@@ -591,6 +624,13 @@ function RootLayoutNav() {
           />
           <Stack.Screen
             name="notification-settings"
+            options={{ headerShown: false }}
+          />
+          <Stack.Screen
+            name="set-password"
+            // A screen: pushed from Settings (Change password), or the one the
+            // auth gate opens after a password-reset link. Swipe-back only
+            // from Settings; after a reset there's nothing under it to go to.
             options={{ headerShown: false }}
           />
           <Stack.Screen

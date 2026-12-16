@@ -8,23 +8,26 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 
 // Every real way into capture (checked against app/create.tsx, the routes
 // that push /create, components/CaptureMenu.tsx and targets/widget,
-// 2026-11-18; the + is on the Journal only since 2026-11-20). Keep it current
+// 2026-11-18; the + is on the Journal only since 2026-11-20; "Remember this
+// song" from Siri, plugins/remember-this-song, 1.5, and its control,
+// build 21; Your day, Apple's
+// Journaling Suggestions, modules/journaling-suggestions, 1.5). Keep it current
 // when a way in is added. No count in the copy: it drifts.
 const CAPTURE_METHODS = [
   {
     icon: "add",
     label: "The + button",
-    desc: "At the bottom of your Journal. Search for any song by title or artist. If Apple Music is already playing, the song is filled in for you.",
+    desc: "The round + beside the tabs, on every tab. Search for any song by title or artist. If Apple Music is already playing, the song is filled in for you.",
   },
   {
     icon: "list-outline",
-    label: "Hold the + button",
-    desc: "On your Journal, start from Identify, Search, Last week or From before, or pick up a draft.",
+    label: "More ways to start",
+    desc: "While capture is still blank, tap More ways to start to begin from Last week, Your day or From before, or pick up a draft.",
   },
   {
     icon: "pencil-outline",
     label: "Drafts",
-    desc: "Close capture with something written and you can keep it as a draft. Hold + and choose Continue a draft to finish it.",
+    desc: "Close capture with something written and you can keep it as a draft. Tap +, then More ways to start, and choose Continue a draft to finish it.",
   },
   {
     icon: "ear-outline",
@@ -35,6 +38,11 @@ const CAPTURE_METHODS = [
     icon: "calendar-outline",
     label: "Last week",
     desc: "Each week, the songs you played most and the photos you took, ready to become moments. Find it at the top of your Journal.",
+  },
+  {
+    icon: "journal-outline",
+    label: "Your day",
+    desc: "Tap +, then More ways to start, and choose Your day (Apple) to pick from Apple's Journaling Suggestions: a song you played, photos, a place you went, who you were with. Capture opens with them filled in; nothing is saved until you do. On iOS 17.2 and later.",
   },
   {
     icon: "time-outline",
@@ -53,8 +61,8 @@ const CAPTURE_METHODS = [
   },
   {
     icon: "share-outline",
-    label: "Share from Apple Music or Spotify",
-    desc: "Tap Share on any song, then Soundtracks.",
+    label: "Share from Apple Music, Spotify or YouTube Music",
+    desc: "Tap Share on any song, then Soundtracks. YouTube videos of songs work too.",
   },
   {
     icon: "image-outline",
@@ -64,12 +72,17 @@ const CAPTURE_METHODS = [
   {
     icon: "apps-outline",
     label: "Home Screen and Lock Screen widgets",
-    desc: "One tap from anywhere on your phone to capture, or to identify what's playing.",
+    desc: "One tap from anywhere on your phone to capture, or to identify what's playing. The “A moment a day” widget brings back one of your moments each day; tap it to play its film.",
   },
   {
     icon: "toggle-outline",
     label: "Control Center and the Action button",
-    desc: "On iOS 18 and later, add a Soundtracks control to capture or identify without opening the app first.",
+    desc: "On iOS 18 and later, add a Soundtracks control to Control Center, the Lock Screen or the Action button. Save this song saves what's playing in the Music app without opening the app. Capture a song and Identify a song open straight into capture.",
+  },
+  {
+    icon: "musical-note-outline",
+    label: "Siri and Shortcuts",
+    desc: "Say “Save this song to Soundtracks” while a song is playing in the Music app. It's saved to your Journal without opening the app, ready for your words whenever you like. It can't see Spotify. The Action button can run it too: choose Controls (Shortcut on iOS 17), then Save this song.",
   },
 ] as const;
 

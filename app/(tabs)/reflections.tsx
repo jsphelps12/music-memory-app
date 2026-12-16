@@ -9,16 +9,19 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
+  Pressable,
 } from "react-native";
 import type { TextInputInstance } from "react-native";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router";
 import { AppImage } from "@/components/AppImage";
+import { Icon, type IconName } from "@/components/Icon";
 import { useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
 import { MOMENT_CARD_COLUMNS } from "@/lib/momentColumns";
 import { fetchBrowseMetadata, BrowseMeta } from "@/lib/browse";
+import { pickRewindMonth } from "@/lib/rewindMonth";
 import { rediscoverComingUp } from "@/lib/comingUp";
 import { MOODS } from "@/constants/Moods";
 import { useTheme } from "@/hooks/useTheme";
@@ -64,6 +67,7 @@ import {
   REFLECTIONS_STALE,
   REFLECTIONS_RANDOM_STALE,
 } from "@/lib/queryConfig";
+import { monthDay, monthYear, parseDay } from "@/lib/formatDate";
 
 // Reflections reorg (2026-08): the archive (old Browse tab) merged INTO this
 // screen. Order is deliberate — resurfacing first, browsing second:
@@ -176,7 +180,7 @@ function deriveYearCounts(meta: BrowseMeta[]) {
   const counts: Record<number, number> = {};
   for (const m of meta) {
     if (m.momentDate) {
-      const y = new Date(m.momentDate + "T00:00:00").getFullYear();
+      const y = parseDay(m.momentDate).getFullYear();
       counts[y] = (counts[y] ?? 0) + 1;
     }
   }
@@ -313,11 +317,11 @@ export default function ReflectionsScreen() {
   }, [refreshToday]);
 
   const dateParams = useMemo(() => {
-    const now = new Date(todayKey + "T00:00:00");
+    const now = parseDay(todayKey);
     const month = pad(now.getMonth() + 1);
     const day = pad(now.getDate());
     const thisYear = now.getFullYear();
-    const todayLabel = now.toLocaleDateString("en-US", { month: "long", day: "numeric" });
+    const todayLabel = monthDay(now);
     const currentMonthKey = `${thisYear}-${month}`;
     const weekSeed = isoWeekSeed(now);
     return { month, day, thisYear, todayLabel, currentMonthKey, weekSeed };
@@ -396,7 +400,7 @@ export default function ReflectionsScreen() {
   // Year in review, featured December 1 – January 31 for a year with enough
   // moments (lib/yearInReview.ts). todayKey keeps it in step with the date.
   const featuredReview = useMemo(() => {
-    const year = featuredReviewYear(new Date(todayKey + "T00:00:00"));
+    const year = featuredReviewYear(parseDay(todayKey));
     if (year === null || !eligibleReviewYears(meta).includes(year)) return null;
     const inYear = meta.filter((m) => m.momentDate?.startsWith(String(year)));
     const artwork = [...new Set(inYear.map((m) => m.songArtworkUrl).filter(Boolean))];
@@ -404,32 +408,25 @@ export default function ReflectionsScreen() {
   }, [meta, todayKey]);
   const albumCounts = useMemo(() => deriveAlbumCounts(meta), [meta]);
   // A journal under a year old: what comes back here and when (lib/comingUp.ts).
-  const comingUp = useMemo(() => rediscoverComingUp(meta, new Date(todayKey + "T00:00:00")), [meta, todayKey]);
+  const comingUp = useMemo(() => rediscoverComingUp(meta, parseDay(todayKey)), [meta, todayKey]);
   const topArtists = useMemo(() => deriveTopArtists(meta), [meta]);
   const topPeopleNames = useMemo(() => topPeople(meta), [meta]);
 
-  // Weekly Rewind: the ISO-week seed picks one past month from the library.
-  const rewindMonthKey = useMemo(() => {
-    const months = [
-      ...new Set(
-        meta
-          .filter((m) => m.momentDate)
-          .map((m) => m.momentDate!.slice(0, 7))
+  // Weekly Rewind: the ISO-week seed picks one past month (lib/rewindMonth.ts).
+  const rewindMonthKey = useMemo(
+    () =>
+      pickRewindMonth(
+        meta.filter((m) => m.momentDate).map((m) => m.momentDate!.slice(0, 7)),
+        currentMonthKey,
+        weekSeed
       ),
-    ]
-      .filter((mm) => mm !== currentMonthKey)
-      .sort();
-    if (months.length === 0) return null;
-    return months[weekSeed % months.length];
-  }, [meta, currentMonthKey, weekSeed]);
+    [meta, currentMonthKey, weekSeed]
+  );
 
   const rewindLabel = useMemo(
     () =>
       rewindMonthKey
-        ? new Date(rewindMonthKey + "-01T00:00:00").toLocaleDateString("en-US", {
-            month: "long",
-            year: "numeric",
-          })
+        ? monthYear(parseDay(rewindMonthKey + "-01"))
         : null,
     [rewindMonthKey]
   );
@@ -450,7 +447,7 @@ export default function ReflectionsScreen() {
     enabled: !!user,
     staleTime: DEVICE_LIBRARY_STALE,
   });
-  const weekKey = useMemo(() => currentWeek(new Date(todayKey + "T00:00:00").getTime()).key, [todayKey]);
+  const weekKey = useMemo(() => currentWeek(parseDay(todayKey).getTime()).key, [todayKey]);
   const { data: fromBefore, refetch: refetchFromBefore } = useQuery({
     queryKey: ["fromBefore", user?.id, weekKey],
     queryFn: () => loadFromBefore(user!.id),
@@ -527,7 +524,7 @@ export default function ReflectionsScreen() {
       onThisDay
         .map((moment) => ({
           moment,
-          yearsAgo: thisYear - new Date(moment.momentDate! + "T00:00:00").getFullYear(),
+          yearsAgo: thisYear - parseDay(moment.momentDate!).getFullYear(),
         }))
         .sort((a, b) => b.yearsAgo - a.yearsAgo),
     [onThisDay, thisYear]
@@ -598,6 +595,7 @@ export default function ReflectionsScreen() {
         ref={searchInputRef}
         icon="search"
         placeholder="Search songs, people, places, words"
+        shape="search"
         value={searchText}
         onChangeText={(t) => { setSearchText(t); if (!searchActive) setSearchActive(true); }}
         onFocus={() => setSearchActive(true)}
@@ -721,13 +719,69 @@ export default function ReflectionsScreen() {
 
           {/* ── Weekly Rewind ── */}
           {rewindLabel && rewindMoments.length > 0 && (
-            <View style={onThisDaySorted.length > 0 && styles.sectionSpaced}>
+            <View style={styles.sectionSpaced}>
               <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>From {rewindLabel}</Text>
               </View>
-              {rewindMoments.map((m) => (
-                <MomentCard key={m.id} item={m} allMoods={allMoods} />
-              ))}
+              {/* One moment: a single wide card, not a shelf of one. */}
+              {rewindMoments.length === 1 ? (
+                <Pressable
+                  style={({ pressed }) => [styles.rewindSingle, pressed && { opacity: 0.85 }]}
+                  onPress={() => router.push({ pathname: "/moment/[id]", params: { id: rewindMoments[0].id } })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${rewindMoments[0].songTitle} by ${rewindMoments[0].songArtist}`}
+                >
+                  {rewindMoments[0].songArtworkUrl ? (
+                    <AppImage
+                      source={{ uri: artworkUrlAtSize(rewindMoments[0].songArtworkUrl, 400) }}
+                      style={styles.rewindSingleArt}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <View style={[styles.rewindSingleArt, styles.shelfArtEmpty]} />
+                  )}
+                  <View style={styles.rewindSingleText}>
+                    <Text style={[styles.shelfTitle, styles.rewindSingleTitle]} numberOfLines={2}>{rewindMoments[0].songTitle}</Text>
+                    <Text style={styles.shelfArtist} numberOfLines={1}>{rewindMoments[0].songArtist}</Text>
+                    {rewindMoments[0].reflectionText ? (
+                      <Text style={styles.shelfReflection} numberOfLines={4}>
+                        {rewindMoments[0].reflectionText.replace(/\s+/g, " ").trim()}
+                      </Text>
+                    ) : null}
+                  </View>
+                </Pressable>
+              ) : (
+              /* A shelf of covers to flip through. */
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.shelf}
+                style={styles.shelfScroll}
+                decelerationRate="fast"
+                snapToInterval={SHELF_CARD + 14}
+              >
+                {rewindMoments.map((m) => (
+                  <Pressable
+                    key={m.id}
+                    style={({ pressed }) => [styles.shelfCard, pressed && { opacity: 0.85 }]}
+                    onPress={() => router.push({ pathname: "/moment/[id]", params: { id: m.id } })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${m.songTitle} by ${m.songArtist}`}
+                  >
+                    {m.songArtworkUrl ? (
+                      <AppImage source={{ uri: artworkUrlAtSize(m.songArtworkUrl, 600) }} style={styles.shelfArt} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.shelfArt, styles.shelfArtEmpty]} />
+                    )}
+                    <Text style={styles.shelfTitle} numberOfLines={1}>{m.songTitle}</Text>
+                    <Text style={styles.shelfArtist} numberOfLines={1}>{m.songArtist}</Text>
+                    {m.reflectionText ? (
+                      <Text style={styles.shelfReflection} numberOfLines={2}>{m.reflectionText.replace(/\s+/g, " ").trim()}</Text>
+                    ) : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
+              )}
             </View>
           )}
 
@@ -735,16 +789,22 @@ export default function ReflectionsScreen() {
           {browseRows.length > 0 && (
             <View style={styles.sectionSpaced}>
               <Text style={styles.sectionTitle}>Browse by</Text>
-              <View style={styles.browseList}>
-                {browseRows.map((row, i) => (
-                  <ListRow
+              {/* Tiles, not settings rows. */}
+              <View style={styles.browseTiles}>
+                {browseRows.map((row) => (
+                  <Pressable
                     key={row.kind}
-                    label={row.label}
-                    detail={row.detail}
-                    accessibilityLabel={`Browse by ${row.label.toLowerCase()}${row.detail ? `, ${row.detail}` : ""}`}
-                    last={i === browseRows.length - 1}
+                    style={({ pressed }) => [styles.browseTile, pressed && { opacity: 0.7 }]}
                     onPress={() => setBrowseSheet(row.kind)}
-                  />
+                    accessibilityRole="button"
+                    accessibilityLabel={`Browse by ${row.label.toLowerCase()}${row.detail ? `, ${row.detail}` : ""}`}
+                  >
+                    <Icon name={BROWSE_ICONS[row.kind]} size={22} color={theme.colors.text} />
+                    <View>
+                      <Text style={styles.browseLabel}>{row.label}</Text>
+                      <Text style={styles.browseDetail}>{row.detail}</Text>
+                    </View>
+                  </Pressable>
                 ))}
               </View>
             </View>
@@ -877,6 +937,14 @@ export default function ReflectionsScreen() {
   );
 }
 
+const SHELF_CARD = 220;
+const BROWSE_ICONS: Record<BrowseKind, IconName> = {
+  mood: "happy-outline",
+  people: "people-outline",
+  year: "calendar-outline",
+  album: "albums-outline",
+};
+
 function createStyles(theme: Theme) {
   return StyleSheet.create({
     container: {
@@ -934,6 +1002,81 @@ function createStyles(theme: Theme) {
       justifyContent: "center",
       marginRight: -12,
       marginVertical: -12,
+    },
+    shelfScroll: {
+      marginHorizontal: -theme.spacing.xl,
+      marginTop: theme.spacing.md,
+    },
+    shelf: {
+      paddingHorizontal: theme.spacing.xl,
+      gap: 14,
+    },
+    shelfCard: {
+      width: SHELF_CARD,
+    },
+    shelfArt: {
+      width: SHELF_CARD,
+      height: SHELF_CARD,
+      borderRadius: theme.radii.md,
+    },
+    shelfArtEmpty: {
+      backgroundColor: theme.colors.fill,
+    },
+    shelfTitle: {
+      ...theme.typography.bodyStrong,
+      color: theme.colors.text,
+      marginTop: theme.spacing.md,
+    },
+    shelfArtist: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
+    },
+    rewindSingle: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: theme.spacing.lg,
+      marginTop: theme.spacing.md,
+    },
+    rewindSingleArt: {
+      width: 132,
+      height: 132,
+      borderRadius: theme.radii.md,
+    },
+    rewindSingleText: {
+      flex: 1,
+    },
+    rewindSingleTitle: {
+      marginTop: 0,
+    },
+    shelfReflection: {
+      fontFamily: theme.fonts.reading,
+      fontSize: theme.fontSize.reading,
+      lineHeight: theme.fontSize.reading * 1.4,
+      color: theme.colors.text,
+      marginTop: theme.spacing.xs,
+    },
+    browseTiles: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: theme.spacing.md,
+      marginTop: theme.spacing.md,
+    },
+    browseTile: {
+      flexGrow: 1,
+      flexBasis: "40%",
+      height: 96,
+      justifyContent: "space-between",
+      padding: theme.spacing.lg,
+      borderRadius: theme.radii.lg,
+      backgroundColor: theme.colors.fill,
+    },
+    browseLabel: {
+      ...theme.typography.bodyStrong,
+      color: theme.colors.text,
+    },
+    browseDetail: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
     },
     sectionTitle: {
       ...theme.typography.title,

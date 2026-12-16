@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePostHog } from "posthog-react-native";
 import {
+  KeyboardAvoidingView,
   View,
   Text,
   FlatList,
   TouchableOpacity,
   ActivityIndicator,
-  Linking,
   StyleSheet,
 } from "react-native";
 import { AppImage } from "@/components/AppImage";
-import { ScreenHeader } from "@/components/ScreenHeader";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { TextField } from "@/components/TextField";
 import { Icon } from "@/components/Icon";
@@ -18,6 +18,7 @@ import * as Haptics from "expo-haptics";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { getProvider } from "@/lib/providers";
 import { searchItunes, artworkUrlAtSize } from "@/lib/itunes";
+import { rankSongResults } from "@/lib/musicSearch";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { spotifyFailureOf, spotifySearchFallbackNotice } from "@/lib/providers/spotifyErrors";
 import { emitSongSelected } from "@/lib/songEvents";
@@ -27,9 +28,12 @@ import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import type { Song } from "@/types";
+import { useListeningService } from "@/hooks/useListeningService";
+import { asksForMusicAccess } from "@/lib/listeningService";
 
 export default function SongSearchScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   // Paper on the warm-ink preview badge, in either theme.
@@ -38,13 +42,24 @@ export default function SongSearchScreen() {
   const { photos } = useLocalSearchParams<{ photos?: string }>();
   const { preferredProvider } = useAuth();
   const provider = getProvider(preferredProvider);
+  const listening = useListeningService();
+  // Only an Apple Music listener is asked for Music access (1.5); everyone
+  // else searches the open catalog with no prompt (lib/listeningService.ts).
+  const asksAccess = asksForMusicAccess(listening.service);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Song[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   // Set when Spotify search failed and iTunes results are shown instead.
   const [fallbackNotice, setFallbackNotice] = useState("");
-  const [authorized, setAuthorized] = useState(true);
+  // No Apple Music access (the person said no, or never uses Apple Music):
+  // search the iTunes catalog instead, which needs no permission. Same songs
+  // and ids, so the moment is no different. This used to be a full-screen
+  // "Music access is required" dead end, and half the people who opened
+  // search never typed (retention diagnosis, 2026-12-08).
+  // Until the stored answer is read, search iTunes too: never MusicKit (which
+  // can ask for access) for someone who may not listen on Apple Music.
+  const [itunesOnly, setItunesOnly] = useState(preferredProvider !== "spotify" && (!listening.loaded || !asksAccess));
   const [retryKey, setRetryKey] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Controls only: this screen draws no progress, and with it the whole
@@ -102,11 +117,28 @@ export default function SongSearchScreen() {
     // with fallback results, so a lapsed Spotify session never dead-ends here
     // on a screen telling the user to fix an Apple setting.
     if (preferredProvider === "spotify") {
-      setAuthorized(true);
+      setItunesOnly(false);
       return;
     }
-    provider.isAvailable().then((ok) => setAuthorized(ok)).catch(() => setAuthorized(false));
-  }, [preferredProvider]);
+    // Wait for the stored answer before deciding whether to ask.
+    if (!listening.loaded) return;
+    if (!asksAccess) {
+      setItunesOnly(true);
+      return;
+    }
+    // A refusal can come back as false or as a thrown error; both search
+    // iTunes and both are recorded.
+    const answer = (granted: boolean) => {
+      setItunesOnly(!granted);
+      posthog.capture("music_access_result", { granted, where: "song_search" });
+    };
+    provider
+      .isAvailable()
+      .then(answer)
+      .catch(() => answer(false));
+    // posthog and provider are stable for a given preferredProvider.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preferredProvider, listening.loaded, asksAccess]);
 
   useEffect(() => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -127,11 +159,18 @@ export default function SongSearchScreen() {
     let stale = false;
     timerRef.current = setTimeout(async () => {
       try {
-        const songs = await provider.search(trimmed);
+        const songs = itunesOnly
+          ? rankSongResults(trimmed, await searchItunes(trimmed))
+          : await provider.search(trimmed);
         if (stale) return;
         setResults(songs);
         setFallbackNotice("");
-        posthog.capture("song_searched", { query_length: trimmed.length, result_count: songs.length, provider: preferredProvider });
+        posthog.capture("song_searched", {
+          query_length: trimmed.length,
+          result_count: songs.length,
+          provider: preferredProvider,
+          catalog: itunesOnly ? "itunes" : preferredProvider,
+        });
       } catch (e) {
         // Spotify failing must not stop someone capturing a moment: answer
         // from iTunes (no auth needed) and say why.
@@ -143,6 +182,18 @@ export default function SongSearchScreen() {
             setResults(songs);
             setFallbackNotice(spotifySearchFallbackNotice(reason));
             posthog.capture("song_search_fallback", { reason, result_count: songs.length });
+            return;
+          } catch {
+            // fall through to the error state
+          }
+        } else if (!itunesOnly) {
+          // Apple Music search failing (access withdrawn, a MusicKit error)
+          // answers from iTunes too, without a notice: same catalog.
+          try {
+            const songs = await searchItunes(trimmed);
+            if (stale) return;
+            setResults(songs);
+            posthog.capture("song_search_fallback", { reason: "apple_music_error", result_count: songs.length });
             return;
           } catch {
             // fall through to the error state
@@ -160,7 +211,7 @@ export default function SongSearchScreen() {
       stale = true;
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [query, retryKey, preferredProvider]);
+  }, [query, retryKey, preferredProvider, itunesOnly]);
 
   function handleSelect(song: Song) {
     if (startedPreviewRef.current) {
@@ -173,59 +224,39 @@ export default function SongSearchScreen() {
     router.back();
   }
 
-  if (!authorized) {
-    return (
-      <View style={styles.container}>
-        <ScreenHeader leading="close" />
-        <View style={styles.centered}>
-          <Text style={styles.emptyText}>
-            Music access is required to search songs.
-          </Text>
-          <Text style={styles.emptySubtext}>
-            Please enable Music access in Settings.
-          </Text>
-          <Button
-            label="Open Settings"
-            onPress={() => Linking.openSettings()}
-            fullWidth={false}
-            align="center"
-            style={styles.centeredButton}
-          />
-        </View>
-      </View>
-    );
-  }
-
   return (
-    <View style={styles.container}>
-      {/* A task presented full screen: one ✕, on the left (DESIGN.md). */}
-      <ScreenHeader leading="close" />
-
-      <TextField
-        testID="song-search-input"
-        icon="search"
-        containerStyle={styles.searchField}
-        placeholder="Search for a song"
-        accessibilityLabel="Search for a song"
-        // Uncontrolled on purpose: no `value` prop. Nothing ever sets this
-        // text except typing, and a controlled input lets a stale value from a
-        // busy JS thread (re-rendering results mid-word) overwrite keystrokes
-        // native already accepted. E2E typed "Bohemian Rhapsody" and got
-        // "Bdy" and "Bohemian Rhapysod". Native owns the text; we only listen.
-        onChangeText={setQuery}
-        autoFocus
-        autoCorrect={false}
-        autoCapitalize="words"
-        returnKeyType="search"
-      />
+    // The results end where the keyboard starts.
+    <KeyboardAvoidingView style={styles.container} behavior="padding">
+      {/* IOS search: the field and Cancel on one row. */}
+      <View style={[styles.searchRow, { paddingTop: insets.top + 8 }]}>
+        <TextField
+          testID="song-search-input"
+          icon="search"
+          containerStyle={styles.searchFieldRow}
+          shape="search"
+          placeholder="Search for a song"
+          accessibilityLabel="Search for a song"
+          // Uncontrolled on purpose: no `value` prop. Nothing ever sets this
+          // text except typing, and a controlled input lets a stale value from a
+          // busy JS thread (re-rendering results mid-word) overwrite keystrokes
+          // native already accepted. E2E typed "Bohemian Rhapsody" and got
+          // "Bdy" and "Bohemian Rhapysod". Native owns the text; we only listen.
+          onChangeText={setQuery}
+          autoFocus
+          autoCorrect={false}
+          autoCapitalize="words"
+          returnKeyType="search"
+        />
+        <Button label="Cancel" variant="text" size="pill" onPress={() => router.back()} />
+      </View>
 
       {!!fallbackNotice && (
         <ErrorBanner message={fallbackNotice} onDismiss={() => setFallbackNotice("")} />
       )}
 
       {loading ? (
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={theme.colors.textSecondary} />
+        <View style={styles.topState}>
+          <ActivityIndicator color={theme.colors.textSecondary} />
         </View>
       ) : error ? (
         <View style={styles.centered}>
@@ -239,25 +270,24 @@ export default function SongSearchScreen() {
           />
         </View>
       ) : results.length === 0 && query.trim().length >= 2 ? (
-        <View style={styles.centered}>
+        <View style={styles.topState}>
           <Text style={styles.emptyText}>No results for "{query.trim()}"</Text>
           <Text style={styles.emptySubtext}>Try a different search</Text>
         </View>
       ) : results.length === 0 ? (
-        <View style={styles.centered}>
-          <Text style={styles.hintText}>Search by song title or artist</Text>
-        </View>
+        null
       ) : (
         <FlatList
           data={results}
           keyExtractor={(item) => item.id}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           renderItem={({ item, index }) => (
             <TouchableOpacity
               // Indexed so the E2E flow can tap the first result deterministically
               // without depending on which song the Apple Music catalog returns.
               testID={`song-search-result-${index}`}
-              style={styles.row}
+              style={[styles.row, index === 0 && styles.rowTop]}
               onPress={() => handleSelect(item)}
               activeOpacity={0.7}
             >
@@ -270,12 +300,13 @@ export default function SongSearchScreen() {
                 {item.artworkUrl ? (
                   <AppImage
                     source={{ uri: artworkUrlAtSize(item.artworkUrl, 160) }}
-                    style={styles.artwork}
+                    style={index === 0 ? styles.artworkTop : styles.artwork}
                   />
                 ) : (
-                  <ArtworkPlaceholder style={styles.artwork} />
+                  <ArtworkPlaceholder style={index === 0 ? styles.artworkTop : styles.artwork} />
                 )}
-                {previewUnavailable[item.id] ? null : (
+                {previewUnavailable[item.id] ||
+                !(previewLoadingId === item.id || (player.isPreview && player.currentSong?.id === item.id)) ? null : (
                   <View style={styles.previewBadge}>
                     {previewLoadingId === item.id ? (
                       <ActivityIndicator size={10} color={overArtworkInk} />
@@ -296,6 +327,7 @@ export default function SongSearchScreen() {
                 )}
               </TouchableOpacity>
               <View style={styles.songInfo}>
+                {index === 0 ? <Text style={styles.topLabel}>Top result</Text> : null}
                 <Text style={styles.songTitle} numberOfLines={1}>
                   {item.title}
                 </Text>
@@ -307,7 +339,7 @@ export default function SongSearchScreen() {
           )}
         />
       )}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -320,6 +352,22 @@ function createStyles(theme: Theme) {
     searchField: {
       marginHorizontal: theme.spacing.lg,
       marginBottom: theme.spacing.md,
+    },
+    searchRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.sm,
+      paddingLeft: theme.spacing.lg,
+      paddingRight: theme.spacing.sm,
+      marginBottom: theme.spacing.md,
+    },
+    searchFieldRow: {
+      flex: 1,
+    },
+    topState: {
+      alignItems: "center",
+      paddingTop: theme.spacing["2xl"],
+      paddingHorizontal: theme.spacing.xl,
     },
     centered: {
       flex: 1,
@@ -361,6 +409,19 @@ function createStyles(theme: Theme) {
       width: 48,
       height: 48,
       borderRadius: theme.radii.sm,
+    },
+    rowTop: {
+      paddingBottom: theme.spacing.lg,
+    },
+    artworkTop: {
+      width: 80,
+      height: 80,
+      borderRadius: theme.radii.md,
+    },
+    topLabel: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
+      marginBottom: 2,
     },
     // Over artwork, so warm ink rather than a theme surface.
     previewBadge: {

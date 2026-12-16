@@ -1,15 +1,12 @@
 import { useEffect, useRef } from "react";
 import { useShareIntentContext } from "expo-share-intent";
 import { useRouter } from "expo-router";
-import {
-  parseMusicUrl,
-  lookupSongFromUrl,
-  extractMusicUrl,
-} from "@/lib/music-url";
+import { lookupSongFromUrl, musicUrlFromShare } from "@/lib/music-url";
 import { useAuth } from "@/contexts/AuthContext";
 
 /**
- * Processes incoming share intents (from Apple Music / Spotify share sheets).
+ * Processes incoming share intents (from the Apple Music, Spotify, YouTube
+ * Music and YouTube share sheets, or text with one of their links in it).
  * Resolves shared URLs to songs and navigates to the create screen.
  * Must be used inside ShareIntentProvider and AuthProvider.
  */
@@ -44,22 +41,10 @@ export function useShareIntentHandler() {
           return;
         }
 
-        // Extract URL from share intent
-        let url = shareIntent.webUrl;
-
-        // If no direct web URL, try to parse one from shared text
-        if (!url && shareIntent.text) {
-          url = extractMusicUrl(shareIntent.text);
-        }
-
+        // The shared link if it's a music one, else the first music link in
+        // the shared text, without its tracking parameters.
+        const url = musicUrlFromShare(shareIntent.webUrl, shareIntent.text);
         if (!url) {
-          resetShareIntent();
-          processingRef.current = false;
-          return;
-        }
-
-        const parsed = parseMusicUrl(url);
-        if (!parsed) {
           resetShareIntent();
           processingRef.current = false;
           return;
@@ -80,7 +65,7 @@ export function useShareIntentHandler() {
             songDurationMs: String(result.song.durationMs),
           };
 
-          // If Spotify cross-search returned multiple candidates, pass them along
+          // Several catalog matches (a Spotify song, a YouTube Music album): pass them along
           if (result.candidates && result.candidates.length > 1) {
             params.shareCandidates = JSON.stringify(result.candidates);
           }

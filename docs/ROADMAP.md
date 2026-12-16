@@ -39,8 +39,9 @@ below should move that, or it doesn't belong on this page.
 ## Next: 1.5 and the updates before it (Josh's picks, 2026-11-17)
 
 Theme: it comes to you. Picked from the full roadmap read once 1.4 was in
-TestFlight with testers and submitted for review. **A draft: 1.5 needs
-more refining before anything is built** (Josh). **Order: the audit and its
+TestFlight with testers and submitted for review. 1.5 was refined into
+`docs/PLAN-1.5.md` and is now built (build 20 on TestFlight; see the 1.5
+status below). **Order: the audit and its
 security/performance fixes first, before any new feature, OTA ones
 included.** The audit is a reusable project skill (`/audit`, in
 `.claude/skills/audit/`, private like its reports in `.claude/audits/`):
@@ -168,33 +169,86 @@ dark `elevated` sits above the sheet; unused tokens deleted. Still to do
 for hex literals; with a later binary, an app-wide ink tint for Alerts and
 widget colors.
 
-**1.5 (a new native build), in `native/1.5` off `native/1.4`:**
+**1.5 (a new native build), in `native/1.5` off `main`:**
+**Status 2026-11-26:** all of it is built. 1.5.0 build 20 is on TestFlight
+(2026-11-24, a Mac build from `native/1.5`); its server side (the voice,
+capture-key and `your_day` migrations, `capture-key` and `quick-capture`)
+is live on production and staging. Josh is testing build 20 now; build 21
+follows with the audit fixes, then submission.
 Scope (Josh, 2026-11-23): Memory widget, voice entries with the recordings
-kept, "Remember this song" saved in the background (Siri, Shortcuts, Action
-button), Journaling Suggestions (entitlement permitting), offline saves, and
+kept, "Save this song" saved in the background (Siri, Shortcuts, Action
+button), Journaling Suggestions, offline saves, and
 a polish pass. Not the part of the song set automatically (not accurate
 enough; picking it by hand works).
-Journaling Suggestions waits on the entitlement (ask Apple now).
+Journaling Suggestions needs no request to Apple (a capability, set in
+`app.config.ts`).
 The working plan, with how each piece is built and the open decisions:
 `docs/PLAN-1.5.md`.
-- [ ] **Siri: "remember this song"** — an App Intent (Siri, Shortcuts, the
+- [ ] **Siri: "save this song"** — an App Intent (Siri, Shortcuts, the
   Action button) saves what's playing without opening the app, screen off;
-  a gentle "finish this one" later. Needs an app group and the session in
-  a shared keychain.
+  Siri says what it saved and nothing follows (no notification, by
+  decision). **Built 2026-11-25 on `native-1.5/bgsave`:** a per-device
+  capture key in the keychain (not the session), the `capture-key` and
+  `quick-capture` edge functions, migration `20261125000000_capture_keys`,
+  the intent and Siri phrases. Migration and both functions live on
+  production and staging (2026-11-24). It saves the song in the Music app
+  (not Spotify) without opening the app, and may run on a locked phone
+  (Josh, 2026-11-26). Works on build 20 against production (2026-11-30),
+  but only as "Save this song to Soundtracks": Siri sends "Remember…" to
+  Reminders, so build 21 renames it "Save this song" (phrases without
+  "remember"). A paused song still counts; saving doesn't pause the music.
+  Build 21 adds a "Save this song" control (Control Center, Lock Screen,
+  Action button; iOS 18+) that saves the same way without opening the app
+  (a `LiveActivityIntent` run in the app's process; `docs/PLAN-1.5.md` §3).
 - [ ] **Journaling Suggestions** — Apple's system picker (as in Apple's
   Journal) offering the day's songs, photos and places, with consent.
-  iOS 17.2+; check the entitlement first.
-- [ ] **Voice entries** — speak the reflection, transcribed on device;
-  the recording is kept too (Josh, 2026-11-23): your voice plays on the
+  iOS 17.2+. **Built 2026-11-24 on `native-1.5/journaling`:** long-press +
+  → Start from → "Your day (Apple)" (hidden where the picker can't run),
+  `modules/journaling-suggestions`, mapping in `lib/yourDay.ts`,
+  `capture_source 'your_day'` (migration
+  `20261126000000_capture_source_your_day`, live on production and
+  staging). Waiting on a try on a phone (build 20; the picker doesn't run
+  in the simulator).
+- [ ] **Voice entries** — your voice, kept as a recording (Josh,
+  2026-11-23; no transcription, decided 2026-11-24: voice-to-text is the
+  keyboard's dictation, a separate feature): your voice plays on the
   moment and in the film (ducking the song through createMixRestore), and
   feeds "Your life as a radio show" later. Voice is more personal than a
   photo, so recordings go in a private bucket with signed URLs (not the
   public moment-photos bucket), owner-only until shared, a length cap, and
-  deleted with the moment. The transcript is the person's own words, so it
-  can fill the reflection (the "AI never writes it" rule is about
-  generated text).
+  deleted with the moment. A recording is audio you play back, not text.
+  **v1 built 2026-11-23** on `feat/voice-entries` (record, save, play).
+  Ships in the 1.5 build, not over the air (decided
+  2026-11-23): build 16's microphone text says the app only listens while
+  identifying a song, so 1.5 carries the new text ("…and to record what you
+  say about a moment"). `20261124120000_voice_entries.sql` is live on
+  production and staging; delete-account (v14) clears `moment-voice`.
+  Recording pauses other apps' music (decided 2026-11-26). A "Voice" chip in capture
+  and a "Your voice" row in Edit open `components/VoiceRecorderSheet.tsx`:
+  record up to 3:00 (mono AAC, about 0.5 MB a minute), play back, record
+  again, delete. Drafts keep the take on the phone (`lib/voiceFiles.ts`);
+  the save uploads it with the photos to the private `moment-voice` bucket
+  (`lib/voiceStorage.ts`). The owner's moment shows "Your voice · 0:42"
+  under the reflection, played through a signed URL; it pauses the song and
+  the song stops it. Deleted with the moment (and the account); never in
+  the shared view. The film built 2026-11-24 (JS only): the owner's voice
+  comes in 2.5 s after the song, over it with the song ducked
+  (`hooks/useFilmVoice.ts`, rules in `lib/filmPlayback.ts`), plays once to
+  its end while the photos loop, and gives the song back once on every way
+  out (`quietVoice()`); details in `docs/PLAN-1.5.md` section 2. The duck
+  under full Apple Music needs a check on a phone (build 20). No
+  transcription (`docs/PLAN-1.5.md` decision 7).
 - [ ] **Memory widget** — one moment a day on the Home Screen, opening
-  into the film.
+  into the film. Built 2026-11-23 on `native-1.5/widget`, in build 20
+  (waiting on a check on Josh's phone; build 21 fixes the tinted look and
+  raises artwork to 512 px): picks (`lib/widgetPicks.ts`,
+  tested), the App Group writer (`lib/widgetData.ts` +
+  `writeWidgetData`/`clearWidgetData`/`reloadWidgets` on
+  `modules/now-playing`), small, medium and Lock Screen views
+  (`targets/widget/MemoryWidget.swift`), `?film=1` on the moment screen,
+  and Settings → Privacy → "Show my words on the widget" (off; never with
+  the app lock on, though song, artist and date still show: Josh,
+  2026-11-26). Cleared on sign-out.
 
 **Over the air on 1.4 meanwhile:**
 - [x] **Drafts you can see** (decided 2026-11-18): built 2026-11-18 on native/1.4 (`.maestro/drafts.yaml`), OTA to 1.4 the same day (group 8419f305) after all three flows passed.: closing capture with
@@ -272,6 +326,8 @@ The working plan, with how each piece is built and the open decisions:
 - [x] A fresh full audit (`/audit`), replacing the 2026-10 review.
   Audit 2026-11-17: ~67 open (1 critical, 6 high), private report in
   `.claude/audits/`.
+  Audit 2026-11-26 (1.5 diff): 0 critical, 0 high, 8 medium; private report in .claude/audits/; fixes in progress before build 21.
+  Audit 2026-12-08 (1.5 diff, build 24): 0 critical, 3 high, 15 medium; private report in .claude/audits/; the highs go out as an OTA to build 24 before release.
 - [ ] Its fixes, in order: security now (server), client fixes over the
   air, a 1.4.1 native build, DB-2 after the min-build raise, then code
   quality. Server security batch done 2026-11-18 (main PR 108; Expo
@@ -413,7 +469,7 @@ Claude's additions, for Josh to accept or cut:
    app is closed when most listening happens, so first find out what iOS
    allows here.
 7. **Capture in three seconds, from anywhere:** Lock Screen, Control
-   Center, Action button, Siri/Shortcuts ("remember this song"), the
+   Center, Action button, Siri/Shortcuts ("save this song"), the
    share sheet, Shazam. Write later, from a gentle "finish this one".
 8. **It lasts decades.** Your journal outlives phones and this app:
    reliable backup, a full export you can read without the app (PDF plus
@@ -445,7 +501,7 @@ or on-device speech to text, already under Phase 2):
 - **The part of the song.** Save where in the song the moment lives ("the
   bridge at 2:41"); playback starts there. Cheap and very personal.
 - **CarPlay and Siri capture.** Driving is when songs hit hardest; "Hey
-  Siri, remember this song" while the screen is off.
+  Siri, save this song" while the screen is off.
 - **Calendar context on device** (EventKit): "at Sam's wedding" suggested
   from the event that day, like weather and place are now.
 - **Letters to later:** a moment sealed until a date you pick, resurfaced
@@ -496,7 +552,140 @@ The starred ones bring the app to you, which serves the north star:
   stock Camera reads, or the custom mark plus a short URL under it. Each
   code maps to the moment's existing share token.
 
-## Where things stand (2026-11-20)
+## Where things stand (2026-12-16)
+
+- **Released (2026-12-16):** 1.5.0 build 24 is live on the App Store and
+  `native/1.5` is merged into `main`; OTAs for build 24 come from `main`.
+  Its first OTA (`09aa61fa`, 2026-12-16) carried the systems-design fixes,
+  password reset / Change password, and sharing in from YouTube Music,
+  YouTube and `spotify.link`. Build 16 is frozen at OTA `0e5f8977`.
+- **Android:** phase A runs on the emulator (`android/phase-a`): theme and
+  dark mode, platform copy, back button, Now playing from any app through
+  Notification access (`modules/media-sessions`). Native theme config and
+  the splash fix are on `android/phase-a-config`. Not yet: Apple sign-in on
+  Android, shared photos, quiet-hours channel, Play/Firebase accounts.
+
+### Earlier (2026-12-03)
+
+- **Store:** 1.4.1 (build 16) live, OTAs from `main`. **1.5.0 build 21**
+  (runtime `5f681df2…`) is on TestFlight and passed Josh's device checks,
+  but Josh held submission until the UX/UI pass was done.
+- **The frame (build 22, `design/frame` → `native/1.5`, 2026-12-02/03):**
+  every screen reviewed against Apple Journal, Day One, Apple Music, Retro,
+  Threads and the HIG, and rebuilt where it fell short: the system tab bar
+  (Liquid Glass on iOS 26) with capture as its trailing circle and the mini
+  player as its bottom accessory; one SF Symbols family; the Journal's
+  serif months and day column; capture's glass toolbar (prompts in it,
+  details read in the entry, "More ways to start" instead of holding +);
+  song search (capsule field, top result, list above the keyboard); You,
+  Insights and Rediscover as pages, not settings rows; real glass buttons;
+  the dashed "Add the first song" album; grouped Settings; Apple first on
+  sign-in; one link-error pattern. Same native fingerprint as build 21: no
+  new native code, but it ships as build 22 so the reviewed binary carries
+  it. Not seen yet: onboarding (needs a fresh account) and the pre-iOS 26
+  fallbacks (the classic tab bar and the floating mini player).
+- **Submitted (2026-12-08):** 1.5.0 build 23 (build 22 had bundled before
+  the last fix) is in App Review.
+- **Found while making the 1.5 screenshots (2026-12-08, `fix/glass-legible`,
+  JS only):** over a moment's photo hero the glass buttons nearly vanished
+  and the status bar stayed dark. Glass buttons now carry a paper tint with
+  an ink icon (`glass`/`onGlass` tokens), and the status bar turns light
+  while the hero is under it (`lib/heroStatusBar.ts`: the moment is a
+  transparentModal, so the screen underneath has to carry the style).
+  Capture's writing didn't grow: the field is uncontrolled (the RN crash
+  workaround from October) and stayed at its minimum height, so every line
+  past the third was hidden while typing (past the sixth in 1.4, whose
+  minimum was taller). The text was always saved. An unseen copy of the
+  writing now sets the height. And a failed profile refresh (opening You on
+  a bad connection, or the read-back after a profile edit) wiped the
+  loaded profile, so You read "Add your name" with no photo or friend link
+  until the next good fetch; a refresh now keeps what's loaded.
+- **App Store screenshots for 1.5** (2026-12-08, `docs/app-store/screenshots`):
+  all nine retaken on the redesign except Year in review. Song search
+  replaces the "Start from" frame, Insights is the page itself, and the
+  widget frame keeps its card over the new capture.
+- **Small fixes for build 24** (2026-12-08): capture shows "Listening…" in
+  the song block instead of a line that pushed the writing down;
+  Rediscover's "From <month>" prefers months with two or more moments but
+  rotates through all of them until there are four (`lib/rewindMonth.ts`),
+  and a one-moment month is a single wide card, not a shelf of one; Journal
+  rows' cover light is centered behind the cover and title instead of hard
+  against the left edge (the playing row keeps the side light). "Closing a moment stops the song" was the
+  simulator's 30-second preview ending, not a bug.
+- **Retention diagnosis and first-run signals** (2026-12-08). Of 86 people,
+  41 never saved a moment, 35 saved on one day only and 10 wrote on two or
+  more days (mostly the first friends-and-family cohort). Fixes and
+  measurement for build 24:
+  - Song search no longer dead-ends when Apple Music access is denied: it
+    searches the iTunes catalog instead (no permission, same songs and ids,
+    previews still play). Before, it showed a full screen saying "Music
+    access is required" with only a Settings button.
+  - New events, never with anyone's words: `music_access_result`,
+    `capture_abandoned` (song/reflection/photos held, time open, the draft
+    choice), `moment_save_failed` (a coarse kind, `errorKind()` in
+    `lib/errors.ts`), `notification_opened` (type and source),
+    `onboarding_capture_skipped`, and `moment_created` for onboarding's two
+    saves, which never sent it. `song_searched` says which catalog answered.
+  - Measure: new signups who save in their first session, and how many
+    deny Apple Music.
+- **Not only Apple Music** (2026-12-08, build 24). Onboarding asks "What do
+  you listen on?" (Apple Music, Spotify, YouTube Music, Amazon Music, Tidal,
+  Something else; `app/onboarding/listen.tsx`, after the promise). Kept on the
+  phone per account (`lib/listeningServiceStore.ts`), changed in You → Music
+  service, which now lists all six. Only an Apple Music listener is asked for
+  Music access (in onboarding, with the reason on screen); everyone else
+  searches the open iTunes catalog with no prompt, hears previews unless they
+  already allowed Music, and gets "Open in <service>" on a moment (a search
+  link, or the song itself for Apple Music and Spotify ids; checked by hand
+  2026-12-08). Spotify sign-in is off everywhere (`SPOTIFY_SIGN_IN`): Spotify's
+  Personal tier serves five allowlisted accounts and needs the owner to have
+  Premium (lapsed 2026-12-08); Business needs a registered company
+  (deferred). No one on production was connected to Spotify. Spotify
+  fixes: search asks for 10 results (Spotify's new cap; 20 failed every
+  search), and Premium reads as unknown now that `/me` has no `product`.
+  Events: `listening_service_chosen` (+ person property
+  `listening_service`), `song_opened_in`.
+- **Screen recordings** (build 24, native: `@posthog/react-native-plugin`
+  3.0, posthog-react-native 4.90). All text and every image masked, system
+  pickers masked, no console or network logs. They start only once
+  recording is on in the PostHog project. Privacy policy updated; the App
+  Store privacy label needs "Product Interaction" checked for it.
+  **OTA to build 24 (2026-12-09):** recordings are opt-in (Settings →
+  Privacy → "Share screen recordings", off by default, per account on the
+  device; `components/ReplayController.tsx`, `lib/replayConsent.ts`) and
+  pause behind the app lock; maps and Photos videos are wrapped in
+  `PostHogMaskView`; screen events name the route pattern, never the path
+  or its params (`lib/screenEvent.ts`); the native SDK no longer sends the
+  push token or its own notification taps. Playback, search, now-playing,
+  Spotify links and Your day never ask for Apple Music access before the
+  account's music service is read, and only Apple Music listeners (or
+  accounts that never answered) are asked.
+- **Next, in order:** build 24 from `native/1.5` and submit it with the new
+  screenshots (Josh pulled 23 to swap them).
+
+## Where things stood (2026-11-26)
+
+- **Store:** 1.4.1 (build 16) live since 2026-11-23, with OTAs from `main`
+  (by hand, `scripts/publish-ota.sh`). The min-build gate is 16 on
+  production and staging (2026-11-23), and DB-2
+  (`20261124000000_db2_owner_only`) is live on both.
+- **1.5:** 1.5.0 build 20 is on TestFlight (2026-11-24, a Mac build from
+  `native/1.5`, runtime `c6d38937…`). Build 18 was rejected (ITMS-90626:
+  "Apple" in App Intent text); build 19 was a 1.4.1 build by mistake. The
+  server side is live on production and staging: migrations
+  `20261124120000_voice_entries`, `20261125000000_capture_keys`,
+  `20261126000000_capture_source_your_day`; edge functions `capture-key`
+  and `quick-capture`; delete-account v14 clears `moment-voice`.
+- **Needs a check on a phone (build 20):** the Memory widget (small,
+  medium, Lock Screen; light, dark, tinted), Siri "Save this song"
+  (unlocked and locked), voice recording and the voice in the film, and
+  Your day.
+- **Next, in order:** Josh's pass on build 20 → the audit fixes → build 21
+  (tinted widget artwork, Siri replies, Your day picker robustness, widget
+  artwork at 512 px, podspec cleanup) → the App Store privacy label adds
+  Audio Data → submission. EAS cloud builds return 2026-12-01.
+
+## Where things stood (2026-11-20)
 
 - **Email sign-up lands signed in (2026-12-16):** prod auto-confirms emails,
   but sign-up signed new users back out and told them to wait for a
@@ -1032,7 +1221,9 @@ clutter, navigation.
   covers get none on paper: each cover is measured from a 16×16 copy
   (`lib/artColor.ts`, jpeg-js, no native code). New DESIGN.md rule ("The
   Cover Light Rule"). Shipped 2026-12-01: PR 146, OTA to 1.4.1 build 16
-  (update 01a22fce), merged into `native/1.5` for build 21.
+  (update 01a22fce), merged into `native/1.5` for build 21. Build 21 brings it to the medium Memory
+  widget (full color only, from the artwork already in the App Group;
+  `targets/widget/CoverLight.swift`).
 - [x] **More life, from the 2026-12 design audit** (Josh picked the top
   three and the bugs, 2026-12-01; JS only):
   - The arrival: a saved moment slides into the Journal lit (the playing
@@ -1104,7 +1295,8 @@ clutter, navigation.
   links to iOS Settings. Tapping opens Capture with what's playing filled
   in. Settings are per device. `lib/dailyCheckIn.ts` (tested),
   `components/DailyCheckInRow.tsx`, `components/DailyCheckInOffer.tsx`.
-- [ ] Daily check-in, next: voice entry with on-device transcription; later
+- [ ] Daily check-in, next: a voice entry (a recording, in 1.5; no
+  transcription, `docs/PLAN-1.5.md` decision 7); later
   a real AI phone call as a paid feature, opening with a song you saved
   ("You saved Space Song a year ago today. What's different now?").
 - [x] **Photos ↔ music, the past half** (1.4, built 2026-11-17; the plan
@@ -1223,10 +1415,11 @@ clutter, navigation.
   a prototype screen on Josh's real library to check `dateAdded` quality.
   Native (rides 1.4).
 - [ ] **Log what's playing without opening the app** *(in 1.5, as "Remember
-  this song" with a capture key: docs/PLAN-1.5.md)* (App Intent that saves
-  the now-playing song straight to the journal, with a "write later" nudge).
-  Needs an app group + the auth token in a shared keychain; the widget above
-  opens the app instead.
+  this song" with a capture key: docs/PLAN-1.5.md; built 2026-11-25, server
+  side live, in build 20)* (App Intent that saves the now-playing song straight to the
+  journal; no "write later" nudge, by decision). A per-device capture key in
+  the keychain instead of the session; the widget above opens the app
+  instead.
 - [x] **Face ID lock** (in 1.4, see "Next native build"; journaling-app standard; makes private writing feel
   safe).
 - [x] **Export** your journal (PDF, in 1.4: see "Next native build"): trust that the words are
@@ -1450,6 +1643,13 @@ More social (friend feeds, following), new Spotify work beyond search and
 links (extended API access needs ~250k MAU), the Music Memory Engine
 questionnaire/ML, NFC products, Android.
 
+The engine's song data was researched on 2026-12-15 (weekly Billboard history,
+MusicBrainz/ListenBrainz, Discogs styles, iTunes previews), along with what to
+build with it. The era-station prototype was dropped as a product shape; a
+first-moment song deck is the strongest use. See "Where the data comes from"
+and "What to build with it" in `docs/MUSIC-MEMORY-ENGINE.md`. Nothing is
+decided yet.
+
 ## Tech and backend
 
 - [x] **Landing page rebuilt** (2026-10-19): "One song's life": a night
@@ -1619,6 +1819,12 @@ questionnaire/ML, NFC products, Android.
   `lib/sentryTags.ts`), so Mac preview and E2E hangs stop showing up as issues.
   PR #131. Live in production over the air 2026-11-23 (update group
   `b4489676`, sourcemaps uploaded).
+- [x] **Readable JS stacks from Mac builds (2026-11-30, JS only, fix21/sentry21).**
+  Build 16's "source maps weren't applied" warning was not a missing upload:
+  builds 16 and 20 both uploaded their map (matched by debug id) and dSYMs at
+  build time. The unmapped frames were Hermes's own Promise/async code, which
+  the SDK renames to main.jsbundle on Expo iOS; `lib/sentryFrames.ts` marks
+  them native first. Nothing extra for build 21 (docs/DEPLOY.md, Local builds).
 - Known limit: after 60 days without a commit GitHub disables the scheduled
   workflows (including the staging keepalive), and staging pauses. On
   return: re-enable in the Actions tab and restore staging.

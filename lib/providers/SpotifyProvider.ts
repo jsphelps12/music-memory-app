@@ -14,7 +14,7 @@ import {
 } from "./spotifyErrors";
 
 export type SpotifyConnectResult =
-  | { ok: true; premium: boolean }
+  | { ok: true; premium?: boolean }
   | { ok: false; reason: SpotifyFailure };
 
 // The App Remote SDK can wait indefinitely (Spotify app missing, stuck
@@ -42,8 +42,8 @@ const SCOPES = [
   "streaming",
   "user-read-playback-state",
   "user-read-currently-playing",
-  // For /me's `product` field: tells us up front whether full playback can
-  // work (Premium) or the user will get previews only.
+  // For /me's `product` field (Premium or not). Spotify stopped returning it
+  // in February 2026; kept in case it comes back for approved apps.
   "user-read-private",
 ];
 
@@ -162,7 +162,12 @@ export class SpotifyProvider implements MusicProvider {
       return { ok: false, reason };
     }
     const me = await res.json().catch(() => ({}));
-    return { ok: true, premium: me?.product === "premium" };
+    // Spotify dropped `product` from /me in February 2026, so Premium is
+    // usually unknown now: undefined, not false, or every account would be
+    // told it gets previews only. Playback still falls back to the preview
+    // when App Remote can't play (no Premium, no Spotify app).
+    const product: unknown = me?.product;
+    return { ok: true, premium: typeof product === "string" ? product === "premium" : undefined };
   }
 
   private async _exchangeCode(code: string, verifier: string): Promise<void> {
@@ -251,7 +256,10 @@ export class SpotifyProvider implements MusicProvider {
     let res: Response;
     try {
       res = await fetch(
-        `${API}/search?q=${encodeURIComponent(query)}&type=track&limit=20`,
+        // 10 is the most Spotify returns since its February 2026 Web API
+        // change; a larger limit is rejected (400), which read as a failed
+        // search and fell back to iTunes every time.
+        `${API}/search?q=${encodeURIComponent(query)}&type=track&limit=10`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
     } catch (e) {

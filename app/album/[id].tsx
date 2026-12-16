@@ -10,6 +10,7 @@ import {
   Dimensions,
   Alert,
   AccessibilityInfo,
+  Pressable,
 } from "react-native";
 import * as Haptics from "expo-haptics";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -63,18 +64,7 @@ import {
 import { Album, Moment, MomentCardData } from "@/types";
 import { pluralMoments } from "@/lib/utils";
 import { consumeListNotice } from "@/lib/timelineRefresh";
-
-function groupByMonth(moments: Moment[]): { title: string; data: Moment[] }[] {
-  const grouped: Record<string, Moment[]> = {};
-  for (const m of moments) {
-    const key = m.momentDate
-      ? new Date(m.momentDate + "T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" })
-      : "No date";
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(m);
-  }
-  return Object.entries(grouped).map(([title, data]) => ({ title, data }));
-}
+import { groupMomentsByMonth } from "@/lib/monthGroups";
 
 const STALE_TIME = ALBUM_DETAIL_STALE;
 
@@ -143,7 +133,7 @@ export default function AlbumDetailScreen() {
   // Only a pull shows the spinner (hooks/usePullToRefresh).
   const pull = usePullToRefresh(refetch);
 
-  const sections = useMemo(() => groupByMonth(moments), [moments]);
+  const sections = useMemo(() => groupMomentsByMonth(moments), [moments]);
   // Opening a moment hands over the album in the order it's shown, so left
   // and right on the moment flip through it. Read at tap time, so a ref
   // (synced after each commit) rather than a dependency that would re-render
@@ -353,7 +343,7 @@ export default function AlbumDetailScreen() {
       pointerEvents="box-none"
     >
       <IconButton
-        variant="filled"
+        variant="glass"
         name="chevron-back"
         accessibilityLabel="Back"
         onPress={() => router.back()}
@@ -361,7 +351,7 @@ export default function AlbumDetailScreen() {
       {collection ? (
         <View style={styles.floatingRight}>
           <IconButton
-            variant="filled"
+            variant="glass"
             name={collection.role === "owner" ? "settings-outline" : "ellipsis-horizontal"}
             accessibilityLabel={collection.role === "owner" ? "Album settings" : "Album options"}
             onPress={() => setShareSheetVisible(true)}
@@ -423,13 +413,28 @@ export default function AlbumDetailScreen() {
 
       {/* Square artwork, lifted (the shadow sits on a wrapper so the
           mosaic's clipping doesn't cut it off) */}
-      <View style={styles.artLift}>
-        <AlbumMosaic
-          coverPhotoPath={collection?.coverPhotoUrl}
-          artworks={artworks}
-          style={styles.art}
-        />
-      </View>
+      {/* An empty album's cover is the
+          place the first song goes. */}
+      {artworks.length === 0 && !collection?.coverPhotoUrl && collection && canAdd ? (
+        <Pressable
+          style={({ pressed }) => [styles.art, styles.emptyCover, pressed && { opacity: 0.7 }]}
+          onPress={() => router.push({ pathname: "/create", params: { collectionId: id! } })}
+          accessibilityRole="button"
+          accessibilityLabel="Add the first song to this album"
+          testID="album-add-first"
+        >
+          <Icon name="add" size={30} color={theme.colors.textSecondary} />
+          <Text style={styles.emptyCoverText}>Add the first song</Text>
+        </Pressable>
+      ) : (
+        <View style={styles.artLift}>
+          <AlbumMosaic
+            coverPhotoPath={collection?.coverPhotoUrl}
+            artworks={artworks}
+            style={styles.art}
+          />
+        </View>
+      )}
 
       <Text style={styles.collectionTitle} accessibilityRole="header" numberOfLines={3}>
         {collection?.name ?? "Album"}
@@ -451,11 +456,7 @@ export default function AlbumDetailScreen() {
         )}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
-          <EmptyState
-            icon="albums-outline"
-            title="Nothing in this album yet"
-            subtitle={isShared ? "Tap + to add the first moment — members can contribute too." : "Tap + to add your first moment to this album."}
-          />
+          isShared ? <EmptyState title="Nothing here yet" subtitle="Everyone in the album can add songs." /> : undefined
         }
         contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + CAPTURE_CLEARANCE }]}
         stickySectionHeadersEnabled={false}
@@ -605,6 +606,18 @@ function createStyles(theme: Theme) {
       width: ART_SIZE,
       height: ART_SIZE,
       borderRadius: theme.radii.md,
+    },
+    emptyCover: {
+      alignItems: "center",
+      justifyContent: "center",
+      gap: theme.spacing.sm,
+      borderWidth: 1.5,
+      borderStyle: "dashed",
+      borderColor: theme.colors.textTertiary,
+    },
+    emptyCoverText: {
+      ...theme.typography.bodyStrong,
+      color: theme.colors.textSecondary,
     },
     collectionTitle: {
       ...theme.typography.headline,

@@ -6,6 +6,7 @@ import {
   View,
   Text,
   SectionList,
+  type SectionListRenderItemInfo,
   TouchableOpacity,
   RefreshControl,
   StyleSheet,
@@ -82,7 +83,6 @@ import {
 } from "@/lib/momentSelection";
 import { invalidateMomentCaches } from "@/lib/cacheInvalidation";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { SectionLabel } from "@/components/SectionLabel";
 import { Icon } from "@/components/Icon";
 import { CalendarView, type CalendarMoment } from "@/components/CalendarView";
 import { EmptyState } from "@/components/EmptyState";
@@ -97,8 +97,10 @@ import { MenuButton } from "@/modules/context-menu";
 import { DailyCheckInOffer } from "@/components/DailyCheckInOffer";
 import { LastWeekRow } from "@/components/LastWeekRow";
 import { useLastWeek } from "@/hooks/useLastWeek";
+import { useMemoryWidget } from "@/hooks/useMemoryWidget";
 import { lastWeekRowState } from "@/lib/lastWeek";
 import { useOutbox } from "@/hooks/useOutbox";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
 import { OutboxCard } from "@/components/OutboxCard";
 import { removeOutboxItem, retryOutboxItem, type OutboxItem } from "@/lib/outbox";
 import { subscribeOutboxSaved } from "@/lib/outboxSaved";
@@ -155,6 +157,8 @@ function scrollToMoment(list: SectionList, sectionIndex: number, itemIndex: numb
 export default function TimelineScreen() {
   const router = useRouter();
   const { user, profile } = useAuth();
+  // The Home Screen widget's week of moments, from the whole library.
+  useMemoryWidget();
   // One Journal offer at a time: the check-in offer waits while Last week's
   // access ask is up (or still loading). Shares LastWeekRow's query.
   const { data: lastWeek, isPending: lastWeekPending } = useLastWeek({ passive: true });
@@ -178,7 +182,6 @@ export default function TimelineScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [moments, setMoments] = useState<Moment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState("");
@@ -382,7 +385,7 @@ export default function TimelineScreen() {
     { key: "calendar", label: "Calendar", icon: "calendar-outline", onPress: () => chooseView("calendar") },
     { key: "map", label: "Map", icon: "map-outline", onPress: () => chooseView("map") },
   ];
-  const viewIcon = viewMode === "list" ? "list-outline" : "calendar-outline";
+  const viewIcon = viewMode === "list" ? "reorder-two-outline" : "calendar-outline";
   const [viewMenuAnchor, setViewMenuAnchor] = useState<MenuAnchor | null>(null);
   const viewButtonRef = useRef<ViewInstance>(null);
   // The JS fallback, anchored under the button.
@@ -723,11 +726,12 @@ export default function TimelineScreen() {
 
   // The calendar is refreshed by applyList once the new list lands: fetching
   // it alongside used the snapshot from before the refresh.
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await Promise.all([fetchMoments(false), refetchUnviewed()]);
-    setRefreshing(false);
-  }, [fetchMoments, refetchUnviewed]);
+  // Only a pull shows the spinner (hooks/usePullToRefresh).
+  const refreshAll = useCallback(
+    () => Promise.all([fetchMoments(false), refetchUnviewed()]),
+    [fetchMoments, refetchUnviewed]
+  );
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refreshAll);
 
   const allMoods = useMemo(
     () => [...MOODS, ...(profile?.customMoods ?? [])],
@@ -848,8 +852,9 @@ export default function TimelineScreen() {
     exitSelect();
   }, [bulkDeleting, selected, player, posthog, queryClient, userId, removeFromList, exitSelect]);
 
-  const renderMoment = useCallback(({ item }: { item: Moment }) => (
+  const renderMoment = useCallback(({ item, index, section }: SectionListRenderItemInfo<Moment>) => (
     <MomentCard
+      railShowsDay={index === 0 || section.data[index - 1]?.momentDate !== item.momentDate}
       item={item}
       allMoods={allMoods}
       onDeleted={handleCardDeleted}
@@ -860,6 +865,7 @@ export default function TimelineScreen() {
       onToggleSelect={toggleSelect}
       onOpen={handleOpenMoment}
       arriving={item.id === arrivingId}
+      dateRail
     />
   ), [allMoods, handleCardDeleted, userId, handleMenuAction, selecting, selected, toggleSelect, handleOpenMoment, arrivingId]);
 
@@ -1003,10 +1009,18 @@ export default function TimelineScreen() {
                     extraData={selected}
                     keyExtractor={(item) => item.id}
                     renderItem={renderMoment}
-                    renderSectionHeader={({ section: { title } }) => (
-                      // "November 2026", in Label and its own case (DESIGN.md).
-                      <SectionLabel style={styles.sectionHeader}>{title}</SectionLabel>
-                    )}
+                    renderSectionHeader={({ section: { title } }) => {
+                      // The month as a chapter, in serif;
+                      // the year only when it isn't this one.
+                      const [month, year] = title.split(" ");
+                      const thisYear = year === String(new Date().getFullYear());
+                      return (
+                        <Text style={styles.monthHeader}>
+                          {month}
+                          {thisYear ? null : <Text style={styles.monthYear}>{"  "}{year}</Text>}
+                        </Text>
+                      );
+                    }}
                     ListHeaderComponent={listHeader}
                     onEndReached={handleLoadMore}
                     removeClippedSubviews
@@ -1147,6 +1161,20 @@ function createStyles(theme: Theme) {
       paddingTop: theme.spacing["2xl"],
       paddingBottom: theme.spacing.xs,
     },
+    monthHeader: {
+      fontFamily: theme.fonts.display,
+      fontSize: 28,
+      lineHeight: 34,
+      color: theme.colors.text,
+      paddingTop: theme.spacing["2xl"],
+      paddingBottom: theme.spacing.xs,
+      backgroundColor: theme.colors.background,
+    },
+    monthYear: {
+      fontFamily: theme.fonts.body,
+      fontSize: theme.fontSize.lg,
+      color: theme.colors.textTertiary,
+    },
     emptyScroll: {
       flexGrow: 1,
       paddingBottom: 110,
@@ -1206,3 +1234,4 @@ function createStyles(theme: Theme) {
     },
   });
 }
+

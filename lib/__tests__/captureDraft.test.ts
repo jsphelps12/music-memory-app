@@ -27,6 +27,17 @@ const files = vi.hoisted(() => ({
   deleteDraftFiles: vi.fn(),
 }));
 vi.mock("../captureDraftFiles", () => files);
+// Voice takes: already in the app's documents, so a draft just stores the
+// path relative to them, as storedDraftVoice does.
+const voiceFiles = vi.hoisted(() => ({
+  storedDraftVoice: vi.fn((v: { uri: string; durationMs: number }) => ({
+    ...v,
+    uri: v.uri.replace("file:///Documents/", "doc:"),
+  })),
+  pruneVoiceFiles: vi.fn(),
+  deleteVoiceFiles: vi.fn(),
+}));
+vi.mock("../voiceFiles", () => voiceFiles);
 
 const {
   isWorthKeeping,
@@ -61,7 +72,6 @@ type CaptureDraft = import("../captureDraft").CaptureDraft;
 const USER = "user-1";
 const NOW = 1_700_000_000_000;
 const KEY = `captureDrafts:${USER}`;
-const LEGACY_KEY = `captureDraft:${USER}`;
 
 const song: Song = {
   id: "s1",
@@ -89,6 +99,9 @@ beforeEach(() => {
   files.keepDraftPhotos.mockClear();
   files.pruneDraftFiles.mockClear();
   files.deleteDraftFiles.mockClear();
+  voiceFiles.storedDraftVoice.mockClear();
+  voiceFiles.pruneVoiceFiles.mockClear();
+  voiceFiles.deleteVoiceFiles.mockClear();
 });
 
 describe("isWorthKeeping", () => {
@@ -170,7 +183,7 @@ describe("what a draft keeps", () => {
   it("reads back through storage, and drafts from before load as they were", () => {
     const old = { id: "old", reflection: "from 1.4.0", song: null, savedAt: NOW };
     const [kept] = withDraft([], "mine", details, NOW);
-    const list = parseStoredDrafts(JSON.stringify([kept, old]), null);
+    const list = parseStoredDrafts(JSON.stringify([kept, old]));
     expect(list[0]).toEqual(kept);
     expect(list[1]).toEqual(old);
   });
@@ -191,7 +204,7 @@ describe("what a draft keeps", () => {
         album: { id: "al1" },
       },
     ]);
-    expect(parseStoredDrafts(raw, null)).toEqual([
+    expect(parseStoredDrafts(raw)).toEqual([
       {
         id: "a",
         reflection: "words",
@@ -370,16 +383,9 @@ describe("closing capture with Discard", () => {
 });
 
 describe("parseStoredDrafts", () => {
-  it("folds in the single draft older builds kept", () => {
-    const legacy = JSON.stringify({ reflection: "from before ids", song, savedAt: NOW });
-    const list = parseStoredDrafts(JSON.stringify([draft("a", "one")]), legacy);
-    expect(list.map((d) => d.id).sort()).toEqual(["a", "legacy"]);
-    expect(list.find((d) => d.id === "legacy")?.reflection).toBe("from before ids");
-  });
-
   it("survives junk", () => {
-    expect(parseStoredDrafts("not json", "{")).toEqual([]);
-    expect(parseStoredDrafts(JSON.stringify([{ nope: 1 }, draft("a", "one")]), null).map((d) => d.id)).toEqual(["a"]);
+    expect(parseStoredDrafts("not json")).toEqual([]);
+    expect(parseStoredDrafts(JSON.stringify([{ nope: 1 }, draft("a", "one")])).map((d) => d.id)).toEqual(["a"]);
   });
 });
 
@@ -502,24 +508,13 @@ describe("storage: a saved moment's draft stays gone", () => {
   });
 });
 
-describe("storage: old single draft", () => {
-  it("is picked up, and moved into the list on the next write", async () => {
-    storage.seed(LEGACY_KEY, JSON.stringify({ reflection: "from 1.4 beta", song: null, savedAt: Date.now() }));
-    expect((await listCaptureDrafts(USER)).map((d) => d.id)).toEqual(["legacy"]);
-    const picked = await loadDraftToPickUp(USER, { prefilled: false, typed: () => "", draftId: "legacy" });
-    expect(picked).toMatchObject({ id: "legacy", reflection: "from 1.4 beta" });
-    await saveCaptureDraft(USER, "other", { reflection: "new", song: null });
-    expect(storage.map.has(LEGACY_KEY)).toBe(false);
-    expect(stored().map((d) => d.id).sort()).toEqual(["legacy", "other"]);
-    releaseDraft("legacy");
-  });
-
-  it("sign-out clears both", async () => {
-    storage.seed(LEGACY_KEY, JSON.stringify({ reflection: "x", song: null, savedAt: Date.now() }));
+describe("storage: sign-out", () => {
+  it("clears the drafts and their files", async () => {
     storage.seed(KEY, JSON.stringify([draft("a", "one", Date.now())]));
     await clearCaptureDraft(USER);
     expect(storage.map.size).toBe(0);
     expect(files.deleteDraftFiles).toHaveBeenCalledWith(USER);
+    expect(voiceFiles.deleteVoiceFiles).toHaveBeenCalledWith(USER);
   });
 });
 
@@ -593,14 +588,69 @@ describe("the part of the song in a draft", () => {
   it("keeps the part with its song and reads it back", () => {
     const [kept] = withDraft([], "p", { reflection: "words", song, partMs: 161_000 }, NOW);
     expect(kept.partMs).toBe(161_000);
-    const [read] = parseStoredDrafts(JSON.stringify([kept]), null);
+    const [read] = parseStoredDrafts(JSON.stringify([kept]));
     expect(read.partMs).toBe(161_000);
   });
 
   it("drops a part with no song, and a malformed one", () => {
     const [kept] = withDraft([], "p", { reflection: "words", song: null, partMs: 161_000 }, NOW);
     expect(kept.partMs).toBeUndefined();
-    const [read] = parseStoredDrafts(JSON.stringify([{ ...kept, partMs: "soon" }]), null);
+    const [read] = parseStoredDrafts(JSON.stringify([{ ...kept, partMs: "soon" }]));
     expect(read.partMs).toBeUndefined();
+  });
+});
+
+describe("a voice recording in a draft", () => {
+  const take = { uri: `file:///Documents/capture-voice/${USER}/voice-1.m4a`, durationMs: 42_000 };
+  const storedTake = { uri: `doc:capture-voice/${USER}/voice-1.m4a`, durationMs: 42_000 };
+  const lastVoicePrune = () => voiceFiles.pruneVoiceFiles.mock.calls.at(-1)?.[1] as Set<string>;
+
+  it("is worth keeping on its own, like a photo", () => {
+    expect(isWorthKeeping({ reflection: "", voice: take })).toBe(true);
+    expect(isWorthKeeping({ reflection: "", voice: null })).toBe(false);
+  });
+
+  it("keeps the take and reads it back", () => {
+    const [kept] = withDraft([], "v", { reflection: "", song: null, voice: take }, NOW);
+    expect(kept.voice).toEqual(take);
+    const [read] = parseStoredDrafts(JSON.stringify([kept]));
+    expect(read.voice).toEqual(take);
+  });
+
+  it("leaves off a malformed one rather than losing the draft", () => {
+    const [kept] = withDraft([], "v", { reflection: "words", song: null }, NOW);
+    expect(kept.voice).toBeUndefined();
+    const [read] = parseStoredDrafts(JSON.stringify([{ ...kept, voice: { uri: 3, durationMs: "long" } }]));
+    expect(read.reflection).toBe("words");
+    expect(read.voice).toBeUndefined();
+  });
+
+  it("is called by its recording in the drafts list when there's nothing else", () => {
+    const voiceOnly = { ...draft("v", ""), song, voice: take };
+    expect(draftTitle(voiceOnly)).toBe("Voice recording");
+    expect(draftMeta(voiceOnly, NOW)).not.toContain("Voice 0:42");
+    const withWords = { ...draft("w", "Dad's truck"), voice: take };
+    expect(draftMeta(withWords, NOW)).toContain("Voice 0:42");
+  });
+
+  it("stores the take relative to the app's folders, and the cleanup keeps it", async () => {
+    await saveCaptureDraft(USER, "mine", { reflection: "", song: null, voice: take });
+    expect(voiceFiles.storedDraftVoice).toHaveBeenCalledWith(take);
+    expect(stored()[0].voice).toEqual(storedTake);
+    expect(lastVoicePrune()).toEqual(new Set(["voice-1.m4a"]));
+  });
+
+  it("saving the moment, or Discard, lets the cleanup take it", async () => {
+    await saveCaptureDraft(USER, "mine", { reflection: "", song: null, voice: take });
+    await discardCaptureDraft(USER, "mine");
+    expect(storage.map.has(KEY)).toBe(false);
+    expect(lastVoicePrune().size).toBe(0);
+  });
+
+  it("Continue a draft brings the take back", async () => {
+    await saveCaptureDraft(USER, "mine", { reflection: "", song, voice: take });
+    const picked = await loadDraftToPickUp(USER, { prefilled: false, typed: () => "", draftId: "mine" });
+    expect(picked?.voice).toEqual(storedTake);
+    releaseDraft("mine");
   });
 });

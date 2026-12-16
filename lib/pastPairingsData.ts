@@ -26,6 +26,8 @@ import {
   type ScoredPairing,
 } from "@/lib/pastPairings";
 import { libraryAccessStatus, photoStats } from "@/modules/now-playing";
+import { photosAccess } from "@/lib/permissions";
+import { isRecord, isString, isStringArray, orNull, readJson, writeJson, type Check } from "@/lib/jsonStore";
 import { analysesFor, bestFirst } from "@/lib/photoAnalysisStore";
 import { lookAtWeek, lookBonus, sampleEvenly, type EventKind, type WeekLook } from "@/lib/photoInterest";
 import type { QuestionFacts } from "@/lib/nudgeQuestion";
@@ -66,7 +68,7 @@ const EMPTY: PastPairings = { pairings: [], catalog: {}, saved: {} };
 
 async function photosAllowed(): Promise<boolean> {
   try {
-    return (await MediaLibrary.getPermissionsAsync()).status === "granted";
+    return (await photosAccess()) === "granted";
   } catch {
     return false;
   }
@@ -145,15 +147,19 @@ function dayBounds(day: string): { from: number; to: number } {
   return { from: new Date(y, m - 1, d).getTime(), to: new Date(y, m - 1, d + 1).getTime() };
 }
 
-async function readJson<T>(key: string, fallback: T): Promise<T> {
+/** A stored From before record, once the old device-wide keys are gone. */
+async function readStored<T>(key: string, fallback: T, isValid: Check<T>): Promise<T> {
   await dropDeviceWideKeys();
-  try {
-    const raw = await AsyncStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
+  return readJson(key, fallback, isValid);
 }
+
+/** This week's picks, kept so the Journal shows the same ones all week. */
+interface CachedPicks {
+  weekKey: string;
+  picks: PastPairing[];
+}
+
+const isCachedPicks = (v: unknown): v is CachedPicks => isRecord(v) && isString(v.weekKey) && Array.isArray(v.picks);
 
 let legacyDropped: Promise<void> | null = null;
 
@@ -264,15 +270,15 @@ async function placeName([latitude, longitude]: Coord): Promise<string | null> {
 export async function loadFromBefore(userId: string, now = Date.now()): Promise<PastPairings> {
   const week = currentWeek(now);
   const keys = fromBeforeKeys(userId);
-  const dismissed = new Set(await readJson<string[]>(keys.dismissed, []));
-  const cached = await readJson<{ weekKey: string; picks: PastPairing[] } | null>(keys.picks, null);
+  const dismissed = new Set(await readStored(keys.dismissed, [], isStringArray));
+  const cached = await readStored<CachedPicks | null>(keys.picks, null, orNull(isCachedPicks));
   if (cached && cached.weekKey === week.key) {
     return finish(userId, cached.picks.filter((p) => !dismissed.has(p.song.key)));
   }
 
   if (libraryAccessStatus() !== "authorized" || !(await photosAllowed())) return EMPTY;
   const library = await getLibrary();
-  const shown = await readJson<string[]>(keys.shown, []);
+  const shown = await readStored(keys.shown, [], isStringArray);
   const pool = fromBeforeCandidates(library, now, new Set([...shown, ...dismissed]), FROM_BEFORE_CANDIDATES * 2);
   const storeIds = pool.map((s) => s.storeId).filter((id): id is string => !!id);
   // Without knowing what's saved, a pick could be a song already made into a
@@ -295,11 +301,8 @@ export async function loadFromBefore(userId: string, now = Date.now()): Promise<
   );
 
   if (savedKnown) {
-    try {
-      await AsyncStorage.setItem(keys.picks, JSON.stringify({ weekKey: week.key, picks }));
-      const nextShown = [...shown, ...picks.map((p) => p.song.key)].slice(-SHOWN_MAX);
-      await AsyncStorage.setItem(keys.shown, JSON.stringify(nextShown));
-    } catch {}
+    await writeJson(keys.picks, { weekKey: week.key, picks } satisfies CachedPicks);
+    await writeJson(keys.shown, [...shown, ...picks.map((p) => p.song.key)].slice(-SHOWN_MAX));
   }
   return finish(userId, picks);
 }
@@ -309,11 +312,9 @@ export async function loadFromBefore(userId: string, now = Date.now()): Promise<
 /** "Not this one": never pick this song again (for this account). */
 export async function dismissPairing(userId: string, key: string): Promise<void> {
   const k = fromBeforeKeys(userId).dismissed;
-  const dismissed = await readJson<string[]>(k, []);
+  const dismissed = await readStored(k, [], isStringArray);
   if (!dismissed.includes(key)) dismissed.push(key);
-  try {
-    await AsyncStorage.setItem(k, JSON.stringify(dismissed.slice(-DISMISSED_MAX)));
-  } catch {}
+  await writeJson(k, dismissed.slice(-DISMISSED_MAX));
 }
 
 /** Years with songs old enough for From before, newest first. */
@@ -339,7 +340,7 @@ export async function browseFromBefore(
   const library = (await getLibrary()).filter(
     (t) => year === null || new Date(t.dateAdded).getFullYear() === year
   );
-  const dismissed = new Set(await readJson<string[]>(fromBeforeKeys(userId).dismissed, []));
+  const dismissed = new Set(await readStored(fromBeforeKeys(userId).dismissed, [], isStringArray));
   const pool = fromBeforeCandidates(library, now, dismissed, 160);
   const storeIds = pool.map((s) => s.storeId).filter((id): id is string => !!id);
   const saved = await savedByStoreId(userId, storeIds).catch(() => ({}) as Record<string, string>);

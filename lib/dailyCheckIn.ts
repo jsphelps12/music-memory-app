@@ -15,6 +15,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import { supabase } from "@/lib/supabase";
+import { notificationAccess, requestNotificationAccess } from "@/lib/permissions";
+import { formatDate } from "@/lib/formatDate";
+import { dateToStr } from "@/lib/dateUtils";
 
 export interface CheckInSettings {
   enabled: boolean;
@@ -40,10 +43,7 @@ export const CHECK_IN_BODY = "Save it before the day's gone.";
 
 /** YYYY-MM-DD in local time. */
 export function localDayKey(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return dateToStr(d);
 }
 
 /**
@@ -70,10 +70,7 @@ export function planCheckIns(
 
 /** "9:00 PM". */
 export function formatCheckInTime(hour: number, minute: number): string {
-  return new Date(2000, 0, 1, hour, minute).toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return formatDate(new Date(2000, 0, 1, hour, minute), { hour: "numeric", minute: "2-digit" });
 }
 
 /** Valid weekdays, deduplicated and sorted; every day for anything unusable. */
@@ -200,6 +197,18 @@ export function clearCheckInData(userId: string): Promise<void> {
   });
 }
 
+/**
+ * The session ended without a sign-out (a token that expired, say): no
+ * reminder for a phone nobody is signed in to, but the settings stay, and
+ * signing back in plans them again (refreshCheckIns from app/_layout.tsx).
+ */
+export function cancelCheckIns(): Promise<void> {
+  return serial(async () => {
+    lastPlan = null;
+    await cancelAllCheckIns();
+  });
+}
+
 // ── Scheduling ──────────────────────────────────────────────────────────
 
 async function cancelAllCheckIns(): Promise<void> {
@@ -247,7 +256,7 @@ async function replan(userId: string, now: Date, force: boolean): Promise<void> 
   const settings = await readCheckInSettings(userId);
   let status = "undetermined";
   try {
-    status = (await Notifications.getPermissionsAsync()).status;
+    status = await notificationAccess();
   } catch {}
   const signature = checkInPlanSignature(userId, now, settings, status);
   if (!checkInRefreshDue(lastPlan, signature, now.getTime(), force)) return;
@@ -298,10 +307,8 @@ export function setCheckIn(
   return serial(async () => {
     let permission: "granted" | "denied" = "granted";
     if (next.enabled) {
-      const current = await Notifications.getPermissionsAsync();
-      if (current.status !== "granted") {
-        const asked = await Notifications.requestPermissionsAsync();
-        if (asked.status !== "granted") permission = "denied";
+      if ((await notificationAccess()) !== "granted" && (await requestNotificationAccess()) !== "granted") {
+        permission = "denied";
       }
     }
     const settings = permission === "granted" ? next : { ...next, enabled: false };

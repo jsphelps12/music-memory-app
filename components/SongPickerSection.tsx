@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePostHog } from "posthog-react-native";
-import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, Pressable, TouchableOpacity, ActivityIndicator, StyleSheet } from "react-native";
 import { AppImage } from "@/components/AppImage";
 import { SongArtLight } from "@/components/ArtLight";
-import { Button } from "@/components/Button";
 import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
 import { useRouter } from "expo-router";
 import { getNowPlaying, onNowPlayingChange } from "@/lib/now-playing";
 import { getProvider } from "@/lib/providers";
 import { identifyAudio, stopShazamListening } from "@/modules/shazam-kit";
-import { setAudioModeAsync } from "expo-audio";
+import { applyAppPlaybackMode } from "@/lib/audioMode";
+import { usePlayerActions } from "@/contexts/PlayerContext";
 import { onSongSelected } from "@/lib/songEvents";
 import { lookupItunesSong } from "@/lib/itunes";
 import { persistableArtworkUrl } from "@/lib/momentRow";
@@ -19,6 +19,8 @@ import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { Song } from "@/types";
 import { useTheme } from "@/hooks/useTheme";
 import { useAuth } from "@/contexts/AuthContext";
+import { useListeningService } from "@/hooks/useListeningService";
+import { asksForMusicAccess } from "@/lib/listeningService";
 import { Theme } from "@/constants/theme";
 
 interface SongPickerSectionProps {
@@ -47,6 +49,8 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
   const styles = useMemo(() => createStyles(theme), [theme]);
   const posthog = usePostHog();
   const { preferredProvider } = useAuth();
+  const { getCurrentSong, stop: stopPlayback } = usePlayerActions();
+  const listening = useListeningService();
 
   // The song we filled in from the system player, so the header can say
   // "Playing now" until the user picks something else.
@@ -99,8 +103,9 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
   }, [onChange]);
 
   useEffect(() => {
-    // MPMusicPlayerController only reflects Apple Music system player
-    if (song || !suggestNowPlaying || preferredProvider !== 'apple_music') return;
+    // MPMusicPlayerController only reflects Apple Music system player, and
+    // someone who listens elsewhere isn't asked for Music access (1.5).
+    if (song || !suggestNowPlaying || preferredProvider !== 'apple_music' || !listening.loaded || !asksForMusicAccess(listening.service)) return;
 
     let cancelled = false;
     const use = (nowPlaying: Song | null) => {
@@ -113,7 +118,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
       cancelled = true;
       subscription.remove();
     };
-  }, [song, suggestNowPlaying, preferredProvider, applyNowPlaying]);
+  }, [song, suggestNowPlaying, preferredProvider, applyNowPlaying, listening.loaded, listening.service]);
 
   const handleIdentify = async () => {
     if (isShazaming) {
@@ -125,6 +130,10 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setIsShazaming(true);
     setShazamError("");
+    // Listening takes the audio session for recording, which silences a
+    // song playing here while the player would still say it's playing.
+    // Stop it first so the two agree.
+    if (getCurrentSong()) await stopPlayback();
     try {
       const result = await identifyAudio();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -171,9 +180,8 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
       setIsShazaming(false);
       // Listening switches the shared audio session to record-only, and
       // binaries before the native fix don't switch it back, which leaves
-      // previews silent. Re-apply the app's playback mode (the same one
-      // PlayerContext sets at launch).
-      setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+      // previews silent. Re-apply the app's playback mode.
+      void applyAppPlaybackMode();
     }
   };
 
@@ -203,69 +211,76 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
           <SongArtLight uri={song?.artworkUrl} role="capture" surface={theme.colors.background} />
         </View>
       ) : null}
+      <View style={styles.headRow}>
+        <View style={styles.headMain}>
       {song ? (
-        <Pressable
-          style={({ pressed }) => [styles.songRow, pressed && styles.pressed]}
-          onPress={goToSongSearch}
-          accessibilityRole="button"
-          accessibilityLabel={`${song.title} by ${song.artistName}${isPlayingNow ? ", playing now" : ""}. Change song`}
-        >
-          {song.artworkUrl ? (
-            <AppImage source={{ uri: song.artworkUrl }} style={styles.artwork} />
-          ) : (
-            <ArtworkPlaceholder style={styles.artwork} />
-          )}
-          <View style={styles.songInfo}>
-            <Text style={styles.songTitle} numberOfLines={2}>{song.title}</Text>
-            {subtitle ? <Text style={styles.songArtist} numberOfLines={1}>{subtitle}</Text> : null}
-            {/* A quiet meta line, not an eyebrow: the dot is the view's one
-                terracotta signal. */}
-            {isPlayingNow ? (
-              <View style={styles.playingRow}>
-                <View style={styles.liveDot} />
-                <Text style={styles.playingText}>Playing now</Text>
+            <Pressable
+              testID="create-change-song"
+              style={({ pressed }) => [styles.songRow, pressed && styles.pressed]}
+              onPress={goToSongSearch}
+              accessibilityRole="button"
+              accessibilityLabel={`${song.title} by ${song.artistName}${isPlayingNow ? ", playing now" : ""}. Change song`}
+            >
+              {song.artworkUrl ? (
+                <AppImage source={{ uri: song.artworkUrl }} style={styles.artwork} />
+              ) : (
+                <ArtworkPlaceholder style={styles.artwork} />
+              )}
+              <View style={styles.songInfo}>
+                <Text style={styles.songTitle} numberOfLines={2}>{song.title}</Text>
+                {/* Listening shows in place of the subtitle, so nothing below moves. */}
+                {isShazaming ? (
+                  <Text style={styles.songArtist} numberOfLines={1}>Listening…</Text>
+                ) : subtitle ? (
+                  <Text style={styles.songArtist} numberOfLines={1}>{subtitle}</Text>
+                ) : null}
+                {/* A quiet meta line, not an eyebrow: the dot is the view's one
+                    terracotta signal. */}
+                {isPlayingNow ? (
+                  <View style={styles.playingRow}>
+                    <View style={styles.liveDot} />
+                    <Text style={styles.playingText}>Playing now</Text>
+                  </View>
+                ) : null}
               </View>
-            ) : null}
-          </View>
-        </Pressable>
-      ) : (
-        <Pressable
-          style={({ pressed }) => [styles.songRow, pressed && styles.pressed]}
-          onPress={goToSongSearch}
-          accessibilityRole="button"
-          accessibilityLabel="Choose a song"
-        >
-          <View style={[styles.artwork, styles.emptyArtwork]}>
-            <Icon name="musical-notes-outline" size={26} color={theme.colors.textTertiary} />
-          </View>
-          <View style={styles.songInfo}>
-            <Text style={styles.songTitle}>Choose a song</Text>
-            <Text style={styles.songArtist}>Search, or identify what&apos;s playing nearby</Text>
-          </View>
-        </Pressable>
-      )}
-
-      <View style={styles.actions}>
-        <Button
-          testID={song ? "create-change-song" : "create-select-song"}
-          label={song ? "Different song" : "Search"}
-          icon="search"
-          variant="secondary"
-          size="pill"
-          onPress={goToSongSearch}
-        />
-        <Button
-          label={isShazaming ? "Listening… tap to stop" : "Identify"}
-          icon={isShazaming ? undefined : "pulse"}
-          variant="secondary"
-          size="pill"
+            </Pressable>
+          ) : (
+            <Pressable
+              testID="create-select-song"
+              style={({ pressed }) => [styles.songRow, pressed && styles.pressed]}
+              onPress={goToSongSearch}
+              accessibilityRole="button"
+              accessibilityLabel="Choose a song"
+            >
+              <View style={[styles.artwork, styles.emptyArtwork]}>
+                <Icon name="musical-notes-outline" size={26} color={theme.colors.textTertiary} />
+              </View>
+              <View style={styles.songInfo}>
+                <Text style={styles.songTitle}>Choose a song</Text>
+                <Text style={styles.songArtist}>
+                  {isShazaming ? "Listening…" : "Search, or identify what's playing nearby"}
+                </Text>
+              </View>
+            </Pressable>
+          )}
+        </View>
+        {/* The song row changes the song;
+            Identify is one round button beside it. */}
+        <TouchableOpacity
+          testID="create-identify"
           onPress={handleIdentify}
+          style={styles.identify}
+          accessibilityRole="button"
           accessibilityLabel={isShazaming ? "Listening. Tap to stop" : "Identify the song playing nearby"}
-          trailing={
-            isShazaming ? <ActivityIndicator size="small" color={theme.colors.textSecondary} /> : undefined
-          }
-        />
+        >
+          {isShazaming ? (
+            <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+          ) : (
+            <Icon name="pulse" size={20} color={theme.colors.text} fixedSize />
+          )}
+        </TouchableOpacity>
       </View>
+
 
       {shazamError ? <Text style={styles.shazamError}>{shazamError}</Text> : null}
     </View>
@@ -328,11 +343,21 @@ function createStyles(theme: Theme) {
       ...theme.typography.meta,
       color: theme.colors.textSecondary,
     },
-    actions: {
+    headRow: {
       flexDirection: "row",
-      flexWrap: "wrap",
-      gap: theme.spacing.sm,
-      marginTop: theme.spacing.md,
+      alignItems: "center",
+      gap: theme.spacing.md,
+    },
+    headMain: {
+      flex: 1,
+    },
+    identify: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: theme.colors.fill,
+      alignItems: "center",
+      justifyContent: "center",
     },
     shazamError: {
       ...theme.typography.body,

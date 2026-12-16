@@ -19,6 +19,7 @@ import { AppImage } from "@/components/AppImage";
 import { PartialMoment } from "@/types";
 import { MOODS } from "@/constants/Moods";
 import { fonts, lightColors } from "@/constants/theme";
+import { dayMedium, parseDay } from "@/lib/formatDate";
 
 const SCREEN_WIDTH = Dimensions.get("window").width;
 export const CARD_WIDTH = SCREEN_WIDTH - 48;
@@ -48,11 +49,7 @@ export function ShareCard({ moment, photoUrl, variant = "post" }: Props) {
   const heroHeight = Math.round(cardHeight * (variant === "story" ? 0.64 : 0.56));
 
   const date = moment.momentDate
-    ? new Date(moment.momentDate + "T00:00:00").toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
+    ? dayMedium(parseDay(moment.momentDate))
     : null;
 
   const reflection =
