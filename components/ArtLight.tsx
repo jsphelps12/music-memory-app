@@ -12,31 +12,25 @@ const FADE_MS = 450;
 /**
  * The light a song's cover casts on what's around it (lib/artLight.ts has
  * the rules): the cover itself, small and heavily blurred, so the color only
- * ever comes from the artwork. By default it's strongest beside the cover (on
- * the left) and fades into the surface under it; "centered" (Journal rows,
- * owner's pick 2026-12-08) keeps the screen edge soft and puts the light
- * behind the cover and title. Changes of strength fade; at 0 it fades out
- * and unmounts. It sits behind its siblings and never takes touches.
+ * ever comes from the artwork. It's strongest beside the cover (on the left)
+ * and fades into the surface under it. Changes of strength fade; at 0 it
+ * fades out and unmounts. It sits behind its siblings and never takes
+ * touches. Inside a shape only (the mini player's capsule, capture's song
+ * block): never behind a row on the page (DESIGN.md).
  */
 export function ArtLight({
   uri,
   strength,
   surface,
   fadeEdges = true,
-  fadeMs = FADE_MS,
-  shape = "side",
 }: {
   uri: string;
   /** 0–1: how much of the cover's light shows (0 = none). */
   strength: number;
   /** The color it fades into (the page or card under it). */
   surface: string;
-  /** Fade the top and bottom too (a row on the page), or not (inside a card). */
+  /** Fade the top and bottom too (capture's song block), or not (inside a card). */
   fadeEdges?: boolean;
-  /** How long a change of strength takes (the arriving row settles slowly). */
-  fadeMs?: number;
-  /** "side": brightest at the left edge. "centered": brightest behind the cover and title. */
-  shape?: "side" | "centered";
 }) {
   const [mounted, setMounted] = useState(strength > 0);
   const opacity = useSharedValue(0);
@@ -48,11 +42,11 @@ export function ArtLight({
   useEffect(() => {
     if (!mounted) return;
     opacity.set(
-      withTiming(strength, { duration: fadeMs, easing: Easing.out(Easing.quad) }, (finished) => {
+      withTiming(strength, { duration: FADE_MS, easing: Easing.out(Easing.quad) }, (finished) => {
         if (finished && strength <= 0) runOnJS(setMounted)(false);
       })
     );
-  }, [mounted, strength, fadeMs, opacity]);
+  }, [mounted, strength, opacity]);
 
   const imageStyle = useAnimatedStyle(() => ({ opacity: opacity.get() }));
 
@@ -68,22 +62,12 @@ export function ArtLight({
           contentFit="cover"
         />
       </Animated.View>
-      {shape === "centered" ? (
-        <LinearGradient
-          colors={[withAlpha(surface, 0.55), clear, clear, surface]}
-          locations={[0, 0.3, 0.5, 1]}
-          start={{ x: 0, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : (
-        <LinearGradient
-          colors={[clear, surface]}
-          start={{ x: 0.12, y: 0.5 }}
-          end={{ x: 1, y: 0.5 }}
-          style={StyleSheet.absoluteFill}
-        />
-      )}
+      <LinearGradient
+        colors={[clear, surface]}
+        start={{ x: 0.12, y: 0.5 }}
+        end={{ x: 1, y: 0.5 }}
+        style={StyleSheet.absoluteFill}
+      />
       {fadeEdges ? (
         <LinearGradient
           colors={[surface, clear, clear, surface]}

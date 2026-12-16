@@ -52,35 +52,33 @@ describe("colorShare", () => {
 });
 
 describe("artLightStrength", () => {
-  it("uses the owner's strengths: light rows subtle, playing medium; dark rows medium, playing strong", () => {
-    expect(artLightStrength({ role: "row", isDark: false, chroma: 100 })).toBe(ART_LIGHT_STRENGTH.light.row);
-    expect(artLightStrength({ role: "playing", isDark: false, chroma: 100 })).toBe(ART_LIGHT_STRENGTH.light.playing);
-    expect(artLightStrength({ role: "row", isDark: true, chroma: null })).toBe(ART_LIGHT_STRENGTH.dark.row);
-    expect(artLightStrength({ role: "playing", isDark: true, chroma: null })).toBe(ART_LIGHT_STRENGTH.dark.playing);
-    expect(ART_LIGHT_STRENGTH.light.playing).toBeGreaterThan(ART_LIGHT_STRENGTH.light.row);
-    expect(ART_LIGHT_STRENGTH.dark.playing).toBeGreaterThan(ART_LIGHT_STRENGTH.dark.row);
+  it("uses the owner's strengths: the mini player medium on paper, strong on night", () => {
+    expect(artLightStrength({ role: "mini", isDark: false, chroma: 100 })).toBe(ART_LIGHT_STRENGTH.light.mini);
+    expect(artLightStrength({ role: "mini", isDark: true, chroma: null })).toBe(ART_LIGHT_STRENGTH.dark.mini);
+    expect(ART_LIGHT_STRENGTH.dark.mini).toBeGreaterThan(ART_LIGHT_STRENGTH.light.mini);
   });
 
   it("gives a muted cover no light on paper, but its full light on night", () => {
-    expect(artLightStrength({ role: "playing", isDark: false, chroma: 10 })).toBe(0);
-    expect(artLightStrength({ role: "playing", isDark: true, chroma: 10 })).toBe(ART_LIGHT_STRENGTH.dark.playing);
+    expect(artLightStrength({ role: "mini", isDark: false, chroma: 10 })).toBe(0);
+    expect(artLightStrength({ role: "mini", isDark: true, chroma: 10 })).toBe(ART_LIGHT_STRENGTH.dark.mini);
   });
 
   it("draws nothing on paper until the cover is measured", () => {
-    expect(artLightStrength({ role: "row", isDark: false, chroma: undefined })).toBe(0);
+    expect(artLightStrength({ role: "mini", isDark: false, chroma: undefined })).toBe(0);
   });
 
   it("dims only the mini player while paused", () => {
     expect(artLightStrength({ role: "mini", isDark: true, chroma: null, paused: true })).toBeCloseTo(
       ART_LIGHT_STRENGTH.dark.mini * PAUSED_SHARE
     );
-    expect(artLightStrength({ role: "row", isDark: true, chroma: null, paused: true })).toBe(ART_LIGHT_STRENGTH.dark.row);
+    expect(artLightStrength({ role: "capture", isDark: true, chroma: null, paused: true })).toBe(
+      ART_LIGHT_STRENGTH.dark.capture
+    );
   });
 
-  it("lights the chosen song in capture like the playing row on paper, lower on night", () => {
-    expect(ART_LIGHT_STRENGTH.light.capture).toBe(ART_LIGHT_STRENGTH.light.playing);
-    expect(ART_LIGHT_STRENGTH.dark.capture).toBeLessThan(ART_LIGHT_STRENGTH.dark.playing);
-    expect(ART_LIGHT_STRENGTH.dark.capture).toBeGreaterThan(ART_LIGHT_STRENGTH.dark.row);
+  it("lights the chosen song in capture at 0.5 on paper, lower than the mini player on night", () => {
+    expect(ART_LIGHT_STRENGTH.light.capture).toBe(0.5);
+    expect(ART_LIGHT_STRENGTH.dark.capture).toBeLessThan(ART_LIGHT_STRENGTH.dark.mini);
     expect(artLightStrength({ role: "capture", isDark: true, chroma: null })).toBe(ART_LIGHT_STRENGTH.dark.capture);
     // A muted cover still gets none on paper.
     expect(artLightStrength({ role: "capture", isDark: false, chroma: 10 })).toBe(0);

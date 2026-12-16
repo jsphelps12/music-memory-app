@@ -2,28 +2,31 @@
  * Cover light (2026-12): the light a song's cover casts around it, drawn by
  * components/ArtLight. These are the rules for how strong it is.
  *
- * - Every row in a list of moments carries a faint light from its own cover.
- * - The row whose song is playing, and the mini player, carry a stronger one.
+ * Colour lives inside shapes; the page is paper (clean pass, 2026-12-16):
+ * rows in a list no longer carry a light, playing or not. What's left is the
+ * mini player (lit inside its own capsule), the chosen song's block at the
+ * top of capture, and the moment page's hero (components/MomentHeroBackdrop,
+ * which has its own numbers).
+ *
  * - On night (dark theme) any cover glows. On paper a muted cover only leaves
  *   a gray smudge, so light mode fades the light out as a cover's blurred
  *   color goes toward gray (glowChroma) and draws none until it's measured.
  *
- * Owner's choice 2026-12-01, from the subtle/medium/strong mockups:
- * - light mode: rows subtle, the playing row and the mini player medium;
- * - dark mode: rows medium, the playing row and the mini player strong.
+ * Owner's choice 2026-12-01, from the subtle/medium/strong mockups: the mini
+ * player medium on paper, strong on night.
  *
  * The chosen song's block in capture ("capture", 2026-12) is lit like the
- * playing row on paper, but a little lower on night: its serif title and
- * artist sit right on the light, and at 0.85 a bright cover (a white or
+ * playing row used to be on paper (0.5), but lower on night: its serif title
+ * and artist sit right on the light, and at 0.85 a bright cover (a white or
  * yellow sleeve) left the warm white title near 2:1 beside the cover. At 0.6
  * the worst cover keeps it above 3:1.
  */
 
-export type ArtLightRole = "row" | "playing" | "mini" | "capture";
+export type ArtLightRole = "mini" | "capture";
 
 export const ART_LIGHT_STRENGTH: Record<"light" | "dark", Record<ArtLightRole, number>> = {
-  light: { row: 0.13, playing: 0.5, mini: 0.45, capture: 0.5 },
-  dark: { row: 0.3, playing: 0.85, mini: 0.8, capture: 0.6 },
+  light: { mini: 0.45, capture: 0.5 },
+  dark: { mini: 0.8, capture: 0.6 },
 };
 
 /** The mini player's light while its song is paused, as a share of playing. */
