@@ -24,16 +24,17 @@ import Animated, {
   useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
-import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+import { LinearGradient } from "expo-linear-gradient";
 import { PaneSwitcher, type Pane } from "@/components/PaneSwitcher";
 import { TabScreenContext, useTabScroll, type TabScreenScroll } from "@/hooks/useTabScroll";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 
-// The slim bar is Liquid Glass where the system has it (iOS 26+), like the
-// tab bar, tinted with the same paper as the glass controls so covers passing
-// under it don't smudge it; before 26 it's paper with a hairline.
-const LIQUID_GLASS = isLiquidGlassAvailable();
+// The slim bar is paper whose lower edge fades into the page: no hairline,
+// no glass (Josh's pick, 2026-12-16; tinted Liquid Glass smudged the covers
+// passing under it). Content stays on paper.
+/** How far the bar's edge fades into the page. */
+const EDGE = 14;
 
 /** The bar: the big title's row at rest, the slim bar once scrolled. */
 const BAR = 52;
@@ -60,8 +61,8 @@ interface Props {
  * A tab's page (Journal, Albums, Rediscover) with the iOS large-title header
  * (DESIGN.md, Navigation): the big serif title, and the Yours/Shared labels
  * or search under it, scroll away with the content; once they're gone a slim
- * bar holds a small centered title and the same actions. Glass on iOS 26,
- * paper with a hairline before.
+ * bar holds a small centered title and the same actions, on paper whose
+ * edge fades into the page.
  *
  * The header floats over the panes rather than living inside each list, so
  * it doesn't slide sideways with a swipe between Yours and Shared, and both
@@ -175,11 +176,12 @@ export function TabScreen({
 
       <View style={[styles.bar, { height: insets.top + BAR }]} pointerEvents="box-none">
         <Animated.View style={[StyleSheet.absoluteFill, barStyle]} pointerEvents={collapsed ? "auto" : "none"}>
-          {LIQUID_GLASS ? (
-            <GlassView glassEffectStyle="regular" tintColor={theme.colors.glass} style={styles.barFill} />
-          ) : (
-            <View style={styles.barPaper} />
-          )}
+          <View style={styles.barPaper} />
+          <LinearGradient
+            colors={[theme.colors.background, fadeOut(theme.colors.background)]}
+            style={styles.barEdge}
+            pointerEvents="none"
+          />
         </Animated.View>
         <Animated.View
           style={[styles.barTitle, { top: insets.top, paddingHorizontal: titleRoom + theme.spacing.sm }, barStyle]}
@@ -202,6 +204,11 @@ export function TabScreen({
       </View>
     </View>
   );
+}
+
+/** The same #rrggbb at zero alpha, so the edge doesn't fade through gray. */
+function fadeOut(color: string): string {
+  return /^#[0-9a-f]{6}$/i.test(color) ? `${color}00` : "transparent";
 }
 
 /**
@@ -324,15 +331,13 @@ function createStyles(theme: Theme) {
       right: 0,
       bottom: 0,
       backgroundColor: theme.colors.background,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.divider,
     },
-    barFill: {
+    barEdge: {
       position: "absolute",
-      top: 0,
       left: 0,
       right: 0,
-      bottom: 0,
+      top: "100%",
+      height: EDGE,
     },
     barTitle: {
       position: "absolute",
