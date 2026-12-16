@@ -36,7 +36,7 @@ export function MonthPickerSheet({ visible, months, current, onPick, onClose }: 
       ) : (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           {years.map(({ year, keys }) => (
-            <View key={year} style={styles.year}>
+            <View key={year}>
               <SectionLabel>{year}</SectionLabel>
               <View style={styles.chips}>
                 {keys.map((key) => (
@@ -71,12 +71,11 @@ function createStyles(theme: Theme) {
     scroll: {
       flexGrow: 0,
     },
+    // Sized to its months: gaps sit between years, not after the last one.
     scrollContent: {
       paddingHorizontal: theme.spacing.xl,
       paddingTop: theme.spacing.xs,
-    },
-    year: {
-      marginBottom: theme.spacing.lg,
+      gap: theme.spacing.lg,
     },
     chips: {
       flexDirection: "row",
