@@ -61,8 +61,8 @@ const CAPTURE_METHODS = [
   },
   {
     icon: "share-outline",
-    label: "Share from Apple Music or Spotify",
-    desc: "Tap Share on any song, then Soundtracks.",
+    label: "Share from Apple Music, Spotify or YouTube Music",
+    desc: "Tap Share on any song, then Soundtracks. YouTube videos of songs work too.",
   },
   {
     icon: "image-outline",
