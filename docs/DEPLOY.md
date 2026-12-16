@@ -363,7 +363,7 @@ live under You). Section headings below still use the old tab names.
 ### Auth
 - [ ] Sign in with email, sign out, sign back in
 - [ ] Apple Sign-In
-- [ ] Sign up with a new email: the confirmation link opens the app and lands signed in
+- [ ] Sign up with a new email: lands signed in on onboarding (prod auto-confirms emails; no link is sent)
 - [ ] Background the app for an hour or more, reopen: still signed in
 
 ### Capture

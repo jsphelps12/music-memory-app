@@ -58,7 +58,12 @@ interface AuthState {
   profileReady: boolean; // true once first profile fetch has completed
   profileError: boolean; // true when the last profile fetch failed (vs. genuinely having no profile)
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<void>;
+  /**
+   * Resolves `needsConfirmation: true` only when the project requires email
+   * confirmation (no session came back). Otherwise the new user is signed in
+   * and the auth gate takes them to onboarding.
+   */
+  signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
   signInWithApple: () => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<void>;
@@ -93,7 +98,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [profileReady, setProfileReady] = useState(false);
   const [profileError, setProfileError] = useState(false);
-  const suppressAuth = useRef(false);
   const isMountedRef = useRef(true);
   const currentFetchUserIdRef = useRef<string | null>(null);
   // Guards against the duplicate concurrent hydration that getSession +
@@ -349,7 +353,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (suppressAuth.current) return;
       enterAccount(session?.user?.id ?? null);
       setSession(session);
 
@@ -391,19 +394,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) throw error;
   };
 
+  // Production confirms email sign-ups automatically, so signUp returns a
+  // live session. Keep it: the listener hydrates and identifies the user and
+  // the auth gate sends them to onboarding, as Sign in with Apple does. Until
+  // 2026-12 this signed straight back out and told people to wait for a
+  // confirmation email that was never sent; 4 of 13 email sign-ups left there.
   const signUp = async (email: string, password: string) => {
-    suppressAuth.current = true;
-    try {
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: { emailRedirectTo: "https://soundtracks.app/confirm" },
-      });
-      if (error) throw error;
-      await supabase.auth.signOut();
-    } finally {
-      suppressAuth.current = false;
-    }
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: "https://soundtracks.app/confirm" },
+    });
+    if (error) throw error;
+    return { needsConfirmation: !data.session };
   };
 
   const signInWithApple = async () => {
@@ -497,7 +500,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // The onAuthStateChange else-branch also resets these when the session goes
     // null. Doing it here as well keeps teardown deterministic: it is ordered
     // with the rest of the cleanup rather than whenever the listener happens to
-    // run, and it still holds if the listener is suppressed (suppressAuth).
+    // run.
     lastKnownEmailRef.current = null;
     posthog.reset();
     Sentry.setUser(null);
