@@ -39,14 +39,16 @@ export default function SongSearchScreen() {
   // Paper on the warm-ink preview badge, in either theme.
   const overArtworkInk = theme.isDark ? theme.colors.text : theme.colors.background;
   const posthog = usePostHog();
-  const { photos } = useLocalSearchParams<{ photos?: string }>();
+  // `query`: start with a search already typed (Android's now playing, when
+  // the playing song couldn't be matched for sure).
+  const { photos, query: initialQuery } = useLocalSearchParams<{ photos?: string; query?: string }>();
   const { preferredProvider } = useAuth();
   const provider = getProvider(preferredProvider);
   const listening = useListeningService();
   // Only an Apple Music listener is asked for Music access (1.5); everyone
   // else searches the open catalog with no prompt (lib/listeningService.ts).
   const asksAccess = asksForMusicAccess(listening.service);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery ?? "");
   const [results, setResults] = useState<Song[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -241,6 +243,8 @@ export default function SongSearchScreen() {
           // busy JS thread (re-rendering results mid-word) overwrite keystrokes
           // native already accepted. E2E typed "Bohemian Rhapsody" and got
           // "Bdy" and "Bohemian Rhapysod". Native owns the text; we only listen.
+          // A `query` param only seeds it.
+          defaultValue={initialQuery}
           onChangeText={setQuery}
           autoFocus
           autoCorrect={false}

@@ -22,7 +22,8 @@ const CAPTURE_METHODS: readonly { icon: IconName; label: string; desc: string; i
     icon: "add",
     label: "The + button",
     desc: "The round + beside the tabs, on every tab. Search for any song by title or artist. If Apple Music is already playing, the song is filled in for you.",
-    android: "The + at the end of the tab bar, on every tab. Search for any song by title or artist.",
+    android:
+      "The + at the end of the tab bar, on every tab. Search for any song by title or artist. If Spotify, YouTube Music or another app is playing, the song is filled in for you once Soundtracks has Notification access (capture offers it, or find it in Settings under Notification access). It only looks at what's playing, and that stays on your phone.",
   },
   {
     icon: "list-outline",

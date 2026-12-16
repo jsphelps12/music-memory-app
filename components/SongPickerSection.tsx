@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePostHog } from "posthog-react-native";
-import { View, Text, Pressable, TouchableOpacity, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, Pressable, TouchableOpacity, ActivityIndicator, StyleSheet, Platform } from "react-native";
 import { AppImage } from "@/components/AppImage";
 import { SongArtLight } from "@/components/ArtLight";
 import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
+import { Button } from "@/components/Button";
+import { SongMatchSheet } from "@/components/SongMatchSheet";
+import { useMediaSessionNowPlaying } from "@/hooks/useMediaSessionNowPlaying";
 import { useRouter } from "expo-router";
 import { getNowPlaying, onNowPlayingChange } from "@/lib/now-playing";
 import { getProvider } from "@/lib/providers";
@@ -34,6 +37,12 @@ interface SongPickerSectionProps {
    * candidates), so the two can't race.
    */
   suggestNowPlaying?: boolean;
+  /**
+   * Android: offer Notification access, which is what lets the picker see
+   * other apps' players, while the picker is empty (capture only, not
+   * onboarding).
+   */
+  offerNowPlayingAccess?: boolean;
   /** Start listening on mount (the widget's Identify tile and control). */
   autoIdentify?: boolean;
   /**
@@ -46,7 +55,15 @@ interface SongPickerSectionProps {
 // ShazamKit is iOS only: elsewhere there's no Identify button to offer.
 const CAN_IDENTIFY = isIdentifyAvailable();
 
-export function SongPickerSection({ song, onChange, photos = [], suggestNowPlaying = true, autoIdentify = false, lit = false }: SongPickerSectionProps) {
+export function SongPickerSection({
+  song,
+  onChange,
+  photos = [],
+  suggestNowPlaying = true,
+  offerNowPlayingAccess = false,
+  autoIdentify = false,
+  lit = false,
+}: SongPickerSectionProps) {
   const router = useRouter();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
@@ -58,6 +75,8 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
   // The song we filled in from the system player, so the header can say
   // "Playing now" until the user picks something else.
   const [fromNowPlaying, setFromNowPlaying] = useState<Song | null>(null);
+  // Android: the player it came from ("Spotify"), for "Playing now in Spotify".
+  const [nowPlayingSource, setNowPlayingSource] = useState<string | null>(null);
   const [isShazaming, setIsShazaming] = useState(false);
   const [shazamError, setShazamError] = useState("");
   const songRef = useRef(song);
@@ -122,6 +141,23 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
       subscription.remove();
     };
   }, [song, suggestNowPlaying, preferredProvider, applyNowPlaying, listening.loaded, listening.service]);
+
+  // Android (modules/media-sessions): any app's player, not just Apple
+  // Music, so no listening-service gate. Same rule as above: it fills an
+  // empty picker only, and only with a sure catalog match; an unsure one is
+  // offered below the song row instead.
+  const android = useMediaSessionNowPlaying(Platform.OS === "android" && suggestNowPlaying && !song);
+  const androidMatch = android.playing?.match;
+  useEffect(() => {
+    if (androidMatch?.kind !== "match" || songRef.current) return;
+    setNowPlayingSource(android.playing?.source ?? null);
+    void applyNowPlaying(androidMatch.song);
+  }, [androidMatch, android.playing?.source, applyNowPlaying]);
+  // The close songs offered for what's playing, kept while the sheet is up
+  // (picking one fills the picker, which stops the watching above).
+  const [matches, setMatches] = useState<{ candidates: Song[]; query: string; source: string | null } | null>(null);
+  const [showMatches, setShowMatches] = useState(false);
+  const searchAfterClose = useRef(false);
 
   const handleIdentify = async () => {
     if (isShazaming) {
@@ -198,8 +234,24 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoIdentify]);
 
-  const goToSongSearch = () =>
-    router.push({ pathname: "/song-search", params: { photos: JSON.stringify(photos) } });
+  const goToSongSearch = (query?: string) =>
+    router.push({ pathname: "/song-search", params: { photos: JSON.stringify(photos), ...(query ? { query } : {}) } });
+
+  // What's playing elsewhere couldn't be matched for sure: pick from the
+  // close songs, or search for it.
+  const unsurePlaying =
+    !song && androidMatch && androidMatch.kind !== "match" ? { playing: android.playing!, match: androidMatch } : null;
+  const findPlaying = () => {
+    if (!unsurePlaying) return;
+    const { match, playing } = unsurePlaying;
+    if (match.kind === "unsure") {
+      setMatches({ candidates: match.candidates, query: match.query, source: playing.source });
+      setShowMatches(true);
+    } else {
+      goToSongSearch(match.query);
+    }
+  };
+  const playingLabel = (source: string | null) => (source ? `Playing in ${source}` : "Playing now");
 
   const isPlayingNow = !!song && song === fromNowPlaying;
   const subtitle = song ? [song.artistName, song.albumName].filter(Boolean).join(" · ") : "";
@@ -220,7 +272,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
             <Pressable
               testID="create-change-song"
               style={({ pressed }) => [styles.songRow, pressed && styles.pressed]}
-              onPress={goToSongSearch}
+              onPress={() => goToSongSearch()}
               accessibilityRole="button"
               accessibilityLabel={`${song.title} by ${song.artistName}${isPlayingNow ? ", playing now" : ""}. Change song`}
             >
@@ -242,7 +294,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
                 {isPlayingNow ? (
                   <View style={styles.playingRow}>
                     <View style={styles.liveDot} />
-                    <Text style={styles.playingText}>Playing now</Text>
+                    <Text style={styles.playingText}>{nowPlayingSource ? `Playing now in ${nowPlayingSource}` : "Playing now"}</Text>
                   </View>
                 ) : null}
               </View>
@@ -251,7 +303,7 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
             <Pressable
               testID="create-select-song"
               style={({ pressed }) => [styles.songRow, pressed && styles.pressed]}
-              onPress={goToSongSearch}
+              onPress={() => goToSongSearch()}
               accessibilityRole="button"
               accessibilityLabel="Choose a song"
             >
@@ -288,6 +340,74 @@ export function SongPickerSection({ song, onChange, photos = [], suggestNowPlayi
 
 
       {shazamError ? <Text style={styles.shazamError}>{shazamError}</Text> : null}
+
+      {unsurePlaying ? (
+        <View style={styles.offer} testID="now-playing-unsure">
+          <View style={styles.offerText}>
+            <View style={styles.playingRow}>
+              <View style={styles.liveDot} />
+              <Text style={styles.playingText}>{playingLabel(unsurePlaying.playing.source)}</Text>
+            </View>
+            <Text style={styles.offerTitle} numberOfLines={2}>
+              {[unsurePlaying.playing.track.title, unsurePlaying.playing.track.artist].filter(Boolean).join(" · ")}
+            </Text>
+          </View>
+          <Button
+            testID="now-playing-find"
+            label="Find it"
+            variant="secondary"
+            size="pill"
+            align="center"
+            onPress={findPlaying}
+            accessibilityHint={unsurePlaying.match.kind === "unsure" ? "Choose the song from close matches" : "Search for the song"}
+          />
+        </View>
+      ) : !song && offerNowPlayingAccess && suggestNowPlaying && android.offerAccess ? (
+        <View style={styles.offer} testID="now-playing-access">
+          <View style={styles.offerText}>
+            <Text style={styles.offerTitle}>See what's playing in Spotify, YouTube Music and other apps</Text>
+            <Text style={styles.offerNote}>
+              Android calls this Notification access. Soundtracks only looks at what's playing, and it stays on your phone.
+            </Text>
+            <View style={styles.offerButtons}>
+              <Button
+                testID="now-playing-allow"
+                label="Turn on"
+                variant="secondary"
+                size="pill"
+                onPress={android.openSettings}
+                accessibilityHint="Opens Notification access in Settings"
+              />
+              <Button testID="now-playing-not-now" label="Not now" variant="text" size="pill" tone="secondary" onPress={android.dismissPrompt} />
+            </View>
+          </View>
+        </View>
+      ) : null}
+
+      {matches ? (
+        <SongMatchSheet
+          visible={showMatches}
+          onClose={() => setShowMatches(false)}
+          note={`We couldn't be sure which song is ${matches.source ? `playing in ${matches.source}` : "playing"}.`}
+          candidates={matches.candidates}
+          onSelect={(picked) => {
+            Haptics.selectionAsync();
+            setShowMatches(false);
+            setNowPlayingSource(matches.source);
+            setFromNowPlaying(picked);
+            onChange(picked, "now_playing");
+          }}
+          onSearch={() => {
+            searchAfterClose.current = true;
+            setShowMatches(false);
+          }}
+          onClosed={() => {
+            if (!searchAfterClose.current) return;
+            searchAfterClose.current = false;
+            goToSongSearch(matches.query);
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -363,6 +483,35 @@ function createStyles(theme: Theme) {
       backgroundColor: theme.colors.fill,
       alignItems: "center",
       justifyContent: "center",
+    },
+    // Android: what's playing in another app, unsure; or the access offer.
+    offer: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.md,
+      marginTop: theme.spacing.lg,
+      paddingTop: theme.spacing.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: theme.colors.divider,
+    },
+    offerText: {
+      flex: 1,
+    },
+    offerTitle: {
+      ...theme.typography.body,
+      color: theme.colors.text,
+      marginTop: 2,
+    },
+    offerNote: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
+      marginTop: theme.spacing.xs,
+    },
+    offerButtons: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.sm,
+      marginTop: theme.spacing.md,
     },
     shazamError: {
       ...theme.typography.body,

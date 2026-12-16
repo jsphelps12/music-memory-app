@@ -6,15 +6,12 @@ import {
   View,
   Text,
   TextInput,
-  Pressable,
   ScrollView,
-  FlatList,
   Keyboard,
   StyleSheet,
 } from "react-native";
 import type { ScrollViewInstance } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import { AppImage } from "@/components/AppImage";
 import { Button } from "@/components/Button";
 import { IconButton } from "@/components/IconButton";
 import { CaptureToolbar } from "@/components/CaptureToolbar";
@@ -44,13 +41,13 @@ import { PeopleInput } from "@/components/PeopleInput";
 import { AlbumPicker } from "@/components/AlbumPicker";
 import { CreateAlbumSheet } from "@/components/CreateAlbumSheet";
 import { SongPickerSection } from "@/components/SongPickerSection";
+import { SongMatchSheet } from "@/components/SongMatchSheet";
 import { PhotoPickerSection, type PhotoPickerHandle } from "@/components/PhotoPickerSection";
 import { DayPhotosSuggestion } from "@/components/DayPhotosSuggestion";
 import { LocationField } from "@/components/LocationField";
 import { fetchAlbums } from "@/lib/albums";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
-import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { Song, Album, type PersonLink } from "@/types";
 import { GeoResult } from "@/lib/geocoding";
 import { errorKind, friendlyError } from "@/lib/errors";
@@ -1143,6 +1140,7 @@ export default function CreateMomentScreen() {
           suggestNowPlaying={
             !params.shareCandidates && !params.shareFailedUrl && params.identify !== "1" && !params.draftId
           }
+          offerNowPlayingAccess
           autoIdentify={params.identify === "1"}
           lit
         />
@@ -1451,39 +1449,13 @@ export default function CreateMomentScreen() {
       </BottomSheet>
 
       {/* Spotify candidate selection — quick pick, so a compact sheet */}
-      <BottomSheet
+      <SongMatchSheet
         visible={showCandidateModal}
         onClose={() => setShowCandidateModal(false)}
-        title="Select the right match"
-        maxHeight="75%"
-      >
-        <Text style={styles.candidateSubtitle}>
-          We found several Apple Music matches for this Spotify song.
-        </Text>
-        <FlatList
-          data={candidates}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.candidateList}
-          renderItem={({ item }) => (
-            <Pressable
-              style={({ pressed }) => [styles.candidateRow, pressed && styles.pressed]}
-              onPress={() => handleSelectCandidate(item)}
-              accessibilityRole="button"
-              accessibilityLabel={`${item.title} by ${item.artistName}`}
-            >
-              {item.artworkUrl ? (
-                <AppImage source={{ uri: item.artworkUrl }} style={styles.candidateArtwork} />
-              ) : (
-                <ArtworkPlaceholder style={styles.candidateArtwork} />
-              )}
-              <View style={styles.candidateInfo}>
-                <Text style={styles.candidateSongTitle} numberOfLines={1}>{item.title}</Text>
-                <Text style={styles.candidateArtist} numberOfLines={1}>{item.artistName}</Text>
-              </View>
-            </Pressable>
-          )}
-        />
-      </BottomSheet>
+        note="We found several Apple Music matches for this Spotify song."
+        candidates={candidates}
+        onSelect={handleSelectCandidate}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -1628,44 +1600,6 @@ function createStyles(theme: Theme) {
       ...theme.typography.body,
       color: theme.colors.textSecondary,
       paddingVertical: theme.spacing.lg,
-    },
-    pressed: { opacity: 0.6 },
-    // Candidate selection sheet
-    candidateSubtitle: {
-      ...theme.typography.body,
-      fontSize: theme.fontSize.sm,
-      color: theme.colors.textSecondary,
-      paddingHorizontal: theme.spacing.xl,
-      marginBottom: theme.spacing.sm,
-    },
-    candidateList: {
-      paddingHorizontal: theme.spacing.xl,
-    },
-    candidateRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.md,
-      paddingVertical: theme.spacing.md,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.divider,
-    },
-    candidateArtwork: {
-      width: 48,
-      height: 48,
-      borderRadius: theme.radii.sm,
-    },
-    candidateInfo: {
-      flex: 1,
-    },
-    candidateSongTitle: {
-      ...theme.typography.bodyStrong,
-      color: theme.colors.text,
-    },
-    candidateArtist: {
-      ...theme.typography.body,
-      fontSize: theme.fontSize.sm,
-      color: theme.colors.textSecondary,
-      marginTop: 2,
     },
   });
 }
