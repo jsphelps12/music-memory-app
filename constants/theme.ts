@@ -169,16 +169,13 @@ export interface ThemeColors {
   destructive: string;
   success: string;
   /**
-   * The one quiet fill (fields, chips, secondary buttons, segmented track,
+   * The one quiet fill (fields, secondary buttons, segmented track,
    * empty avatar/art): translucent ink on paper, paper on night, so it steps
    * the same off any surface, a sheet included. Never put a fill on a fill.
    */
   fill: string;
   /** A pressed row on a sheet or menu. */
   fillPressed: string;
-  chipText: string;
-  chipSelectedBg: string;
-  chipSelectedText: string;
   cardBg: string;
   tabBar: string;
   tabBarBorder: string;
@@ -218,9 +215,6 @@ export const lightColors: ThemeColors = {
   success: "#2e7d32",
   fill: "rgba(35,34,43,0.06)",
   fillPressed: "rgba(35,34,43,0.10)",
-  chipText: "#3D3C48",
-  chipSelectedBg: "#23222B",
-  chipSelectedText: "#FBF7F2",
   cardBg: "#F3EDE6",
   tabBar: "#FBF7F2",
   tabBarBorder: "#E9E2D9",
@@ -255,9 +249,6 @@ export const darkColors: ThemeColors = {
   success: "#30d158",
   fill: "rgba(245,240,235,0.10)",
   fillPressed: "rgba(245,240,235,0.16)",
-  chipText: "#E8E1DA",
-  chipSelectedBg: "#F5EEE8",
-  chipSelectedText: "#0E0B0A",
   cardBg: "#1E1A18",
   tabBar: "#0E0B0A",
   tabBarBorder: "#2A2422",

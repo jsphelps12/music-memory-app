@@ -9,7 +9,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/Button";
-import { Chip } from "@/components/Chip";
+import { Word, WordRow } from "@/components/WordPicker";
 import { TextField } from "@/components/TextField";
 import { friendlyError } from "@/lib/errors";
 import { albumCoverKey, createAlbum, ensureAlbumGuestUser, updateAlbumCover } from "@/lib/albums";
@@ -168,18 +168,10 @@ export function CreateAlbumSheet({ visible, onClose, onClosed, userId, onCreated
         </View>
 
         <View style={styles.choiceRow}>
-          <Chip
-            label="Personal"
-            icon="lock-closed-outline"
-            selected={!isShared}
-            onPress={() => setIsShared(false)}
-          />
-          <Chip
-            label="Shared"
-            icon="people-outline"
-            selected={isShared}
-            onPress={() => setIsShared(true)}
-          />
+          <WordRow accessibilityLabel="Who can see it">
+            <Word label="Personal" selected={!isShared} onPress={() => setIsShared(false)} />
+            <Word label="Shared" selected={isShared} onPress={() => setIsShared(true)} />
+          </WordRow>
         </View>
         <Text style={styles.hint}>
           {isShared
@@ -229,14 +221,12 @@ function createStyles(theme: Theme) {
       flex: 1,
     },
     choiceRow: {
-      flexDirection: "row",
-      gap: theme.spacing.sm,
-      marginTop: theme.spacing.lg,
+      marginTop: theme.spacing.sm,
     },
     hint: {
       ...theme.typography.meta,
       color: theme.colors.textSecondary,
-      marginTop: theme.spacing.sm,
+      marginTop: theme.spacing.xs,
     },
     create: {
       marginTop: theme.spacing.xl,

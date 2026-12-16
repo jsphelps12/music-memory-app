@@ -47,7 +47,7 @@ import { ComingUpRows } from "@/components/ComingUpRows";
 import { EmptyState } from "@/components/EmptyState";
 import { TextField } from "@/components/TextField";
 import { Button } from "@/components/Button";
-import { Chip } from "@/components/Chip";
+import { Word, WordRow } from "@/components/WordPicker";
 import { IconButton } from "@/components/IconButton";
 import { SectionLabel } from "@/components/SectionLabel";
 import { PastPairingRow } from "@/components/PastPairingRow";
@@ -636,21 +636,21 @@ export default function ReflectionsScreen() {
                 {topArtists.length > 0 ? (
                   <View style={styles.suggestionGroup}>
                     <SectionLabel>Your artists</SectionLabel>
-                    <View style={styles.suggestionChips}>
+                    <WordRow>
                       {topArtists.map((artist) => (
-                        <Chip key={artist} label={artist} onPress={() => setSearchText(artist)} />
+                        <Word key={artist} label={artist} onPress={() => setSearchText(artist)} accessibilityHint="Searches for it" />
                       ))}
-                    </View>
+                    </WordRow>
                   </View>
                 ) : null}
                 {topPeopleNames.length > 0 ? (
                   <View style={styles.suggestionGroup}>
                     <SectionLabel>People</SectionLabel>
-                    <View style={styles.suggestionChips}>
+                    <WordRow>
                       {topPeopleNames.map((name) => (
-                        <Chip key={name} label={name} onPress={() => setSearchText(name)} />
+                        <Word key={name} label={name} onPress={() => setSearchText(name)} accessibilityHint="Searches for it" />
                       ))}
-                    </View>
+                    </WordRow>
                   </View>
                 ) : null}
               </ScrollView>
@@ -986,13 +986,7 @@ function createStyles(theme: Theme) {
       paddingBottom: 120,
     },
     suggestionGroup: {
-      gap: theme.spacing.sm,
-      marginBottom: theme.spacing.xl,
-    },
-    suggestionChips: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: theme.spacing.sm,
+      marginBottom: theme.spacing.lg,
     },
     scroll: { flex: 1 },
     scrollContent: {

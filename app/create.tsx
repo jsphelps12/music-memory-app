@@ -1614,7 +1614,9 @@ function createStyles(theme: Theme) {
       minHeight: 40,
       maxWidth: 200,
     },
+    // Shrinks with the sheet (over the keyboard) so a long list inside scrolls.
     sheetBody: {
+      flexShrink: 1,
       paddingHorizontal: theme.spacing.xl,
       paddingTop: theme.spacing.sm,
     },

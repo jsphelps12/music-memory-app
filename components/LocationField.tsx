@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { View, Text, Pressable, ActivityIndicator, StyleSheet } from "react-native";
+import { View, Text, ActivityIndicator, StyleSheet } from "react-native";
 import * as Location from "expo-location";
 import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
 import { searchPlaces, GeoResult } from "@/lib/geocoding";
 import { Button } from "@/components/Button";
-import { Chip } from "@/components/Chip";
+import { CheckRow } from "@/components/CheckRow";
 import { IconButton } from "@/components/IconButton";
 import { TextField } from "@/components/TextField";
 import { useTheme } from "@/hooks/useTheme";
@@ -120,15 +120,17 @@ export function LocationField({ value, onChange, detectCurrentLocation = false }
     Haptics.selectionAsync();
   };
 
+  // The place, checked (DESIGN.md "Check rows"): tap to clear it and search again.
   if (value) {
     return (
-      <View style={styles.chipRow}>
-        <Chip
+      <View style={styles.picked}>
+        <CheckRow
           label={value.name}
-          variant="filled"
           icon="location-outline"
-          onRemove={clearLocation}
-          removeLabel="Clear place"
+          checked
+          onPress={clearLocation}
+          accessibilityHint="Clears the place"
+          last
         />
       </View>
     );
@@ -171,17 +173,14 @@ export function LocationField({ value, onChange, detectCurrentLocation = false }
       {locationResults.length > 0 && (
         <View style={styles.results}>
           {locationResults.map((result, i) => (
-            <Pressable
+            <CheckRow
               key={`${result.name}-${i}`}
-              style={({ pressed }) => [styles.resultRow, pressed && styles.pressed]}
+              label={result.name}
+              icon="location-outline"
+              checked={false}
               onPress={() => selectLocation(result)}
-              accessibilityRole="button"
-            >
-              <Icon name="location-outline" size={16} color={theme.colors.textSecondary} />
-              <Text style={styles.resultText} numberOfLines={1}>
-                {result.name}
-              </Text>
-            </Pressable>
+              last={i === locationResults.length - 1}
+            />
           ))}
         </View>
       )}
@@ -209,28 +208,12 @@ function createStyles(theme: Theme) {
       marginLeft: -theme.spacing.sm,
       marginRight: -theme.spacing.md,
     },
-    chipRow: {
-      flexDirection: "row",
-      marginBottom: theme.spacing.md,
+    picked: {
+      marginBottom: theme.spacing.xs,
     },
     // Rows ruled by hairlines, straight on the surface (DESIGN.md).
     results: {
       marginTop: theme.spacing.xs,
-    },
-    resultRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.md,
-      minHeight: 48,
-      paddingHorizontal: theme.spacing.xs,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: theme.colors.divider,
-    },
-    pressed: { opacity: 0.6 },
-    resultText: {
-      ...theme.typography.body,
-      color: theme.colors.text,
-      flex: 1,
     },
   });
 }

@@ -1,11 +1,10 @@
 import { useMemo } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { BottomSheet } from "@/components/BottomSheet";
-import { Chip } from "@/components/Chip";
+import { MonthGrid } from "@/components/MonthGrid";
 import { SectionLabel } from "@/components/SectionLabel";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
-import { formatDate } from "@/lib/formatDate";
 import { monthsByYear } from "@/lib/monthGroups";
 
 interface Props {
@@ -19,13 +18,15 @@ interface Props {
 }
 
 /**
- * Tap the month in the Journal's header: a quick pick of the months that
- * have moments, by year, newest first. Picking one jumps the list there.
+ * Tap the month in the Journal's header: every year with a moment, newest
+ * first, as a twelve-month grid (MonthGrid). Months with moments are ink and
+ * jump the list there; the rest are faint.
  */
 export function MonthPickerSheet({ visible, months, current, onPick, onClose }: Props) {
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const years = useMemo(() => monthsByYear(months ?? []), [months]);
+  const filled = useMemo(() => new Set(months ?? []), [months]);
 
   return (
     <BottomSheet visible={visible} onClose={onClose} title="Jump to" maxHeight="70%">
@@ -35,19 +36,11 @@ export function MonthPickerSheet({ visible, months, current, onPick, onClose }: 
         </View>
       ) : (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          {years.map(({ year, keys }) => (
+          {years.map(({ year }) => (
             <View key={year}>
               <SectionLabel>{year}</SectionLabel>
-              <View style={styles.chips}>
-                {keys.map((key) => (
-                  <Chip
-                    key={key}
-                    label={shortMonth(key)}
-                    selected={key === current}
-                    onPress={() => onPick(key)}
-                    testID={`month-${key}`}
-                  />
-                ))}
+              <View style={styles.grid}>
+                <MonthGrid year={year} filled={filled} current={current} onPick={onPick} />
               </View>
             </View>
           ))}
@@ -55,11 +48,6 @@ export function MonthPickerSheet({ visible, months, current, onPick, onClose }: 
       )}
     </BottomSheet>
   );
-}
-
-function shortMonth(key: string): string {
-  const [y, m] = key.split("-").map(Number);
-  return formatDate(new Date(y, m - 1, 1), { month: "short" });
 }
 
 function createStyles(theme: Theme) {
@@ -77,11 +65,8 @@ function createStyles(theme: Theme) {
       paddingTop: theme.spacing.xs,
       gap: theme.spacing.lg,
     },
-    chips: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: theme.spacing.sm,
-      marginTop: theme.spacing.sm,
+    grid: {
+      marginTop: theme.spacing.xs,
     },
   });
 }

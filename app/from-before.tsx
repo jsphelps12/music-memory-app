@@ -4,7 +4,7 @@ import { Stack, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePostHog } from "posthog-react-native";
 import { Button } from "@/components/Button";
-import { Chip } from "@/components/Chip";
+import { Word, WordRow } from "@/components/WordPicker";
 import { ErrorState } from "@/components/ErrorState";
 import { PastPairingRow } from "@/components/PastPairingRow";
 import { ScreenHeader } from "@/components/ScreenHeader";
@@ -223,16 +223,17 @@ export default function FromBeforeScreen() {
       <Stack.Screen options={{ headerShown: false }} />
       <ScreenHeader title="From before" subtitle="From your library and photos. Not in your journal yet." />
       <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {/* "Picks": this week's set, chosen from any year (it read as songs
-              from this week, Josh 2026-11-17). */}
-          <Chip label="Picks" selected={mode === "week"} onPress={() => choose("week")} />
-          <Chip label="All years" selected={mode === "all"} onPress={() => choose("all")} />
+        {/* A filter, as words (DESIGN.md "Words"). "Picks": this week's set,
+            chosen from any year (it read as songs from this week, Josh
+            2026-11-17). */}
+        <WordRow scroll accessibilityLabel="Show">
+          <Word label="Picks" selected={mode === "week"} onPress={() => choose("week")} />
+          <Word label="All years" selected={mode === "all"} onPress={() => choose("all")} />
           {(years.data ?? []).map((y) => (
-            <Chip key={y} label={String(y)} selected={mode === y} onPress={() => choose(y)} />
+            <Word key={y} label={String(y)} selected={mode === y} onPress={() => choose(y)} />
           ))}
-        </ScrollView>
-        {mode === "week" ? <Text style={styles.chipNote}>A new set every Monday, from any year</Text> : null}
+        </WordRow>
+        {mode === "week" ? <Text style={styles.filterNote}>A new set every Monday, from any year</Text> : null}
       </View>
       {body}
     </View>
@@ -242,15 +243,13 @@ export default function FromBeforeScreen() {
 function createStyles(theme: Theme) {
   return StyleSheet.create({
     screen: { flex: 1, backgroundColor: theme.colors.background },
-    chips: { paddingHorizontal: theme.spacing.xl, paddingBottom: theme.spacing.md, gap: theme.spacing.sm },
     list: { paddingHorizontal: theme.spacing.xl, paddingBottom: theme.spacing["4xl"] },
     more: { alignItems: "center", paddingTop: theme.spacing.lg },
     center: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: theme.spacing["3xl"], gap: theme.spacing.sm },
-    chipNote: {
+    filterNote: {
       ...theme.typography.meta,
       color: theme.colors.textSecondary,
       paddingHorizontal: theme.spacing.xl,
-      marginTop: -theme.spacing.xs,
       marginBottom: theme.spacing.sm,
     },
     emptyTitle: { ...theme.typography.title, color: theme.colors.text, textAlign: "center" },
