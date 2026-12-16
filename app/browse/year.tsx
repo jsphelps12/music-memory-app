@@ -6,6 +6,7 @@ import { fetchBrowseMetadata, fetchYearMoments } from "@/lib/browse";
 import { BROWSE_META_STALE, BROWSE_DRILLDOWN_STALE } from "@/lib/queryConfig";
 import { friendlyError } from "@/lib/errors";
 import { BrowseScreen } from "@/components/BrowseScreen";
+import { parseDay } from "@/lib/formatDate";
 
 export default function YearScreen() {
   const { user } = useAuth();
@@ -29,7 +30,7 @@ export default function YearScreen() {
   const allYears = useMemo(() => {
     const years = new Set<number>();
     for (const m of meta) {
-      if (m.momentDate) years.add(new Date(m.momentDate + "T00:00:00").getFullYear());
+      if (m.momentDate) years.add(parseDay(m.momentDate).getFullYear());
     }
     return [...years].sort((a, b) => b - a);
   }, [meta]);

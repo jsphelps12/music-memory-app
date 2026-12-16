@@ -30,10 +30,7 @@ export interface SharedMomentView {
   senderFriendToken: string | null;
 }
 
-/**
- * `detail` opens the normal detail screen: the owner's own moment (or, on a
- * server without the RPC, any moment the user can read).
- */
+/** `detail` opens the normal detail screen: the owner's own moment. */
 export type OpenSharedMomentResult =
   | { kind: "not_found" }
   | { kind: "detail"; id: string }
@@ -77,35 +74,13 @@ export function mapOpenSharedMoment(data: unknown): OpenSharedMomentResult {
 }
 
 /**
- * The RPC isn't on the server yet (PostgREST: function not in the schema
- * cache; Postgres: undefined function). Lets an OTA ship before the migration.
- */
-export function isMissingRpcError(error: { code?: string | null } | null | undefined): boolean {
-  return error?.code === "PGRST202" || error?.code === "42883";
-}
-
-/**
  * Resolve a share token for the signed-in user. Throws on a failed request,
  * so the screen can tell "this link doesn't work" from "couldn't check".
  */
 export async function openSharedMoment(token: string): Promise<OpenSharedMomentResult> {
   const { data, error } = await supabase.rpc("open_shared_moment", { p_token: token });
-  if (!error) return mapOpenSharedMoment(data);
-  if (!isMissingRpcError(error)) throw error;
-
-  // Fallback for a server without the RPC: the previous lookup, which opens
-  // the moment's detail screen for anyone who can read it.
-  const { data: row, error: lookupError } = await supabase
-    .from("moments")
-    .select("id")
-    .eq("share_token", token)
-    .maybeSingle();
-  if (lookupError) {
-    // A malformed token is "no such link", not a failure.
-    if (lookupError.code === "22P02") return { kind: "not_found" };
-    throw lookupError;
-  }
-  return row?.id ? { kind: "detail", id: row.id as string } : { kind: "not_found" };
+  if (error) throw error;
+  return mapOpenSharedMoment(data);
 }
 
 // ─── Hand-off between the deep-link hook and the /m screen ──────────────────

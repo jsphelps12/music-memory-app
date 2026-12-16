@@ -17,7 +17,8 @@ import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import { AppImage } from "@/components/AppImage";
 import { Button } from "@/components/Button";
 import { IconButton } from "@/components/IconButton";
-import { Chip } from "@/components/Chip";
+import { CaptureToolbar } from "@/components/CaptureToolbar";
+import { CaptureMenu } from "@/components/CaptureMenu";
 import * as Haptics from "expo-haptics";
 import * as Crypto from "expo-crypto";
 import type { IconName } from "@/components/Icon";
@@ -35,6 +36,7 @@ import { momentCreatedProperties, momentQueuedProperties, QUEUED_NOTICE, type Qu
 import { isDeviceOnline } from "@/lib/appFocus";
 import type { SongLookup } from "@/lib/songMetadata";
 import { captureSourceFor, type SongPick } from "@/lib/captureSource";
+import { peopleFromParams, placeFromParams } from "@/lib/yourDay";
 import { maybeRequestReview } from "@/lib/reviewPrompt";
 import { MoodSelector } from "@/components/MoodSelector";
 import { PeopleInput } from "@/components/PeopleInput";
@@ -50,7 +52,7 @@ import { Theme } from "@/constants/theme";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { Song, Album, type PersonLink } from "@/types";
 import { GeoResult } from "@/lib/geocoding";
-import { friendlyError } from "@/lib/errors";
+import { errorKind, friendlyError } from "@/lib/errors";
 import { checkAndNotifyMilestone } from "@/lib/notifications";
 import { cancelTodaysCheckIn } from "@/lib/dailyCheckIn";
 import { expectArrival, markTimelineStale, setListNotice, takeUnclaimedArrival } from "@/lib/timelineRefresh";
@@ -77,6 +79,7 @@ import {
   isWorthKeeping,
   draftWhenLabel,
   newDraftId,
+  listCaptureDrafts,
   type CaptureDraft,
   type DraftAlbum,
   type DraftContent,
@@ -90,6 +93,10 @@ import { withLoadedPhotos, type LoadedPhoto } from "@/lib/capturePhotos";
 import { goHome } from "@/lib/goHome";
 import { formatSongTime } from "@/lib/songPart";
 import { SongPartSheet } from "@/components/SongPartSheet";
+import { VoiceRecorderSheet } from "@/components/VoiceRecorderSheet";
+import { voiceTimeLabel, type LocalVoice, type VoiceClip } from "@/lib/voice";
+import { deleteLocalVoice, restoreDraftVoice } from "@/lib/voiceFiles";
+import { dayShort } from "@/lib/formatDate";
 // Starters, not prompts: they open a sentence for the three ways people use
 // the journal (a memory, a discovery, a day) and get out of the way.
 // The left-edge strip that asks before leaving: about as wide as iOS's own
@@ -97,6 +104,16 @@ import { SongPartSheet } from "@/components/SongPartSheet";
 const EDGE_SWIPE_WIDTH = 20;
 const EDGE_SWIPE_DISTANCE = 24;
 const EDGE_SWIPE_SLOP = 20;
+// About three lines of the reading face: the page starts small and grows.
+const WRITING_MIN_HEIGHT = 96;
+
+const SET_ICONS: Record<string, IconName> = {
+  photo: "image",
+  voice: "mic",
+  mood: "happy",
+  people: "people",
+  place: "location",
+};
 
 const STARTERS = [
   { label: "It takes me back to…", text: "It takes me back to " },
@@ -104,7 +121,7 @@ const STARTERS = [
   { label: "Today I…", text: "Today I " },
 ] as const;
 
-type DetailSheet = "mood" | "people" | "place" | "date" | "part" | null;
+type DetailSheet = "mood" | "people" | "place" | "date" | "part" | "voice" | null;
 
 function isSameDay(a: Date, b: Date) {
   return a.toDateString() === b.toDateString();
@@ -117,11 +134,7 @@ function formatDateChip(date: Date | null) {
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
   if (isSameDay(date, yesterday)) return "Yesterday";
-  return date.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(date.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}),
-  });
+  return dayShort(date, now);
 }
 
 function withMore(first: string, count: number) {
@@ -175,6 +188,12 @@ export default function CreateMomentScreen() {
     photosTo?: string;
     /** From "Continue a draft" (components/CaptureMenu): pick up exactly this draft. */
     draftId?: string;
+    /** From Your day (Journaling Suggestions, lib/yourDay.ts): the suggestion's place. */
+    placeName?: string;
+    placeLat?: string;
+    placeLng?: string;
+    /** From Your day: the suggestion's contacts, as a JSON array of names. */
+    peopleNames?: string;
   }>();
 
   // Opened from a widget or control: worth knowing whether capture-from-
@@ -208,6 +227,21 @@ export default function CreateMomentScreen() {
   // song the part belongs to, so a continued draft can bring its own back.
   const [songPartMs, setSongPartMs] = useState<number | null>(null);
   const [songDurationMs, setSongDurationMs] = useState<number | null>(null);
+  // A voice recording (lib/voice.ts): a take on this phone until the save
+  // uploads it. A draft keeps it; it's deleted from the phone once saved,
+  // on Discard and on "Start fresh" (lib/voiceFiles.ts).
+  const [voice, setVoice] = useState<LocalVoice | null>(null);
+  // The same objects from render to render (this screen isn't compiled by
+  // the React Compiler), so the voice sheet doesn't re-render per keystroke.
+  const voiceClip = useMemo<VoiceClip | null>(
+    () => (voice ? { kind: "local", uri: voice.uri, durationMs: voice.durationMs } : null),
+    [voice]
+  );
+  const onVoiceChange = useCallback(
+    (clip: VoiceClip | null) =>
+      setVoice(clip?.kind === "local" ? { uri: clip.uri, durationMs: clip.durationMs } : null),
+    []
+  );
   const songKey = song ? `${song.provider}:${song.appleMusicId ?? song.spotifyId ?? song.id}:${song.title}` : "";
   const partSongKey = useRef(songKey);
   useEffect(() => {
@@ -267,7 +301,7 @@ export default function CreateMomentScreen() {
     handleSongChange,
   ]);
 
-  // Handle Spotify cross-search candidates from share intent
+  // Several catalog matches from a share (a Spotify song, a YouTube Music album)
   useEffect(() => {
     if (params.shareCandidates) {
       try {
@@ -369,7 +403,8 @@ export default function CreateMomentScreen() {
   }, [params.promptStarter, replaceReflection]);
 
   const [selectedMoods, setSelectedMoods] = useState<string[]>([]);
-  const [people, setPeople] = useState<string[]>([]);
+  // Your day hands over the suggestion's contacts and place (lib/yourDay.ts).
+  const [people, setPeople] = useState<string[]>(() => peopleFromParams(params.peopleNames));
   // Names linked to friends (private to the owner; components/PeopleInput.tsx).
   const [peopleLinks, setPeopleLinks] = useState<PersonLink[]>([]);
   // Dated when it happened when it came from Last week, else now.
@@ -377,10 +412,11 @@ export default function CreateMomentScreen() {
     const at = Number(params.momentAt);
     return Number.isFinite(at) && at > 0 ? new Date(at) : new Date();
   });
-  const [locationResult, setLocationResult] = useState<GeoResult | null>(null);
+  const [locationResult, setLocationResult] = useState<GeoResult | null>(() => placeFromParams(params));
   const [weatherResult, setWeatherResult] = useState<WeatherResult | null>(null);
   const [metaSuggestion, setMetaSuggestion] = useState<{ date?: Date; location?: string; lat?: number; lng?: number } | null>(null);
   const [detailSheet, setDetailSheet] = useState<DetailSheet>(null);
+  const closeDetailSheet = useCallback(() => setDetailSheet(null), []);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [albums, setAlbums] = useState<Album[]>([]);
   const [selectedAlbum, setSelectedAlbum] = useState<Album | null>(null);
@@ -391,6 +427,8 @@ export default function CreateMomentScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [promptPickerVisible, setPromptPickerVisible] = useState(false);
+  const [startMenuOpen, setStartMenuOpen] = useState(false);
+  const [startDrafts, setStartDrafts] = useState<CaptureDraft[]>([]);
 
   const loadAlbums = useCallback(() => {
     if (user && albums.length === 0) fetchAlbums(user.id).then(setAlbums).catch(() => {});
@@ -399,9 +437,10 @@ export default function CreateMomentScreen() {
   // Drafts: what the person added survives a crash or iOS killing the app,
   // silently, and closing capture asks whether to keep it (below, by
   // close()). A draft keeps the writing, song, photos and videos, moods,
-  // people, date, place and album (lib/captureDraft.ts). This capture writes
-  // only its own draft, so a pre-filled one (a share, Last week, From before,
-  // a prompt, Identify) leaves an earlier draft alone. A blank capture opens
+  // people, date, place, album and voice recording (lib/captureDraft.ts).
+  // This capture writes only its own draft, so a pre-filled one (a share,
+  // Last week, From before, a prompt, Identify) leaves an earlier draft
+  // alone. A blank capture opens
   // blank; from "Continue a draft" it picks up exactly that draft (draftId),
   // and writes wait until that read is done. After the save, or Discard,
   // nothing is written again.
@@ -445,13 +484,15 @@ export default function CreateMomentScreen() {
       place: locationResult,
       album: selectedAlbum ? { id: selectedAlbum.id, name: selectedAlbum.name } : draftAlbum,
       partMs: songPartMs,
+      voice,
     }),
-    [reflection, song, photos, photoAssets, photoVideos, selectedMoods, people, peopleLinks, momentDate, locationResult, selectedAlbum, draftAlbum, songPartMs]
+    [reflection, song, photos, photoAssets, photoVideos, selectedMoods, people, peopleLinks, momentDate, locationResult, selectedAlbum, draftAlbum, songPartMs, voice]
   );
 
   // A continued draft back into the form; `restored` is its photos as files
-  // on this phone now (lib/captureDraftFiles.ts).
-  const applyDraft = (draft: CaptureDraft, restored: DraftPhoto[]) => {
+  // on this phone now (lib/captureDraftFiles.ts), `restoredVoice` its
+  // recording if the file is still there.
+  const applyDraft = (draft: CaptureDraft, restored: DraftPhoto[], restoredVoice: LocalVoice | null) => {
     replaceReflection(draft.reflection, false);
     if (draft.song) {
       handleSongChange(draft.song);
@@ -478,6 +519,7 @@ export default function CreateMomentScreen() {
     if (draft.date !== undefined) setMomentDate(draft.date === null ? null : new Date(draft.date));
     if (draft.place) setLocationResult(draft.place);
     if (draft.album) setDraftAlbum(draft.album);
+    if (restoredVoice) setVoice(restoredVoice);
     setRestoredDraftAt(draft.savedAt);
   };
 
@@ -486,7 +528,7 @@ export default function CreateMomentScreen() {
     const prefilled =
       !!params.songTitle || !!params.promptStarter || !!params.shareCandidates ||
       !!params.shareFailedUrl || !!params.sharedPhotoPaths || params.identify === "1" ||
-      !!params.photosDay;
+      !!params.photosDay || params.source === "your_day";
     const session = startDraftSession(newDraftId(), prefilled);
     draftSession.current = session;
     if (session.phase === "open") return;
@@ -503,7 +545,7 @@ export default function CreateMomentScreen() {
         releaseDraft(draft.id);
         draft = null;
       }
-      if (draft) applyDraft(draft, restored);
+      if (draft) applyDraft(draft, restored, restoreDraftVoice(draft.voice));
       draftSession.current = afterDraftLoad(draftSession.current ?? session, draft);
       // Anything typed while the read was in flight: keep it now rather
       // than at the next keystroke.
@@ -566,6 +608,12 @@ export default function CreateMomentScreen() {
     setLocationResult(null);
     setSelectedAlbum(null);
     setDraftAlbum(null);
+    // The recording stays with the draft just written, not the new capture.
+    // An open detail sheet closes (it was about the old capture). A voice
+    // take still being made is thrown away: VoiceRecorderSheet's session is
+    // this shareKey, so it can't land here or delete the draft's take.
+    setVoice(null);
+    setDetailSheet(null);
     setRestoredDraftAt(null);
     // Only a new share starts this.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -602,15 +650,17 @@ export default function CreateMomentScreen() {
     setDraftAlbum(null);
     setWeatherResult(null);
     setMetaSuggestion(null);
+    setVoice(null);
     setError("");
   };
 
-  // The draft's photos, moods and the rest go too: its kept photo copies are
-  // deleted with it.
+  // The draft's photos, moods and the rest go too: its kept photo copies and
+  // its recording are deleted with it.
   const startFresh = () => {
     Haptics.selectionAsync();
     const current = draftSession.current;
     if (user && canWriteDraft(current)) void discardCaptureDraft(user.id, current.id);
+    deleteLocalVoice(voice?.uri);
     clearForm();
   };
 
@@ -732,9 +782,38 @@ export default function CreateMomentScreen() {
     .failOffsetY([-EDGE_SWIPE_SLOP, EDGE_SWIPE_SLOP])
     .onStart(askBeforeLeaving);
 
+  // A capture that closes without a moment sends capture_abandoned on the
+  // way out: what it held and for how long, never the words (retention
+  // diagnosis, 2026-12-08: people picked a song and left, and nothing said
+  // why). Saved or queued sets endedInMoment first.
+  const endedInMoment = useRef(false);
+  const lastKeepChoice = useRef<"keep" | "discard" | null>(null);
+  const abandonState = useRef({ hasSong: false, hasReflection: false, photoCount: 0 });
+  useEffect(() => {
+    abandonState.current = { hasSong: !!song, hasReflection: reflection.trim().length > 0, photoCount: photos.length };
+  }, [song, reflection, photos]);
+  useEffect(
+    () => () => {
+      if (endedInMoment.current) return;
+      const held = abandonState.current;
+      posthog.capture("capture_abandoned", {
+        has_song: held.hasSong,
+        has_reflection: held.hasReflection,
+        photo_count: held.photoCount,
+        open_ms: sinceOpen(),
+        source: params.source ?? null,
+        draft: lastKeepChoice.current,
+      });
+    },
+    // Once, on leaving; everything it reads is a ref or fixed for the screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
   const chooseKeep = (choice: "keep" | "discard") => {
     Haptics.selectionAsync();
     keepChoice.current = choice;
+    lastKeepChoice.current = choice;
     if (choice === "discard") {
       const current = draftSession.current;
       if (current) {
@@ -743,6 +822,7 @@ export default function CreateMomentScreen() {
         draftSession.current = afterDraftDiscarded(current);
         if (user) void discardCaptureDraft(user.id, current.id);
       }
+      deleteLocalVoice(latestDraft.current.voice?.uri);
     }
     setKeepAsk(false);
   };
@@ -769,6 +849,7 @@ export default function CreateMomentScreen() {
       draftSession.current = afterMomentSaved(session);
       void discardCaptureDraft(user.id, session.id);
     }
+    endedInMoment.current = true;
     posthog.capture("moment_queued_offline", momentQueuedProperties(input, reason));
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     setListNotice(QUEUED_NOTICE);
@@ -829,6 +910,8 @@ export default function CreateMomentScreen() {
         weatherResult,
         captureSource,
         songPartMs,
+        voiceUri: voice?.uri ?? null,
+        voiceDurationMs: voice?.durationMs ?? null,
       };
 
       // No connection: straight to the outbox, saved when it's back
@@ -859,6 +942,8 @@ export default function CreateMomentScreen() {
         draftSession.current = afterMomentSaved(session);
         void discardCaptureDraft(user.id, session.id);
       }
+      // Uploaded with the moment: the take on the phone has done its job.
+      deleteLocalVoice(voice?.uri);
 
       // Captured before the form reset below clears selectedAlbum.
       const savedToAlbumId = selectedAlbum?.id;
@@ -868,6 +953,9 @@ export default function CreateMomentScreen() {
         capture_ms: sinceOpen(),
         save_ms: sinceSave(),
         source: params.source ?? null,
+        // Whether there's a recording and how long; never the audio itself.
+        has_voice: !!voice,
+        voice_ms: voice?.durationMs ?? null,
       });
 
       checkAndNotifyMilestone(user.id).catch(() => {});
@@ -905,10 +993,12 @@ export default function CreateMomentScreen() {
 
       // Saved: nothing left to ask about. Lift the close guard now; the
       // reset above only lands on the next render.
+      endedInMoment.current = true;
       allowLeave();
       close();
     } catch (e: any) {
       Sentry.captureException(e);
+      posthog.capture("moment_save_failed", { where: "capture", kind: errorKind(e) });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setError(friendlyError(e));
       setTimeout(() => scrollViewRef.current?.scrollToEnd({ animated: true }), 100);
@@ -921,11 +1011,6 @@ export default function CreateMomentScreen() {
     Keyboard.dismiss();
     Haptics.selectionAsync();
     setDetailSheet(sheet);
-  };
-
-  const applyStarter = (text: string) => {
-    Haptics.selectionAsync();
-    replaceReflection(text, true);
   };
 
   const moodLabel = (value: string) =>
@@ -956,6 +1041,14 @@ export default function CreateMomentScreen() {
           },
         ]
       : []),
+    // A recording of what the song is doing for you (lib/voice.ts).
+    {
+      key: "voice",
+      icon: "mic-outline",
+      label: voice ? `Voice ${voiceTimeLabel(voice.durationMs)}` : "Voice",
+      set: !!voice,
+      onPress: () => openSheet("voice"),
+    },
     {
       key: "mood",
       icon: "happy-outline",
@@ -996,6 +1089,10 @@ export default function CreateMomentScreen() {
       },
     },
   ];
+
+  const attachedWords = chips
+    .filter((c) => c.set && c.key !== "photo" && c.key !== "voice")
+    .map((c) => ({ key: c.key, label: c.label, onPress: c.onPress }));
 
   return (
     <KeyboardAvoidingView
@@ -1049,20 +1146,16 @@ export default function CreateMomentScreen() {
           lit
         />
 
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Button
-            testID="create-full-page"
-            label="Full page"
-            icon="expand-outline"
-            variant="text"
-            tone="secondary"
-            size="pill"
-            onPress={openFullPage}
-            accessibilityLabel="Write on a full page"
-            align="center"
-          />
-        </View>
+        {/* What's attached reads in the entry, in Meta. */}
+        {attachedWords.length ? (
+          <View style={styles.attachedRow}>
+            {attachedWords.map((w, i) => (
+              <Text key={w.key} style={styles.attachedText} onPress={w.onPress} suppressHighlighting>
+                {i > 0 ? "  ·  " : ""}{w.label}
+              </Text>
+            ))}
+          </View>
+        ) : <View style={styles.pageGap} />}
 
         {restoredDraftAt !== null ? (
           <View style={styles.draftRow} testID="create-draft-line">
@@ -1083,42 +1176,59 @@ export default function CreateMomentScreen() {
         ) : null}
 
         {/* Borderless, in the reading face: this is a page, not a form
-            field, so it is the writer exception to TextField. */}
-        <TextInput
-          key={reflectionSeed.key}
-          testID="create-reflection"
-          style={styles.reflectionInput}
-          // A pairing's question ("What was playing on the drive to Kona?")
-          // asks; it never answers. Otherwise the usual prompt.
-          placeholder={params.promptQuestion || "What's this song doing for you?"}
-          placeholderTextColor={theme.colors.placeholder}
-          cursorColor={theme.colors.accent}
-          selectionColor={theme.colors.accentText}
-          accessibilityLabel="Write about this song"
-          multiline
-          scrollEnabled={false}
-          textAlignVertical="top"
-          autoCapitalize="sentences"
-          autoCorrect
-          defaultValue={reflectionSeed.text}
-          autoFocus={reflectionSeed.focus}
-          onChangeText={setReflection}
-        />
+            field, so it is the writer exception to TextField.
+            An uncontrolled multiline input doesn't grow with its text (it
+            stayed at minHeight and hid every line past it), so an unseen
+            copy of the writing sets the height and the input fills it. */}
+        <View style={styles.writingWrap}>
+          <Text
+            style={[styles.reflectionInput, styles.writingSizer]}
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+          >
+            {reflection + " "}
+          </Text>
+          <TextInput
+            key={reflectionSeed.key}
+            testID="create-reflection"
+            style={[styles.reflectionInput, StyleSheet.absoluteFill]}
+            // A pairing's question ("What was playing on the drive to Kona?")
+            // asks; it never answers. Otherwise the usual prompt.
+            placeholder={params.promptQuestion || "What's this song doing for you?"}
+            placeholderTextColor={theme.colors.placeholder}
+            cursorColor={theme.colors.accent}
+            selectionColor={theme.colors.accentText}
+            accessibilityLabel="Write about this song"
+            multiline
+            scrollEnabled={false}
+            textAlignVertical="top"
+            autoCapitalize="sentences"
+            autoCorrect
+            defaultValue={reflectionSeed.text}
+            autoFocus={reflectionSeed.focus}
+            onChangeText={setReflection}
+          />
+        </View>
 
-        {reflection.trim().length === 0 && (
-          <View style={styles.starters}>
-            {STARTERS.map((starter) => (
-              <Chip key={starter.label} label={starter.label} onPress={() => applyStarter(starter.text)} />
-            ))}
-            <Chip
-              label="More prompts"
-              onPress={() => {
-                Keyboard.dismiss();
-                setPromptPickerVisible(true);
-              }}
-            />
-          </View>
-        )}
+        {/* The other ways in (drafts, Last
+            week, From before, Your day), while capture is still blank. */}
+        {!song && reflection.trim().length === 0 && !params.draftId ? (
+          <Text
+            testID="create-more-ways"
+            style={styles.startFrom}
+            onPress={() => {
+              Keyboard.dismiss();
+              const read = user ? listCaptureDrafts(user.id) : Promise.resolve([]);
+              void read.then((d) => {
+                setStartDrafts(d);
+                setStartMenuOpen(true);
+              });
+            }}
+            suppressHighlighting
+          >
+            More ways to start
+          </Text>
+        ) : null}
 
         {params.photosDay ? (
           <DayPhotosSuggestion
@@ -1151,28 +1261,33 @@ export default function CreateMomentScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
 
-      {/* The detail bar: quiet chip-paper pills that fill with ink once they
-          hold a value, so the bar doubles as a summary of what's attached. */}
-      <View style={[styles.detailBar, { paddingBottom: keyboardVisible ? theme.spacing.md : Math.max(insets.bottom, theme.spacing.md) }]}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="always"
-          contentContainerStyle={styles.detailBarContent}
-        >
-          {chips.map((chip) => (
-            <Chip
-              key={chip.key}
-              testID={`create-detail-${chip.key}`}
-              label={chip.label}
-              icon={chip.icon}
-              variant="filled"
-              selected={chip.set}
-              onPress={chip.onPress}
-              style={styles.detailChip}
-            />
-          ))}
-        </ScrollView>
+      {/* One glass capsule of icons. */}
+      <View style={[styles.detailBar, { paddingBottom: keyboardVisible ? theme.spacing.sm : Math.max(insets.bottom, theme.spacing.md) }]}>
+        <CaptureToolbar
+          tools={[
+            {
+              key: "prompt",
+              icon: "bulb-outline" as IconName,
+              label: "Prompts",
+              set: false,
+              onPress: () => {
+                Keyboard.dismiss();
+                setPromptPickerVisible(true);
+              },
+            },
+            ...chips.filter((c) => c.key !== "date" && c.key !== "album").map((c) => ({
+            key: c.key,
+            icon: c.icon,
+            setIcon: SET_ICONS[c.key],
+            label: c.label,
+            set: c.set,
+            onPress: c.onPress,
+          }))]}
+          more={[
+            ...chips.filter((c) => c.key === "date" || c.key === "album").map((c) => ({ key: c.key, label: c.key === "date" ? "Date" : "Add to album", icon: c.icon, onPress: c.onPress })),
+            { key: "fullpage", label: "Write on a full page", icon: "expand-outline" as IconName, onPress: openFullPage },
+          ]}
+        />
       </View>
 
       <BottomSheet visible={detailSheet === "mood"} onClose={() => setDetailSheet(null)} title="Mood" keyboardAvoiding>
@@ -1206,6 +1321,17 @@ export default function CreateMomentScreen() {
           durationMs={songDurationMs}
           value={songPartMs}
           onChange={setSongPartMs}
+        />
+      ) : null}
+
+      {user ? (
+        <VoiceRecorderSheet
+          visible={detailSheet === "voice"}
+          onClose={closeDetailSheet}
+          userId={user.id}
+          value={voiceClip}
+          onChange={onVoiceChange}
+          session={shareKey}
         />
       ) : null}
 
@@ -1281,6 +1407,7 @@ export default function CreateMomentScreen() {
         />
       ) : null}
 
+      <CaptureMenu visible={startMenuOpen} onClose={() => setStartMenuOpen(false)} drafts={startDrafts} inCapture />
       <PromptPickerModal
         visible={promptPickerVisible}
         onSelect={(prompt) => {
@@ -1308,7 +1435,7 @@ export default function CreateMomentScreen() {
         testID="capture-draft-sheet"
       >
         <View style={styles.keepBody}>
-          <Text style={styles.keepMessage}>You can finish it from + later.</Text>
+          <Text style={styles.keepMessage}>Pick it up later from +, under More ways to start.</Text>
           <Button testID="capture-draft-keep" label="Keep draft" onPress={() => chooseKeep("keep")} />
           <Button
             testID="capture-draft-discard"
@@ -1322,7 +1449,7 @@ export default function CreateMomentScreen() {
         </View>
       </BottomSheet>
 
-      {/* Spotify candidate selection — quick pick, so a compact sheet */}
+      {/* Shared-song candidate selection — quick pick, so a compact sheet */}
       <BottomSheet
         visible={showCandidateModal}
         onClose={() => setShowCandidateModal(false)}
@@ -1330,7 +1457,7 @@ export default function CreateMomentScreen() {
         maxHeight="75%"
       >
         <Text style={styles.candidateSubtitle}>
-          We found several Apple Music matches for this Spotify song.
+          We found more than one Apple Music match for what you shared.
         </Text>
         <FlatList
           data={candidates}
@@ -1434,19 +1561,38 @@ function createStyles(theme: Theme) {
       color: theme.colors.textSecondary,
     },
     // The writer: Newsreader at 22/33 on paper, no field chrome.
+    writingWrap: {
+      minHeight: WRITING_MIN_HEIGHT,
+    },
+    writingSizer: {
+      opacity: 0,
+    },
     reflectionInput: {
-      minHeight: 200,
+      minHeight: WRITING_MIN_HEIGHT,
       padding: 0,
       fontFamily: theme.fonts.reading,
       fontSize: theme.fontSize.xl,
       lineHeight: theme.fontSize.xl * 1.5,
       color: theme.colors.text,
     },
-    starters: {
+    startFrom: {
+      ...theme.typography.meta,
+      fontFamily: theme.fonts.bodyMedium,
+      color: theme.colors.textSecondary,
+      marginTop: theme.spacing.lg,
+    },
+    attachedRow: {
       flexDirection: "row",
       flexWrap: "wrap",
-      gap: theme.spacing.sm,
-      marginTop: theme.spacing.xs,
+      marginTop: theme.spacing.lg,
+      marginBottom: theme.spacing.xl,
+    },
+    attachedText: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
+    },
+    pageGap: {
+      height: theme.spacing.xl,
     },
     photos: {
       marginTop: theme.spacing.xl,
@@ -1458,10 +1604,7 @@ function createStyles(theme: Theme) {
       marginTop: theme.spacing.lg,
     },
     detailBar: {
-      paddingTop: theme.spacing.md,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: theme.colors.divider,
-      backgroundColor: theme.colors.background,
+      paddingTop: theme.spacing.sm,
     },
     detailBarContent: {
       paddingHorizontal: theme.spacing.xl,

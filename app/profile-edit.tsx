@@ -11,7 +11,6 @@ import {
   Alert,
   ScrollView,
   FlatList,
-  Linking,
 } from "react-native";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -29,6 +28,7 @@ import { confirmSheet } from "@/components/ConfirmSheet";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import { ensureCameraAccess } from "@/lib/permissions";
 import { Icon } from "@/components/Icon";
 import { useAuth } from "@/contexts/AuthContext";
 import { uploadAvatar, getPublicPhotoUrl } from "@/lib/storage";
@@ -286,18 +286,7 @@ export default function ProfileEditScreen() {
       async (buttonIndex) => {
         let result: ImagePicker.ImagePickerResult | null = null;
         if (buttonIndex === 1) {
-          const { status } = await ImagePicker.requestCameraPermissionsAsync();
-          if (status !== "granted") {
-            Alert.alert(
-              "Allow camera access",
-              "To take a photo, allow camera access in Settings.",
-              [
-                { text: "Cancel", style: "cancel" },
-                { text: "Open Settings", onPress: () => Linking.openSettings() },
-              ]
-            );
-            return;
-          }
+          if (!(await ensureCameraAccess())) return;
           result = await ImagePicker.launchCameraAsync({
             mediaTypes: ["images"], quality: 0.8, allowsEditing: true, aspect: [1, 1],
           });

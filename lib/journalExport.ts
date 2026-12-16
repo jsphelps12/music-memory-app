@@ -6,6 +6,9 @@
 // buildJournalHtml is pure and tested (lib/__tests__/journalExport.test.ts);
 // exportJournalPdf does the fetching, printing and sharing.
 
+import { artworkUrlAtSize } from "@/lib/itunes";
+import { dayLong, formatDate, monthName } from "@/lib/formatDate";
+
 export interface ExportMoment {
   /** The moment id: the last tiebreak, so the order never depends on the fetch. */
   id?: string;
@@ -52,17 +55,12 @@ function dayOf(m: Pick<ExportMoment, "momentDate" | "createdAt">): string {
 
 function longDate(day: string): string {
   const [y, mo, d] = day.split("-").map(Number);
-  return new Date(y, mo - 1, d).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  return formatDate(new Date(y, mo - 1, d), { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 }
 
 function monthHead(day: string): string {
   const [y, mo] = day.split("-").map(Number);
-  return new Date(y, mo - 1, 1).toLocaleDateString("en-US", { month: "long" });
+  return monthName(new Date(y, mo - 1, 1));
 }
 
 /** "With Maya, Ben and Ali". */
@@ -71,11 +69,6 @@ function withPeople(people: string[]): string | null {
   if (p.length === 0) return null;
   if (p.length === 1) return `With ${p[0]}`;
   return `With ${p.slice(0, -1).join(", ")} and ${p[p.length - 1]}`;
-}
-
-/** Larger artwork from an iTunes artwork URL (…/200x200bb.jpg → 300x300). */
-function artAt(url: string, size: number): string {
-  return url.replace(/\/\d+x\d+bb\./, `/${size}x${size}bb.`);
 }
 
 /**
@@ -108,7 +101,7 @@ export function buildJournalHtml(moments: ExportMoment[], opts: ExportOptions = 
     first && last
       ? `${longDate(dayOf(first)).replace(/^\w+, /, "")} – ${longDate(dayOf(last)).replace(/^\w+, /, "")}`
       : "";
-  const exported = now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  const exported = dayLong(now);
 
   let body = "";
   let year = "";
@@ -132,7 +125,7 @@ export function buildJournalHtml(moments: ExportMoment[], opts: ExportOptions = 
       ? moods.map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w.toLowerCase())).join(" · ")
       : "";
     const art = m.songArtworkUrl
-      ? `<img class="art" src="${escapeHtml(artAt(m.songArtworkUrl, 300))}" alt="">`
+      ? `<img class="art" src="${escapeHtml(artworkUrlAtSize(m.songArtworkUrl, 300))}" alt="">`
       : `<div class="art blank"></div>`;
     const photos = m.photoUrls.length
       ? `<div class="photos">${m.photoUrls

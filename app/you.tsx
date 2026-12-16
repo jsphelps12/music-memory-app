@@ -28,9 +28,15 @@ import { INSIGHTS_MIN_MOMENTS, artistHighlights, insightsSummary, journalInsight
 import { artworkUrlAtSize } from "@/lib/itunes";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
 import { Icon } from "@/components/Icon";
+import { Avatar } from "@/components/Avatar";
+import { Button } from "@/components/Button";
+import { useFriends } from "@/hooks/useFriends";
 import { PhotoViewer } from "@/components/PhotoViewer";
 import { ErrorBanner } from "@/components/ErrorBanner";
 import { useAuth } from "@/contexts/AuthContext";
+import { useListeningService } from "@/hooks/useListeningService";
+import { usePullToRefresh } from "@/hooks/usePullToRefresh";
+import { LISTENING_SERVICES, SPOTIFY_SIGN_IN, listeningServiceLabel, type ListeningService } from "@/lib/listeningService";
 import type { ProviderSwitchResult } from "@/contexts/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { getPublicPhotoUrl, avatarFullPathFor } from "@/lib/storage";
@@ -42,6 +48,7 @@ import { fetchBrowseMetadata } from "@/lib/browse";
 import { eligibleReviewYears } from "@/lib/yearInReview";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
+import { monthName, monthYear } from "@/lib/formatDate";
 
 // You (2026-11-20): a pushed screen, opened from the avatar on the Journal
 // header. A quiet header, your years, friends and the music service. What
@@ -52,11 +59,6 @@ const STALE_TIME = PROFILE_STATS_STALE;
 
 // BottomSheet's close animation is 220ms; wait a beat past it.
 const SHEET_CLOSE_MS = 280;
-
-const MUSIC_SERVICES = [
-  { type: "apple_music", label: "Apple Music" },
-  { type: "spotify", label: "Spotify" },
-] as const;
 
 async function fetchYouSummary(userId: string) {
   const [{ count: entryCount, error }, { count: friendCount }] = await Promise.all([
@@ -74,6 +76,7 @@ async function fetchYouSummary(userId: string) {
 export default function YouScreen() {
   const router = useRouter();
   const { user, profile, refreshProfile, preferredProvider, setPreferredProvider } = useAuth();
+  const listening = useListeningService();
   const theme = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
@@ -136,14 +139,12 @@ export default function YouScreen() {
 
   // Pull-to-refresh is an explicit ask, so it bypasses the cooldown — but it
   // still stamps it, so the focus effect doesn't repeat the work moments later.
-  const [refreshing, setRefreshing] = useState(false);
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
+  const refreshAll = useCallback(() => {
     lastProfileRefresh.current = Date.now();
     refreshProfile();
-    await refetchSummary();
-    setRefreshing(false);
+    return refetchSummary();
   }, [refreshProfile, refetchSummary]);
+  const { refreshing, onRefresh: handleRefresh } = usePullToRefresh(refreshAll);
 
   const avatarUri = profile?.avatarUrl ? getPublicPhotoUrl(profile.avatarUrl) : null;
   // URL currently shown in the full-screen viewer; null = closed.
@@ -178,12 +179,12 @@ export default function YouScreen() {
     void Share.share(Platform.OS === "ios" ? { url } : { message: url });
   }, [friendToken]);
 
-  async function switchProvider(type: "apple_music" | "spotify") {
+  async function switchProvider(type: "apple_music" | "spotify", options?: { askAccess?: boolean }) {
     setSwitchingProvider(true);
     let result: ProviderSwitchResult;
     // No finally: the React Compiler skips a component that has one.
     try {
-      result = await setPreferredProvider(type);
+      result = await setPreferredProvider(type, options);
     } catch {
       result = { ok: false, reason: "failed" };
     }
@@ -193,6 +194,7 @@ export default function YouScreen() {
       ok: result.ok,
       reason: result.ok ? null : result.reason,
       premium: result.ok ? result.premium ?? null : null,
+      where: "you",
     });
     if (result.ok) {
       if (type === "spotify" && result.premium === false) {
@@ -221,25 +223,33 @@ export default function YouScreen() {
     setMusicSheetVisible(true);
   };
 
-  // A quick pick: tapping a service applies it and closes the sheet. The
-  // Spotify sign-in (and any failure alert) follows once the sheet is away.
-  const chooseProvider = (type: "apple_music" | "spotify") => {
+  // A quick pick: tapping a service applies it and closes the sheet. What you
+  // listen on is kept at once; the catalog follows. Apple Music asks for
+  // Music access; Spotify signs in only while SPOTIFY_SIGN_IN is on (a failed
+  // sign-in keeps Spotify as where songs open, with the open catalog); and
+  // anything else leaves Spotify without asking for Music access. The sign-in, prompt or alert
+  // follows once the sheet is away.
+  const chooseService = (type: ListeningService) => {
     setMusicSheetVisible(false);
-    if (preferredProvider === type) return;
+    if (listening.answered === type && (type !== "spotify" || preferredProvider === "spotify")) return;
     Haptics.selectionAsync();
+    void listening.setService(type, "you");
+    let next: (() => Promise<void>) | null = null;
+    if (type === "apple_music") next = () => switchProvider("apple_music");
+    else if (type === "spotify")
+      next = !SPOTIFY_SIGN_IN || preferredProvider === "spotify" ? null : () => switchProvider("spotify");
+    else if (preferredProvider === "spotify") next = () => switchProvider("apple_music", { askAccess: false });
+    if (!next) return;
     // Let the sheet's Modal finish closing first: iOS won't present the
     // Spotify sign-in or an alert over a Modal that's mid-dismiss.
-    setTimeout(() => void switchProvider(type), SHEET_CLOSE_MS);
+    const run = next;
+    setTimeout(() => void run(), SHEET_CLOSE_MS);
   };
 
   const displayName = profile?.displayName || null;
   const initial = (displayName ?? user?.email ?? "?").charAt(0).toUpperCase();
-  const since = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString("en-US", {
-        month: "long",
-        ...(new Date(user.created_at).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
-      })
-    : null;
+  const joined = user?.created_at ? new Date(user.created_at) : null;
+  const since = joined ? (joined.getFullYear() !== new Date().getFullYear() ? monthYear(joined) : monthName(joined)) : null;
   const entryCount = summary.data?.entryCount;
   // The count lives in the stats row now; the subtitle just says since when.
   const subtitle =
@@ -250,6 +260,8 @@ export default function YouScreen() {
         : `${entryCount} ${entryCount === 1 ? "entry" : "entries"}`;
 
   const [bannerDismissed, setBannerDismissed] = useState(false);
+  const { data: friendList } = useFriends();
+  const friendFaces = (friendList ?? []).filter((f) => f.status === "accepted").slice(0, 5);
 
   return (
     <View style={styles.outer}>
@@ -361,38 +373,66 @@ export default function YouScreen() {
           </Pressable>
         ) : null}
 
-        {/* Year in review, any year with enough moments */}
+        {/* Each year as a tile set in type. */}
         {reviewYears.length > 0 ? (
-          <View style={styles.rows}>
-            <SectionLabel>Your years</SectionLabel>
+          <View style={styles.yearTiles}>
             {reviewYears.map(({ year, count }) => (
-              <ListRow
+              <Pressable
                 key={year}
-                label={`Your ${year} in songs`}
-                detail={`${count} moments`}
+                style={({ pressed }) => [styles.yearTile, pressed && styles.pressed]}
                 onPress={() => router.push(`/year/${year}`)}
-              />
+                accessibilityRole="button"
+                accessibilityLabel={`Your ${year} in songs, ${count} moments`}
+              >
+                <Text style={styles.yearNumber}>{year}</Text>
+                <View style={styles.yearText}>
+                  <Text style={styles.yearTitle}>Your year in songs</Text>
+                  <Text style={styles.yearMeta}>{count} moments</Text>
+                </View>
+                <Icon name="chevron-forward" size={16} color={theme.colors.textSecondary} />
+              </Pressable>
             ))}
           </View>
         ) : null}
 
-        {/* Friends · your friend link · Music service */}
-        <View style={styles.rows}>
-          <ListRow
-            label="Friends"
-            detail={summary.data ? String(summary.data.friendCount) : undefined}
+        {/* Friends as faces, the link as a button. */}
+        <View style={styles.friendsBlock}>
+          <SectionLabel>Friends</SectionLabel>
+          <Pressable
+            style={({ pressed }) => [styles.friendsRow, pressed && styles.pressed]}
             onPress={() => router.push("/friends-list")}
-          />
+            accessibilityRole="button"
+            accessibilityLabel={`Friends, ${summary.data?.friendCount ?? 0}`}
+          >
+            <View style={styles.faces}>
+              {friendFaces.map((f, i) => (
+                <View key={f.otherUserId} style={[styles.face, i > 0 && styles.faceOverlap]}>
+                  <Avatar path={f.otherUserAvatarUrl} name={f.otherUserDisplayName} size={40} />
+                </View>
+              ))}
+            </View>
+            <Text style={styles.friendsText}>
+              {summary.data ? `${summary.data.friendCount} ${summary.data.friendCount === 1 ? "friend" : "friends"}` : "Friends"}
+            </Text>
+            <Icon name="chevron-forward" size={16} color={theme.colors.textSecondary} />
+          </Pressable>
           {friendToken ? (
-            <ListRow
+            <Button
               label="Share your friend link"
+              icon="share-outline"
+              variant="secondary"
+              size="pill"
               onPress={handleShareFriendLink}
-              accessibilityHint="Anyone who opens it becomes your friend"
+              fullWidth={false}
+              style={styles.friendLink}
             />
           ) : null}
+        </View>
+
+        <View style={styles.rows}>
           <ListRow
             label="Music service"
-            detail={switchingProvider ? "Connecting…" : preferredProvider === "spotify" ? "Spotify" : "Apple Music"}
+            detail={switchingProvider ? "Connecting…" : listeningServiceLabel(listening.service)}
             onPress={handleMusicService}
           />
         </View>
@@ -405,16 +445,16 @@ export default function YouScreen() {
       >
         <View style={styles.sheetBody}>
           <Text style={styles.sheetNote}>
-            Where your songs open and play.
+            What you listen on. Your songs open there.
           </Text>
           <View style={styles.sheetList}>
-            {MUSIC_SERVICES.map(({ type, label }) => (
+            {LISTENING_SERVICES.map(({ type, label }) => (
               <ListRow
                 key={type}
                 label={label}
                 accessory="check"
-                selected={preferredProvider === type}
-                onPress={() => chooseProvider(type)}
+                selected={listening.service === type}
+                onPress={() => chooseService(type)}
               />
             ))}
           </View>
@@ -495,15 +535,15 @@ function createStyles(theme: Theme) {
       paddingTop: theme.spacing.xs,
     },
     header: {
-      flexDirection: "row",
       alignItems: "center",
-      gap: theme.spacing.md + 2,
+      gap: theme.spacing.md,
       paddingHorizontal: theme.spacing.xl,
+      paddingTop: theme.spacing.sm,
     },
     avatar: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
+      width: 96,
+      height: 96,
+      borderRadius: 48,
     },
     avatarEmpty: {
       backgroundColor: theme.colors.fill,
@@ -517,19 +557,82 @@ function createStyles(theme: Theme) {
       color: theme.colors.text,
     },
     headerText: {
-      flex: 1,
+      alignItems: "center",
     },
     name: {
       ...theme.typography.headline,
-      fontSize: theme.fontSize["2xl"],
-      lineHeight: 32,
+      fontSize: 32,
+      lineHeight: 38,
       color: theme.colors.text,
+      textAlign: "center",
     },
     subtitle: {
       ...theme.typography.meta,
       fontSize: theme.fontSize.sm,
       marginTop: 2,
       color: theme.colors.textSecondary,
+      textAlign: "center",
+    },
+    yearTiles: {
+      paddingHorizontal: theme.spacing.xl,
+      marginTop: theme.spacing["2xl"],
+      gap: theme.spacing.sm,
+    },
+    yearTile: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.lg,
+      paddingVertical: theme.spacing.lg,
+      paddingHorizontal: theme.spacing.xl,
+      borderRadius: theme.radii.lg,
+      backgroundColor: theme.colors.fill,
+    },
+    yearNumber: {
+      fontFamily: theme.fonts.display,
+      fontSize: 40,
+      lineHeight: 46,
+      color: theme.colors.text,
+    },
+    yearText: {
+      flex: 1,
+    },
+    yearTitle: {
+      ...theme.typography.bodyStrong,
+      color: theme.colors.text,
+    },
+    yearMeta: {
+      ...theme.typography.meta,
+      color: theme.colors.textSecondary,
+    },
+    friendsBlock: {
+      paddingHorizontal: theme.spacing.xl,
+      marginTop: theme.spacing["2xl"],
+    },
+    friendsRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.spacing.md,
+      paddingVertical: theme.spacing.md,
+    },
+    faces: {
+      flexDirection: "row",
+    },
+    face: {
+      borderRadius: 22,
+      borderWidth: 2,
+      borderColor: theme.colors.background,
+    },
+    faceOverlap: {
+      marginLeft: -12,
+    },
+    friendsText: {
+      ...theme.typography.body,
+      flex: 1,
+      color: theme.colors.text,
+    },
+    friendLink: {
+      alignSelf: "flex-start",
+      marginTop: theme.spacing.xs,
     },
     banner: {
       paddingHorizontal: theme.spacing.xl,

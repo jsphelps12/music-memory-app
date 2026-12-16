@@ -45,6 +45,11 @@ export interface AuthRouteInput {
   hasLaunched: boolean | null;
   /** expo-router's `useSegments()`. Only the first segment is significant. */
   segments: readonly string[];
+  /**
+   * An emailed auth link in progress (lib/passwordRecoveryState.ts): its code
+   * is being exchanged, or it was a password reset. Absent means "idle".
+   */
+  recovery?: "idle" | "exchanging" | "recovering";
 }
 
 export interface AuthRouteDecision {
@@ -60,6 +65,7 @@ export const ROUTE_WELCOME = "/(auth)/welcome";
 export const ROUTE_SIGN_IN = "/(auth)/sign-in";
 export const ROUTE_ONBOARDING = "/onboarding";
 export const ROUTE_TABS = "/(tabs)";
+export const ROUTE_SET_PASSWORD = "/set-password";
 
 /**
  * Screens that are legitimately open on top of the app during the onboarding
@@ -83,6 +89,7 @@ export function resolveAuthRoute(input: AuthRouteInput): AuthRouteDecision {
     onboardingCompleted,
     hasLaunched,
     segments,
+    recovery = "idle",
   } = input;
 
   // Startup state not yet resolved. The overlay and the "don't route yet" guard
@@ -97,6 +104,20 @@ export function resolveAuthRoute(input: AuthRouteInput): AuthRouteDecision {
   }
 
   const first = segments[0];
+
+  if (session && recovery === "recovering") {
+    // A password-reset link signed them in: they set a new password before
+    // anything else (or choose not to on that screen, which ends this).
+    return first === "set-password"
+      ? NO_DECISION
+      : { redirect: ROUTE_SET_PASSWORD, showOverlay: false, writeHasLaunched: false };
+  }
+  if (session && recovery === "exchanging") {
+    // The link's exchange signs them in before it can say whether it was a
+    // reset: routing to the app now would flash it before /set-password.
+    return NO_DECISION;
+  }
+
   const inAuthGroup = first === "(auth)";
   const inOnboarding = first === "onboarding";
   const inOnboardingAdjacent = inOnboarding || ONBOARDING_ADJACENT_SEGMENTS.has(first ?? "");

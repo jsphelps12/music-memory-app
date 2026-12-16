@@ -55,6 +55,7 @@ import {
   ARRIVAL_SETTLE_MS,
   ARRIVAL_SLIDE_MS,
 } from "@/lib/momentArrival";
+import { dayShort, formatDate, parseDay } from "@/lib/formatDate";
 
 interface Props {
   item: MomentCardData;
@@ -103,6 +104,10 @@ interface Props {
    * then settles to a row's. The host decides when (once, in view).
    */
   arriving?: boolean;
+  /** The day in a column on the left (the Journal). */
+  dateRail?: boolean;
+  /** With dateRail: false for the second moment of a day (the column stays, empty). */
+  railShowsDay?: boolean;
 }
 
 /**
@@ -145,6 +150,8 @@ function MomentCardComponent({
   onToggleSelect,
   onOpen,
   arriving = false,
+  dateRail = false,
+  railShowsDay = true,
 }: Props) {
   const theme = useTheme();
   const router = useRouter();
@@ -194,10 +201,8 @@ function MomentCardComponent({
     return () => clearTimeout(t);
   }, [arriving, arrival]);
   const arrivingLit = arriving && !settled;
-  const lightStrength = useArtLightStrength(
-    item.songArtworkUrl,
-    isThisPlaying || arrivingLit ? "playing" : "row"
-  );
+  const lightLit = isThisPlaying || arrivingLit;
+  const lightStrength = useArtLightStrength(item.songArtworkUrl, lightLit ? "playing" : "row");
   const lightFadeMs = arriving ? (arrivingLit ? ARRIVAL_SLIDE_MS : ARRIVAL_SETTLE_MS) : undefined;
 
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
@@ -354,14 +359,8 @@ function MomentCardComponent({
 
   // The year only when it isn't this one: lists without month headers
   // (browse, Surprise me, Shared) would otherwise make 2019 read as this fall.
-  const momentDay = item.momentDate ? new Date(item.momentDate + "T00:00:00") : null;
-  const formattedDate = momentDay
-    ? momentDay.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        ...(momentDay.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
-      })
-    : null;
+  const momentDay = item.momentDate ? parseDay(item.momentDate) : null;
+  const formattedDate = momentDay ? dayShort(momentDay, new Date()) : null;
 
   // Phase 1: moods as quiet words, not emoji. Capped at 3, in stored order.
   // Deleted custom moods are skipped rather than shown as raw ids.
@@ -391,6 +390,16 @@ function MomentCardComponent({
       accessibilityLabel={`${item.songTitle} by ${item.songArtist}${formattedDate ? `, ${formattedDate}` : ""}`}
       accessibilityState={selecting ? { selected } : undefined}
     >
+      <View style={dateRail && momentDay ? styles.railRow : undefined}>
+      {dateRail && momentDay ? (
+        <View style={styles.rail}>
+          {railShowsDay ? <>
+          <Text style={styles.railDay}>{momentDay.getDate()}</Text>
+          <Text style={styles.railWeekday}>{formatDate(momentDay, { weekday: "short" })}</Text>
+          </> : null}
+        </View>
+      ) : null}
+      <View style={dateRail && momentDay ? styles.railContent : undefined}>
       <View style={styles.header}>
         {/* Tapping the artwork plays; tapping anywhere else opens the entry. */}
         <TouchableOpacity
@@ -424,7 +433,7 @@ function MomentCardComponent({
             </Text>
           )}
         </View>
-        {formattedDate ? <Text style={styles.date}>{formattedDate}</Text> : null}
+        {formattedDate && !dateRail ? <Text style={styles.date}>{formattedDate}</Text> : null}
         {selecting ? (
           <View style={styles.selectMark}>
             {selected ? (
@@ -471,19 +480,30 @@ function MomentCardComponent({
           {moodWords ? <Text style={styles.moods} numberOfLines={1}>{moodWords}</Text> : null}
         </View>
       ) : null}
+      </View>
+      </View>
     </TouchableOpacity>
   );
 
   return (
     <Animated.View ref={animatedRef} style={[styles.row, animatedStyle]}>
-      {/* The cover's light (lib/artLight.ts): faint on every row, stronger
-          on the one playing. Bleeds to the screen edges past the list's
-          xl gutter. */}
+      {/* The cover's light (lib/artLight.ts): faint on every row, centered
+          behind the cover and title; stronger on the one playing (or just
+          saved), from the side, since the stronger light centered left a
+          smudge behind the words. The two cross-fade. Bleeds to the screen
+          edges past the list's xl gutter. */}
       {item.songArtworkUrl ? (
         <View style={styles.light}>
           <ArtLight
             uri={item.songArtworkUrl}
-            strength={lightStrength}
+            strength={lightLit ? 0 : lightStrength}
+            surface={theme.colors.background}
+            fadeMs={lightFadeMs}
+            shape="centered"
+          />
+          <ArtLight
+            uri={item.songArtworkUrl}
+            strength={lightLit ? lightStrength : 0}
             surface={theme.colors.background}
             fadeMs={lightFadeMs}
           />
@@ -531,6 +551,29 @@ function createStyles(theme: Theme) {
     header: {
       flexDirection: "row",
       alignItems: "center",
+    },
+    railRow: {
+      flexDirection: "row",
+    },
+    rail: {
+      width: 40,
+      marginRight: theme.spacing.md,
+      alignItems: "center",
+      paddingTop: 2,
+    },
+    railDay: {
+      fontFamily: theme.fonts.display,
+      fontSize: 26,
+      lineHeight: 30,
+      color: theme.colors.text,
+    },
+    railWeekday: {
+      ...theme.typography.meta,
+      fontSize: 12,
+      color: theme.colors.textSecondary,
+    },
+    railContent: {
+      flex: 1,
     },
     artworkButton: {
       width: 56,

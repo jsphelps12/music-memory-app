@@ -1,6 +1,9 @@
 /**
- * Guest moments are deleted by the delete-guest-moments edge function, never
- * from the client, and its typed failures reach the user as readable errors.
+ * A moment's delete takes its storage objects with it: its photos, and its
+ * voice recording (whose path card rows don't carry, so the delete returns
+ * it). Guest moments are deleted by the delete-guest-moments edge function,
+ * never from the client, and its typed failures reach the user as readable
+ * errors.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -63,61 +66,82 @@ describe("mediaToDelete", () => {
   const snapshot = { photoUrls: ["u1/thumb_a.jpg"], photoThumbnails: ["u1/thumb_a.jpg"] };
 
   it("takes the deleted row's paths, which a stale copy doesn't have (an original uploaded at share time)", () => {
-    const rows = [{ photo_urls: ["u1/full_a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"] }];
+    const rows = [{ photo_urls: ["u1/full_a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"], voice_path: "u1/m1-1.m4a" }];
     expect(mediaToDelete(rows, snapshot)).toEqual({
       photoPaths: ["u1/full_a.jpg", "u1/thumb_a.jpg"],
       thumbnailPaths: ["u1/thumb_a.jpg"],
+      voicePaths: ["u1/m1-1.m4a"],
     });
   });
 
   it("falls back to the caller's copy when the delete returned no row", () => {
-    expect(mediaToDelete([], snapshot)).toEqual({
+    expect(mediaToDelete([], { ...snapshot, voicePath: "u1/m1-1.m4a" })).toEqual({
       photoPaths: ["u1/thumb_a.jpg"],
       thumbnailPaths: ["u1/thumb_a.jpg"],
+      voicePaths: ["u1/m1-1.m4a"],
     });
   });
 
   it("tolerates null columns and drops duplicates", () => {
-    const rows = [{ photo_urls: null, photo_thumbnails: null }];
-    expect(mediaToDelete(rows, { photoUrls: [], photoThumbnails: [] })).toEqual({
+    const rows = [{ photo_urls: null, photo_thumbnails: null, voice_path: null }];
+    expect(mediaToDelete(rows, { photoUrls: [], photoThumbnails: [], voicePath: null })).toEqual({
       photoPaths: [],
       thumbnailPaths: [],
+      voicePaths: [],
     });
   });
 });
 
 describe("deleteMomentWithCleanup", () => {
   const card = { id: "m1", photoUrls: ["u1/a.jpg"], photoThumbnails: ["u1/thumb_a.jpg"] };
+  const removedFrom = (bucket: string) =>
+    sb.storage.remove.mock.calls.filter((_, i) => sb.storage.buckets[i] === bucket).map((c) => c[0]);
 
-  it("deletes the row, then the photos the delete handed back", async () => {
-    sb.queueData([{ photo_urls: ["u1/a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"] }]);
+  it("deletes the row, then the photos and the recording the delete handed back", async () => {
+    sb.queueData([{ photo_urls: ["u1/a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"], voice_path: "u1/m1-1.m4a" }]);
     expect(await deleteMomentWithCleanup(card)).toEqual({ error: null });
 
     expect(sb.queries[0].chain.map((c) => c.method)).toEqual(["delete", "eq", "select"]);
-    expect(sb.queries[0].chain[2].args).toEqual(["photo_urls, photo_thumbnails"]);
+    expect(sb.queries[0].chain[2].args).toEqual(["photo_urls, photo_thumbnails, voice_path"]);
     await Promise.resolve();
-    expect(sb.storage.buckets).toEqual(["moment-photos"]);
-    expect(sb.storage.remove.mock.calls).toEqual([[["u1/a.jpg", "u1/thumb_a.jpg"]]]);
+    expect(sb.storage.buckets).toEqual(["moment-photos", "moment-voice"]);
+    expect(removedFrom("moment-photos")).toEqual([["u1/a.jpg", "u1/thumb_a.jpg"]]);
+    expect(removedFrom("moment-voice")).toEqual([["u1/m1-1.m4a"]]);
   });
 
   it("removes an original the screen's copy predates (uploaded when the moment was shared)", async () => {
-    sb.queueData([{ photo_urls: ["u1/full_a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"] }]);
+    sb.queueData([{ photo_urls: ["u1/full_a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"], voice_path: null }]);
     await deleteMomentWithCleanup({ ...card, photoUrls: ["u1/thumb_a.jpg"] });
     await Promise.resolve();
-    expect(sb.storage.remove.mock.calls).toEqual([[["u1/full_a.jpg", "u1/thumb_a.jpg"]]]);
+    expect(removedFrom("moment-photos")).toEqual([["u1/full_a.jpg", "u1/thumb_a.jpg"]]);
   });
 
-  it("uses the screen's copy when the delete returned no row", async () => {
+  it("uses the recording path the screen already has too", async () => {
     sb.queueData([]);
+    await deleteMomentWithCleanup({ ...card, voicePath: "u1/m1-1.m4a" });
+    await Promise.resolve();
+    expect(removedFrom("moment-voice")).toEqual([["u1/m1-1.m4a"]]);
+  });
+
+  it("touches no recording when the moment had none", async () => {
+    sb.queueData([{ photo_urls: ["u1/a.jpg"], photo_thumbnails: ["u1/thumb_a.jpg"], voice_path: null }]);
     await deleteMomentWithCleanup(card);
     await Promise.resolve();
-    expect(sb.storage.remove.mock.calls).toEqual([[["u1/a.jpg", "u1/thumb_a.jpg"]]]);
+    expect(sb.storage.buckets).toEqual(["moment-photos"]);
+  });
+
+  it("never falls back to a delete that returns nothing: a missing column fails the delete", async () => {
+    const missing = { code: "42703", message: "column moments.voice_path does not exist" };
+    sb.queueError(missing);
+    expect(await deleteMomentWithCleanup(card)).toEqual({ error: missing });
+    expect(sb.queries).toHaveLength(1);
+    expect(sb.storage.remove).not.toHaveBeenCalled();
   });
 
   it("a failed delete removes nothing from storage", async () => {
-    const failure = { code: "42501", message: "permission denied" };
-    sb.queueError(failure);
-    expect(await deleteMomentWithCleanup(card)).toEqual({ error: failure });
+    sb.queueError("network");
+    const { error } = await deleteMomentWithCleanup({ ...card, voicePath: "u1/m1-1.m4a" });
+    expect(error).toMatchObject({ message: "network" });
     expect(sb.storage.remove).not.toHaveBeenCalled();
   });
 });

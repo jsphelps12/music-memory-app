@@ -9,6 +9,8 @@ import { describe, it, expect, vi } from "vitest";
 // notifications.ts imports expo-notifications, expo-constants, react-native and
 // the supabase client; the pure decision touches none of them.
 vi.mock("expo-notifications", () => ({}));
+// Permission reads are native; these suites test the pure rules.
+vi.mock("@/lib/permissions", () => ({}));
 vi.mock("expo-constants", () => ({ default: {} }));
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));

@@ -1,5 +1,5 @@
 import { Ref, SetStateAction, useCallback, useEffect, useImperativeHandle, useMemo, useState } from "react";
-import { View, Text, Pressable, ActionSheetIOS, Alert, Linking, StyleSheet } from "react-native";
+import { View, Text, Pressable, ActionSheetIOS, Alert, StyleSheet } from "react-native";
 import { Gesture, GestureDetector, ScrollView } from "react-native-gesture-handler";
 import Animated, {
   SharedValue,
@@ -17,12 +17,14 @@ import { PhotoViewer } from "@/components/PhotoViewer";
 import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
 import * as ImagePicker from "expo-image-picker";
+import { ensureCameraAccess } from "@/lib/permissions";
 import { extractPhotoMetadata } from "@/lib/photoMetadata";
 import { videoPoster } from "@/modules/now-playing";
 import { mapLimit } from "@/lib/mapLimit";
 import { moveItem, slotForDrag } from "@/lib/reorder";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
+import { dayLong } from "@/lib/formatDate";
 
 export interface PhotoMetaSuggestion {
   date?: Date;
@@ -125,18 +127,7 @@ export function PhotoPickerSection({
         let result: ImagePicker.ImagePickerResult | null = null;
 
         if (buttonIndex === 1) {
-          const { status } = await ImagePicker.requestCameraPermissionsAsync();
-          if (status !== "granted") {
-            Alert.alert(
-              "Allow camera access",
-              "To take a photo, allow camera access in Settings.",
-              [
-                { text: "Cancel", style: "cancel" },
-                { text: "Open Settings", onPress: () => Linking.openSettings() },
-              ]
-            );
-            return;
-          }
+          if (!(await ensureCameraAccess())) return;
           result = await ImagePicker.launchCameraAsync({
             mediaTypes: ["images"],
             quality: 0.8,
@@ -325,11 +316,7 @@ export function PhotoPickerSection({
             <Text style={styles.metaBody} numberOfLines={2}>
               {[
                 metaSuggestion.date &&
-                  `Taken ${metaSuggestion.date.toLocaleDateString("en-US", {
-                    month: "long",
-                    day: "numeric",
-                    year: "numeric",
-                  })}`,
+                  `Taken ${dayLong(metaSuggestion.date)}`,
                 metaSuggestion.location && `in ${metaSuggestion.location}`,
               ]
                 .filter(Boolean)

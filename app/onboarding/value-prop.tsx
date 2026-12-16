@@ -68,7 +68,7 @@ export default function ValuePropScreen() {
       </View>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + theme.spacing.lg }]}>
-        <Button label="Continue" onPress={() => router.push("/onboarding/timeline-preview" as any)} />
+        <Button label="Continue" onPress={() => router.push("/onboarding/listen" as any)} />
       </View>
     </View>
   );

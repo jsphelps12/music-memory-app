@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("expo-notifications", () => ({}));
+// Permission reads are native; these suites test the pure rules.
+vi.mock("@/lib/permissions", () => ({}));
 vi.mock("@/lib/lastWeekData", () => ({ isWeekDismissed: vi.fn(), weekSoFarHasContent: vi.fn() }));
 
 import { lastWeekReadyOn, recapReminderAt } from "@/lib/lastWeekReady";

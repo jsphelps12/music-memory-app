@@ -156,17 +156,14 @@ env:
 
 # --- Create a moment ---------------------------------------------------------
 - waitForAnimationToEnd
-# The empty-state CTA rather than the floating "+": on this fresh account it
-# also proves the empty Journal renders. The + taps fine by id as well since
-# it moved into its own layer (components/TabBar.tsx); before that it
-# overflowed the tab bar and XCUITest's element tap missed its clipped
-# accessibility frame. By id, not its text: "Capture a song" is also the
-# "+" button's accessibility label.
+# The empty-state CTA rather than the tab bar's "+": on this fresh account it
+# also proves the empty Journal renders. By id, not its text: "Capture a song"
+# is also the "+" tab's accessibility label.
 - tapOn:
     id: "journal-empty-capture"
 
-# The create screen doesn't open song search itself — its "Search" pill
-# (components/SongPickerSection.tsx) pushes /song-search. Waiting for it also
+# The create screen doesn't open song search itself: tapping its "Choose a
+# song" row (components/SongPickerSection.tsx) pushes /song-search. Waiting for it also
 # confirms the create screen actually opened.
 - extendedWaitUntil:
     visible:

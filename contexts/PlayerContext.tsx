@@ -10,8 +10,12 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { AppState } from "react-native";
-import { createAudioPlayer, setAudioModeAsync, AudioPlayer } from "expo-audio";
+import { createAudioPlayer, AudioPlayer } from "expo-audio";
+import { applyAppPlaybackMode } from "@/lib/audioMode";
 import { getProvider } from "@/lib/providers";
+import { playbackMayAskForAccess } from "@/lib/listeningService";
+import { listeningServiceSnapshot, loadListeningService } from "@/lib/listeningServiceStore";
+import { libraryAccessStatus } from "@/modules/now-playing";
 import type { MusicProvider } from "@/lib/providers";
 import { Song } from "@/types";
 import { DUCK_LEVEL, DUCK_MS, fadeVolume, RESTORE_MS } from "@/lib/audioMix";
@@ -100,7 +104,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     // Fire-and-forget: if the audio session can't be configured, preview
     // playback still works, it just won't play through the silent switch.
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    void applyAppPlaybackMode();
     return () => {
       unloadSound();
       providerUnsubRef.current?.();
@@ -182,9 +186,20 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
     // not start an OAuth sheet: moment detail autoplays, so an Apple Music user
     // opening a Spotify moment someone shared with them would get a Spotify
     // login popping up unprompted. Not signed in → straight to the preview.
+    // The same goes for Music access (1.5): only someone who listens on
+    // Apple Music is asked for it. Anyone else plays full songs only if they
+    // already allowed it, and otherwise hears the preview.
+    // The answer is read at sign-in; a tap right after launch waits for it.
+    let answer = listeningServiceSnapshot();
+    if (answer.userId && !answer.loaded) {
+      await loadListeningService(answer.userId).catch(() => null);
+      answer = listeningServiceSnapshot();
+    }
     const authorized = await (song.provider === "spotify"
       ? provider.isAvailable()
-      : provider.authorize()
+      : playbackMayAskForAccess(answer)
+        ? provider.authorize()
+        : Promise.resolve(libraryAccessStatus() === "authorized")
     ).catch(() => false);
 
     if (gen !== playGenRef.current) return;

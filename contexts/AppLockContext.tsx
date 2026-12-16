@@ -5,6 +5,7 @@ import * as LocalAuthentication from "expo-local-authentication";
 import { FullWindowOverlay } from "react-native-screens";
 import { usePathname } from "expo-router";
 import { monotonicMs } from "@/modules/now-playing";
+import { refreshMemoryWidget } from "@/lib/widgetData";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
@@ -45,6 +46,8 @@ interface AppLockValue {
   methodLabel: string;
   /** Turning it on or off asks for Face ID first. */
   setEnabled: (value: boolean) => Promise<SetResult>;
+  /** The cover is up (locked, or the app-switcher snapshot cover). Screen recordings pause meanwhile. */
+  coverUp: boolean;
 }
 
 const AppLockContext = createContext<AppLockValue | null>(null);
@@ -144,6 +147,7 @@ export function AppLockProvider({ children, fontsLoaded }: { children: ReactNode
       try {
         await AsyncStorage.removeItem(APP_LOCK_STORAGE_KEY);
       } catch {}
+      void refreshMemoryWidget({ force: true });
       setLockMessage(null);
       setTurnedOffNotice(decision.message);
     }
@@ -222,16 +226,22 @@ export function AppLockProvider({ children, fontsLoaded }: { children: ReactNode
       enabledRef.current = value;
       setEnabledState(value);
       setOverlayKey((k) => k + 1);
+      // The Memory widget never shows words while the lock is on.
+      void refreshMemoryWidget({ force: true });
       return { ok: true };
     },
     [methodLabel]
   );
 
-  const value = useMemo(() => ({ enabled, method, methodLabel, setEnabled }), [enabled, method, methodLabel, setEnabled]);
-
   // Until the setting is read we don't know whether to cover; the launch
   // screen is still up for that moment anyway, so cover to be safe.
   const showCover = enabled === null || locked || covered;
+  const coverUp = enabled !== false && showCover;
+
+  const value = useMemo(
+    () => ({ enabled, method, methodLabel, setEnabled, coverUp }),
+    [enabled, method, methodLabel, setEnabled, coverUp]
+  );
 
   return (
     <AppLockContext.Provider value={value}>

@@ -5,8 +5,12 @@ import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
+import { AppImage } from "@/components/AppImage";
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const ICON = require("@/assets/images/app-icon.png");
 import * as AppleAuthentication from "expo-apple-authentication";
-import { Link, useLocalSearchParams } from "expo-router";
+import { Link, router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
@@ -79,8 +83,9 @@ export default function SignInScreen() {
       {/* Centered, but never under the status bar: with the keyboard up the
           form rises, and without a top inset it slid under the clock. */}
       <View style={[styles.inner, { paddingTop: insets.top + theme.spacing.xl }]}>
-        <Text style={styles.title} accessibilityRole="header">Sign in</Text>
-        <Text style={styles.subtitle}>Welcome to Soundtracks</Text>
+        <AppImage source={ICON} style={styles.icon} contentFit="contain" />
+        <Text style={styles.title} accessibilityRole="header">Welcome back</Text>
+        <Text style={styles.subtitle}>Sign in to your journal.</Text>
 
         {registered ? (
           <View style={styles.successBox}>
@@ -95,6 +100,28 @@ export default function SignInScreen() {
             </View>
           </View>
         ) : null}
+
+        {/* Apple first (most people), then email. */}
+        {appleAvailable && (
+          <>
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+              buttonStyle={
+                theme.isDark
+                  ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
+                  : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
+              }
+              cornerRadius={theme.radii.button}
+              style={styles.appleButton}
+              onPress={handleAppleSignIn}
+            />
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or with email</Text>
+              <View style={styles.dividerLine} />
+            </View>
+          </>
+        )}
 
         <TextField
           testID="signin-email"
@@ -144,32 +171,23 @@ export default function SignInScreen() {
         <Button
           testID="signin-submit"
           label="Sign in"
+          variant={appleAvailable ? "secondary" : "primary"}
           onPress={handleSignIn}
           loading={loading}
           style={styles.button}
         />
 
-        {appleAvailable && (
-          <>
-            <View style={styles.dividerRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>or</Text>
-              <View style={styles.dividerLine} />
-            </View>
-
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-              buttonStyle={
-                theme.isDark
-                  ? AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
-                  : AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
-              }
-              cornerRadius={theme.radii.button}
-              style={styles.appleButton}
-              onPress={handleAppleSignIn}
-            />
-          </>
-        )}
+        <Button
+          testID="signin-forgot"
+          label="Forgot password?"
+          variant="text"
+          tone="secondary"
+          align="center"
+          onPress={() =>
+            router.push({ pathname: "/(auth)/forgot-password", params: email.trim() ? { email: email.trim() } : {} })
+          }
+          style={styles.forgot}
+        />
 
         <Link href="/(auth)/sign-up" replace asChild>
           <TouchableOpacity style={styles.linkContainer}>
@@ -240,8 +258,11 @@ function createStyles(theme: Theme) {
     button: {
       marginTop: theme.spacing.xs,
     },
+    forgot: {
+      marginTop: theme.spacing.md,
+    },
     linkContainer: {
-      marginTop: theme.spacing["2xl"],
+      marginTop: theme.spacing.xl,
       alignItems: "center",
     },
     linkText: {
@@ -272,6 +293,13 @@ function createStyles(theme: Theme) {
     appleButton: {
       height: 52,
       width: "100%",
+      marginTop: theme.spacing.xl,
+    },
+    icon: {
+      width: 64,
+      height: 64,
+      borderRadius: 15,
+      marginBottom: theme.spacing.xl,
     },
   });
 }

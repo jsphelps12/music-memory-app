@@ -12,6 +12,7 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import MapView, { Marker, PROVIDER_DEFAULT } from "react-native-maps";
+import { PostHogMaskView } from "posthog-react-native";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
@@ -23,6 +24,7 @@ import { IconButton } from "@/components/IconButton";
 import { Button } from "@/components/Button";
 import { friendlyError } from "@/lib/errors";
 import { artworkUrlAtSize } from "@/lib/itunes";
+import { dayMedium, parseDay } from "@/lib/formatDate";
 
 // Where the map opens before the moments arrive and frame it.
 const DEFAULT_REGION = {
@@ -96,6 +98,8 @@ export default function MomentsMapScreen() {
 
   return (
     <View style={styles.container}>
+      {/* Screen recordings don't mask maps on their own (lib/posthog.ts). */}
+      <PostHogMaskView style={StyleSheet.absoluteFill}>
       <MapView
         ref={mapRef}
         style={StyleSheet.absoluteFill}
@@ -121,6 +125,7 @@ export default function MomentsMapScreen() {
           </Marker>
         ))}
       </MapView>
+      </PostHogMaskView>
 
       {/* Back: a glass disc over the map (IconButton "filled"), the same
           one the entry screen floats over artwork. */}
@@ -186,11 +191,7 @@ export default function MomentsMapScreen() {
             </Text>
             {selectedMoment.moment_date ? (
               <Text style={styles.previewDate}>
-                {new Date(selectedMoment.moment_date + "T00:00:00").toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                  year: "numeric",
-                })}
+                {dayMedium(parseDay(selectedMoment.moment_date))}
               </Text>
             ) : null}
           </View>

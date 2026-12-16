@@ -16,13 +16,13 @@ const CAMERA_USAGE =
 const LOCATION_USAGE =
   "Soundtracks uses your location while you add a moment to suggest where it happened. You can change or remove the place before you save.";
 const MICROPHONE_USAGE =
-  "Soundtracks uses the microphone to identify a song playing around you with Shazam. It only listens while you're identifying a song.";
+  "Soundtracks uses the microphone to identify a song playing around you, and to record what you say about a moment. It only listens while you're identifying a song or recording.";
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: isPreview ? "Soundtracks β" : "Soundtracks",
   slug: "music-memory",
-  version: "1.4.1",
+  version: "1.5.0",
   orientation: "portrait",
   icon: isPreview ? "./assets/images/app-icon-beta.png" : "./assets/images/app-icon.png",
   // Per-variant scheme: with both apps installed, iOS routes a shared custom
@@ -71,6 +71,11 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ...(isPreview ? {} : { associatedDomains: ["applinks:soundtracks.app"] }),
     entitlements: {
       "com.apple.developer.applesignin": ["Default"],
+      // Apple's Journaling Suggestions picker (1.5, "Your day";
+      // modules/journaling-suggestions). A capability, no request to Apple:
+      // signing turns it on for the App ID of either variant.
+      // An array with "suggestions" (Apple rejects a boolean here).
+      "com.apple.developer.journal.allow": ["suggestions"],
       "com.apple.security.application-groups": [
         isPreview
           ? "group.com.joshuaphelps.musicmemory.preview"
@@ -104,6 +109,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     // Local Xcode 27 builds: lift pods below iOS 15 (see the plugin).
     "./plugins/withPodsMinDeploymentTarget",
     "./plugins/withControlLinkOpener",
+    // "Save this song" (1.5): the App Intent and Siri phrases, compiled
+    // into the app target itself (see the plugin for why).
+    "./plugins/withRememberThisSong",
     // expo-share-intent prepends the app group the config already lists.
     "./plugins/withDedupedAppGroups",
     "expo-apple-authentication",

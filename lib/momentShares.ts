@@ -1,9 +1,7 @@
 import * as Crypto from "expo-crypto";
 import { supabase } from "@/lib/supabase";
 import { mapRowToMoment } from "@/lib/moments";
-import { MOMENT_CARD_COLUMNS } from "@/lib/momentColumns";
 import { ensureFullMedia, ensureFullMediaForMe } from "@/lib/ensureFullMedia";
-import { isMissingRpcError } from "@/lib/sharedMomentLink";
 import { shapeForViewer } from "@/lib/momentView";
 import { fetchProfilesByIds } from "@/lib/friends";
 import { personLabel } from "@/lib/people";
@@ -49,30 +47,10 @@ export function mapShareRow(row: any, senderName: string | null, viewerId?: stri
  */
 export async function fetchSharedWithMe(userId: string): Promise<SharedMoment[]> {
   const { data, error } = await supabase.rpc("get_shared_with_me");
-  if (!error) {
-    return ((data ?? []) as any[])
-      .filter((row) => row?.moments)
-      .map((row) => mapShareRow(row, row.sender_name ?? null, userId));
-  }
-  if (!isMissingRpcError(error)) throw error;
-  return fetchSharedWithMeFromTable(userId);
-}
-
-/** The read before the shared view, for a server without get_shared_with_me. */
-async function fetchSharedWithMeFromTable(userId: string): Promise<SharedMoment[]> {
-  const { data, error } = await supabase
-    .from("moment_shares")
-    .select(`id, sender_id, created_at, viewed_at, moments!inner(${MOMENT_CARD_COLUMNS})`)
-    .eq("recipient_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(200);
   if (error) throw error;
-
-  const rows = data ?? [];
-  const profiles = await fetchProfilesByIds(rows.map((r: any) => r.sender_id));
-  return rows.map((row: any) =>
-    mapShareRow(row, profiles.get(row.sender_id)?.display_name ?? null, userId)
-  );
+  return ((data ?? []) as any[])
+    .filter((row) => row?.moments)
+    .map((row) => mapShareRow(row, row.sender_name ?? null, userId));
 }
 
 /**

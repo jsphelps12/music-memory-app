@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   fetchPreviewUrl: vi.fn(async () => "https://audio/preview.m4a"),
   /** The provider's catalog lookup; unset = a provider without one (Spotify). */
   lookupSong: undefined as undefined | ReturnType<typeof vi.fn>,
+  uploadVoice: vi.fn(async (userId: string, momentId: string) => `${userId}/${momentId}-1.m4a`),
+  deleteVoice: vi.fn(async () => []),
 }));
 
 vi.mock("@/lib/supabase", () => ({ supabase: sb.client }));
@@ -32,6 +34,7 @@ vi.mock("@/lib/storage", () => ({
   uploadMomentPhotos: mocks.uploadMomentPhotos,
   deleteMomentPhotos: mocks.deleteMomentPhotos,
 }));
+vi.mock("@/lib/voiceStorage", () => ({ uploadVoice: mocks.uploadVoice, deleteVoice: mocks.deleteVoice }));
 
 import { captureTime, saveMoment, timeOfDay, updateMoment, type UpdateMomentInput } from "../saveMoment";
 import { EMPTY_SONG_LOOKUP, type SongLookup } from "../songMetadata";
@@ -78,6 +81,9 @@ beforeEach(() => {
   mocks.deleteMomentPhotos.mockClear();
   mocks.fetchPreviewUrl.mockClear();
   mocks.lookupSong = undefined;
+  mocks.uploadVoice.mockReset();
+  mocks.uploadVoice.mockImplementation(async (userId: string, momentId: string) => `${userId}/${momentId}-1.m4a`);
+  mocks.deleteVoice.mockClear();
 });
 
 const DETAILS = {
@@ -256,21 +262,30 @@ describe("saveMoment song details", () => {
     expect(writeOf("insert")).toMatchObject({ song_preview_url: null, ...NULL_METADATA });
   });
 
-  it("retries without the new columns when the database doesn't have them yet", async () => {
+  it("never drops the song details to get a write through: a missing column fails the save", async () => {
     mocks.lookupSong = vi.fn(async () => DETAILS);
     sb.queueError(MISSING_COLUMN);
-    sb.queueData(row({ photo_urls: NEW.photoPaths }));
+    sb.queueData(null);
 
-    const result = await saveMoment({ ...base, photos: ["file:///a.jpg"], captureSource: "search" });
+    await expect(saveMoment({ ...base, photos: ["file:///a.jpg"], captureSource: "search" })).rejects.toBe(MISSING_COLUMN);
+    // One insert, then the read-back that confirms nothing landed.
+    expect(writesOf("insert")).toHaveLength(1);
+    expect(mocks.deleteMomentPhotos).toHaveBeenCalledWith(NEW.photoPaths, NEW.thumbnailPaths);
+  });
+
+  it("saves without capture_source when the database doesn't allow its value yet", async () => {
+    sb.queueError({
+      code: "23514",
+      message: 'new row for relation "moments" violates check constraint "moments_capture_source_check"',
+    });
+    sb.queueData(row());
+    const result = await saveMoment({ ...base, photos: [], captureSource: "your_day" });
 
     expect(result.id).toBe("moment-1");
     const [first, retry] = writesOf("insert");
-    expect(first).toMatchObject({ ...METADATA_COLUMNS, capture_source: "search" });
-    for (const col of [...Object.keys(METADATA_COLUMNS), "capture_source"]) expect(retry).not.toHaveProperty(col);
-    expect(retry).toMatchObject({ id: "moment-1", song_title: song.title, song_preview_url: "https://audio/lookup.m4a" });
-    // Saved by the retry: no read-back, nothing deleted.
-    expect(sb.queries).toHaveLength(2);
-    expect(mocks.deleteMomentPhotos).not.toHaveBeenCalled();
+    expect(first.capture_source).toBe("your_day");
+    expect(retry).not.toHaveProperty("capture_source");
+    expect(retry).toMatchObject({ id: "moment-1", song_title: song.title });
   });
 });
 
@@ -299,16 +314,14 @@ describe("updateMoment", () => {
     expect(writeOf("update")).toMatchObject(NULL_METADATA);
   });
 
-  it("retries the update without the new columns when the database doesn't have them yet", async () => {
+  it("never drops the song details to get an update through: a missing column fails the edit", async () => {
     mocks.lookupSong = vi.fn(async () => DETAILS);
     sb.queueError(MISSING_COLUMN);
-    sb.queueData(row());
-    await updateMoment(edit({ song: { ...song, appleMusicId: "2", title: "Other" } }));
-
-    const [, retry] = writesOf("update");
-    expect(retry).not.toHaveProperty("song_genre");
-    expect(retry).toMatchObject({ song_title: "Other", song_preview_url: "https://audio/lookup.m4a" });
-    expect(mocks.deleteMomentPhotos).toHaveBeenCalledWith(["u1/old2.jpg"], ["u1/thumb_old2.jpg"]);
+    sb.queueData(row({ photo_urls: ["u1/old1.jpg", "u1/old2.jpg"] }));
+    await expect(updateMoment(edit({ song: { ...song, appleMusicId: "2", title: "Other" } }))).rejects.toBe(MISSING_COLUMN);
+    expect(writesOf("update")).toHaveLength(1);
+    // Nothing changed: the new upload goes, the stored photos stay.
+    expect(mocks.deleteMomentPhotos).not.toHaveBeenCalledWith(["u1/old2.jpg"], ["u1/thumb_old2.jpg"]);
   });
 
   it("replaces the preview when the song changed", async () => {
@@ -446,6 +459,145 @@ describe("who was there links", () => {
     const chain = linkQueries()[0].chain;
     expect(chain[0].method).toBe("delete");
     expect(chain.find((c) => c.method === "in")?.args).toEqual(["friend_id", ["f1"]]);
+  });
+});
+
+describe("the voice recording", () => {
+  const VOICE_PATH = "u1/moment-1-1.m4a";
+  const take = { voiceUri: "file:///Documents/capture-voice/u1/voice-1.m4a", voiceDurationMs: 42_000 };
+
+  it("uploads it alongside the photos under the moment's id and saves its path and length", async () => {
+    sb.queueData(row({ voice_path: VOICE_PATH, voice_duration_ms: 42_000 }));
+    const result = await saveMoment({ ...base, photos: ["file:///a.jpg"], ...take });
+
+    expect(mocks.uploadVoice).toHaveBeenCalledWith("u1", "moment-1", take.voiceUri);
+    expect(writeOf("insert")).toMatchObject({ id: "moment-1", voice_path: VOICE_PATH, voice_duration_ms: 42_000 });
+    expect(result.secondaryFailures).toEqual([]);
+    expect(result.moment.voicePath).toBe(VOICE_PATH);
+    expect(mocks.deleteVoice).not.toHaveBeenCalled();
+  });
+
+  it("writes no recording when there isn't one", async () => {
+    sb.queueData(row());
+    await saveMoment({ ...base, photos: [] });
+    expect(mocks.uploadVoice).not.toHaveBeenCalled();
+    expect(writeOf("insert")).toMatchObject({ voice_path: null, voice_duration_ms: null });
+  });
+
+  it("when a photo upload fails, deletes the uploaded recording and writes nothing", async () => {
+    mocks.uploadMomentPhotos.mockRejectedValue(new Error("upload failed"));
+    await expect(saveMoment({ ...base, photos: ["file:///a.jpg"], ...take })).rejects.toMatchObject({ message: "upload failed" });
+    expect(mocks.deleteVoice).toHaveBeenCalledWith([VOICE_PATH]);
+    expect(sb.queries).toHaveLength(0);
+  });
+
+  it("when the recording's upload fails, deletes the uploaded photos and writes nothing", async () => {
+    mocks.uploadVoice.mockRejectedValue(new Error("voice failed"));
+    await expect(saveMoment({ ...base, photos: ["file:///a.jpg"], ...take })).rejects.toMatchObject({ message: "voice failed" });
+    expect(mocks.deleteMomentPhotos).toHaveBeenCalledWith(NEW.photoPaths, NEW.thumbnailPaths);
+    expect(sb.queries).toHaveLength(0);
+  });
+
+  it("deletes the recording when the insert is confirmed not to have landed", async () => {
+    sb.queueError("network");
+    sb.queueData(null);
+    await expect(saveMoment({ ...base, photos: [], ...take })).rejects.toMatchObject({ message: "network" });
+    expect(mocks.deleteVoice).toHaveBeenCalledWith([VOICE_PATH]);
+  });
+
+  it("a retry of a save that already landed keeps the first recording and says nothing", async () => {
+    sb.queueError({ code: "23505", message: 'duplicate key value violates unique constraint "moments_pkey"' });
+    sb.queueData(row({ id: "queued-1", voice_path: "u1/queued-1-0.m4a", voice_duration_ms: 42_000 }));
+    const result = await saveMoment({ ...base, photos: [], momentId: "queued-1", ...take });
+
+    expect(result.moment.voicePath).toBe("u1/queued-1-0.m4a");
+    // This attempt's upload is the unused one.
+    expect(mocks.deleteVoice).toHaveBeenCalledWith(["u1/queued-1-1.m4a"]);
+    expect(result.secondaryFailures).toEqual([]);
+  });
+
+  it("never saves the moment without its recording: a missing voice column fails the save", async () => {
+    const missing = { code: "PGRST204", message: "Could not find the 'voice_path' column of 'moments' in the schema cache" };
+    sb.queueError(missing);
+    sb.queueData(null);
+    await expect(saveMoment({ ...base, photos: [], ...take })).rejects.toBe(missing);
+    expect(writesOf("insert")).toHaveLength(1);
+    expect(mocks.deleteVoice).toHaveBeenCalledWith([VOICE_PATH]);
+  });
+});
+
+describe("the voice recording in an edit", () => {
+  const OLD = "u1/moment-1-0.m4a";
+  const NEW_VOICE = "u1/moment-1-1.m4a";
+  const voiceEdit = (over: Partial<UpdateMomentInput> = {}) =>
+    edit({
+      photos: [
+        { kind: "kept", path: "u1/old1.jpg", thumb: "u1/thumb_old1.jpg" },
+        { kind: "kept", path: "u1/old2.jpg", thumb: "u1/thumb_old2.jpg" },
+      ],
+      originalVoicePath: OLD,
+      ...over,
+    });
+
+  beforeEach(() => mocks.uploadMomentPhotos.mockResolvedValue({ photoPaths: [], thumbnailPaths: [] }));
+
+  it("a plain edit never touches the recording", async () => {
+    sb.queueData(row({ voice_path: OLD }));
+    await updateMoment(voiceEdit());
+    expect(mocks.uploadVoice).not.toHaveBeenCalled();
+    expect(writeOf("update")).not.toHaveProperty("voice_path");
+    expect(writeOf("update")).not.toHaveProperty("voice_duration_ms");
+    expect(mocks.deleteVoice).not.toHaveBeenCalled();
+  });
+
+  it("recording again uploads the new take first, and deletes the old one once the update lands", async () => {
+    sb.queueData(row({ voice_path: NEW_VOICE, voice_duration_ms: 30_000 }));
+    const moment = await updateMoment(voiceEdit({ voice: { uri: "file:///take.m4a", durationMs: 30_000 } }));
+
+    expect(mocks.uploadVoice).toHaveBeenCalledWith("u1", "moment-1", "file:///take.m4a");
+    expect(writeOf("update")).toMatchObject({ voice_path: NEW_VOICE, voice_duration_ms: 30_000 });
+    expect(mocks.deleteVoice).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteVoice).toHaveBeenCalledWith([OLD]);
+    expect(moment.voicePath).toBe(NEW_VOICE);
+  });
+
+  it("adds a recording to a moment that had none", async () => {
+    sb.queueData(row({ voice_path: NEW_VOICE, voice_duration_ms: 30_000 }));
+    await updateMoment(voiceEdit({ originalVoicePath: null, voice: { uri: "file:///take.m4a", durationMs: 30_000 } }));
+    expect(writeOf("update")).toMatchObject({ voice_path: NEW_VOICE });
+    expect(mocks.deleteVoice).not.toHaveBeenCalled();
+  });
+
+  it("deleting it clears both columns, then the stored file", async () => {
+    sb.queueData(row({ voice_path: null }));
+    await updateMoment(voiceEdit({ voice: null }));
+    expect(mocks.uploadVoice).not.toHaveBeenCalled();
+    expect(writeOf("update")).toMatchObject({ voice_path: null, voice_duration_ms: null });
+    expect(mocks.deleteVoice).toHaveBeenCalledWith([OLD]);
+  });
+
+  it("on a failed update, deletes the new take and keeps the old one", async () => {
+    sb.queueError("network");
+    sb.queueData(row({ voice_path: OLD }));
+    await expect(updateMoment(voiceEdit({ voice: { uri: "file:///take.m4a", durationMs: 30_000 } }))).rejects.toMatchObject({
+      message: "network",
+    });
+    expect(mocks.deleteVoice).toHaveBeenCalledTimes(1);
+    expect(mocks.deleteVoice).toHaveBeenCalledWith([NEW_VOICE]);
+  });
+
+  it("treats an update that landed despite the error as saved", async () => {
+    sb.queueError("network");
+    sb.queueData(row({ voice_path: NEW_VOICE }));
+    await updateMoment(voiceEdit({ voice: { uri: "file:///take.m4a", durationMs: 30_000 } }));
+    expect(mocks.deleteVoice).toHaveBeenCalledWith([OLD]);
+    expect(mocks.deleteVoice).not.toHaveBeenCalledWith([NEW_VOICE]);
+  });
+
+  it("a removal that fails leaves the stored file alone", async () => {
+    sb.queueError("network");
+    await expect(updateMoment(voiceEdit({ voice: null }))).rejects.toMatchObject({ message: "network" });
+    expect(mocks.deleteVoice).not.toHaveBeenCalled();
   });
 });
 

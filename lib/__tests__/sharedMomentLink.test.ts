@@ -11,7 +11,6 @@ const sb = await vi.hoisted(async () => {
 vi.mock("@/lib/supabase", () => ({ supabase: sb.client }));
 
 import {
-  isMissingRpcError,
   mapOpenSharedMoment,
   markShareTokenOpened,
   openSharedMoment,
@@ -85,15 +84,6 @@ describe("mapOpenSharedMoment", () => {
   });
 });
 
-describe("isMissingRpcError", () => {
-  it("matches PostgREST's and Postgres's missing-function codes only", () => {
-    expect(isMissingRpcError({ code: "PGRST202" })).toBe(true);
-    expect(isMissingRpcError({ code: "42883" })).toBe(true);
-    expect(isMissingRpcError({ code: "PGRST116" })).toBe(false);
-    expect(isMissingRpcError(null)).toBe(false);
-  });
-});
-
 describe("openSharedMoment", () => {
   it("calls open_shared_moment with the token", async () => {
     sb.queueData(viewRow);
@@ -108,21 +98,10 @@ describe("openSharedMoment", () => {
     await expect(openSharedMoment("tok")).rejects.toMatchObject({ message: "network request failed" });
   });
 
-  it("falls back to the old lookup when the RPC isn't deployed", async () => {
+  it("a server without the RPC is an error, not a dead link", async () => {
     sb.queueError({ message: "Could not find the function", code: "PGRST202" });
-    sb.queueData({ id: "m9" });
-    expect(await openSharedMoment("tok")).toEqual({ kind: "detail", id: "m9" });
-    expect(sb.queries[1].table).toBe("moments");
-  });
-
-  it("fallback: no row or a malformed token is not_found", async () => {
-    sb.queueError({ message: "missing", code: "42883" });
-    sb.queueData(null);
-    expect(await openSharedMoment("tok")).toEqual({ kind: "not_found" });
-
-    sb.queueError({ message: "missing", code: "42883" });
-    sb.queueError({ message: "invalid input syntax for type uuid", code: "22P02" });
-    expect(await openSharedMoment("bad")).toEqual({ kind: "not_found" });
+    await expect(openSharedMoment("tok")).rejects.toMatchObject({ code: "PGRST202" });
+    expect(sb.queries.map((q) => q.table)).toEqual(["__rpc__"]);
   });
 });
 

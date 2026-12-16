@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { usePostHog } from "posthog-react-native";
+import { PostHogMaskView, usePostHog } from "posthog-react-native";
 import {
   View,
   Text,
@@ -24,6 +24,7 @@ import Animated, {
   withTiming,
   Easing,
   runOnJS,
+  useAnimatedReaction,
   type SharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -43,8 +44,11 @@ import * as Haptics from "expo-haptics";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router";
+import { setHeroStatusBarLight } from "@/lib/heroStatusBar";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
+import { useListeningService } from "@/hooks/useListeningService";
+import { openInLabel, openInUrl } from "@/lib/listeningService";
 import { usePlayerActions, usePlayerControls, usePlayerProgress } from "@/contexts/PlayerContext";
 import { playAction } from "@/lib/playerAction";
 import { formatSongTime, partFraction, partStartSeconds } from "@/lib/songPart";
@@ -88,9 +92,10 @@ import { CreateAlbumSheet } from "@/components/CreateAlbumSheet";
 import { IconButton } from "@/components/IconButton";
 import { MomentActionMenu, MomentMenuButton, MenuAnchor, MomentMenuItem } from "@/components/MomentActionMenu";
 import { Icon } from "@/components/Icon";
-import { formatTime } from "@/lib/formatTime";
+import { formatDate, parseDay, songTime } from "@/lib/formatDate";
 import { runWhenIdle } from "@/lib/whenIdle";
 import { HeroPhotoCycle } from "@/components/HeroPhotoCycle";
+import { VoiceNoteRow } from "@/components/VoiceNoteRow";
 import { MomentHeroBackdrop, MomentHeroCover } from "@/components/MomentHeroBackdrop";
 import { useMediaSources } from "@/hooks/useMediaSources";
 import { withoutOthersVideos } from "@/lib/linkedMedia";
@@ -113,10 +118,9 @@ const AMBIENT_HERO_HEIGHT = 360;
 const INK_GLASS = overImage.glass;
 const PAPER_ON_GLASS = overImage.text;
 
-/** A clip's length for its badge: "0:12", "1:05". */
+/** A clip's length for its badge: "0:12", "1:05", to the nearest second. */
 function clipLength(ms: number | undefined): string {
-  const total = Math.round((ms ?? 0) / 1000);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  return songTime(Math.round((ms ?? 0) / 1000) * 1000);
 }
 
 /** Where a touch at `x` on the progress bar seeks to, in seconds. */
@@ -530,6 +534,7 @@ function MomentPage({
 }: MomentPageProps) {
   const router = useRouter();
   const { user, profile } = useAuth();
+  const listening = useListeningService();
   const userId = user?.id;
   const { currentSong, isPlaying, playError, playFull, pause, resume, seekTo } = usePlayerControls();
   const playerActions = usePlayerActions();
@@ -545,6 +550,17 @@ function MomentPage({
   // `bounces` mid-bounce would snap the page.
   const [atTop, setAtTop] = useState(true);
   const atTopNow = useSharedValue(true);
+  // A photo hero sits under the status bar until the paper bar fades in
+  // (scrolled past ~30pt): light status text over the photo, the usual dark
+  // text over paper.
+  const [overHero, setOverHero] = useState(true);
+  useAnimatedReaction(
+    () => scrollY.get() < 30,
+    (now, prev) => {
+      if (now !== prev) runOnJS(setOverHero)(now);
+    },
+    [scrollY]
+  );
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (e) => {
       scrollY.set(e.contentOffset.y);
@@ -817,6 +833,26 @@ function MomentPage({
     [shown?.photoUrls]
   );
   const mediaSources = useMediaSources(storedPhotoUrls, shown?.mediaRefs, shown?.userId);
+
+  // Memory widget (1.5): its tap opens /moment/<id>?film=1. Play the film
+  // once, as soon as there's something to play (no photos: just the moment).
+  // Only for the moment the link named, not one flipped to; the param is
+  // dropped once used so flipping back doesn't replay it.
+  const { id: linkedId, film: filmParam } = useLocalSearchParams<{ id: string; film?: string }>();
+  const filmOpened = useRef(false);
+  useEffect(() => {
+    if (filmParam !== "1" || filmOpened.current || id !== linkedId) return;
+    if (screenState !== "ready" || mediaSources.length === 0) return;
+    // After the page's entry: a modal presented while this screen is still
+    // being presented can be dropped.
+    const t = setTimeout(() => {
+      filmOpened.current = true;
+      setViewerIndex(0);
+      setViewerVisible(true);
+      router.setParams({ film: undefined });
+    }, 400);
+    return () => clearTimeout(t);
+  }, [filmParam, id, linkedId, screenState, mediaSources.length, router]);
   const photoUrls = useMemo(() => mediaSources.map((s) => s.uri), [mediaSources]);
   const stripUrls = useMemo(() => (shown ? momentCardImageUrls(shown) : []), [shown]);
 
@@ -955,6 +991,7 @@ function MomentPage({
           id,
           photoUrls: moment?.photoUrls ?? [],
           photoThumbnails: moment?.photoThumbnails ?? [],
+          voicePath: moment?.voicePath ?? null,
         });
 
     if (deleteError) {
@@ -1054,8 +1091,27 @@ function MomentPage({
   // Report for non-own, non-guest moments (guests are managed by the owner directly)
   const canReport = !isOwnMoment && !isGuest;
   // No Share row: the glass Share button beside the "…" does that.
+  // "Open in Spotify": the song in the service this person listens on
+  // (lib/listeningService.ts), so nobody is held to Apple Music.
+  const openInLabelText = openInLabel(listening.service);
+  const handleOpenIn = () => {
+    if (!moment) return;
+    const url = openInUrl(listening.service, {
+      title: moment.songTitle,
+      artistName: moment.songArtist,
+      appleMusicId: moment.songAppleMusicId,
+      spotifyId: moment.songSpotifyId,
+    });
+    if (!url) return;
+    posthog?.capture("song_opened_in", { service: listening.service, own: isOwnMoment });
+    Linking.openURL(url).catch(() => {});
+  };
+
   const menuItems: MomentMenuItem[] = moment
     ? [
+        ...(openInLabelText && moment.songTitle
+          ? ([{ key: "open_in", label: openInLabelText, icon: "musical-notes-outline", onPress: handleOpenIn }] satisfies MomentMenuItem[])
+          : []),
         ...(isOwnMoment
           ? ([
               { key: "edit", label: "Edit", icon: "pencil-outline", onPress: handleEdit },
@@ -1084,15 +1140,24 @@ function MomentPage({
 
   const hasPhotos = photoUrls.length > 0;
 
+  // Light status bar over a photo hero, the usual dark over paper. This
+  // screen is a transparentModal, so the screen underneath has to carry it
+  // (lib/heroStatusBar.ts).
+  const lightStatusBar = hasPhotos && overHero && !theme.isDark;
+  useEffect(() => {
+    setHeroStatusBarLight(lightStatusBar);
+    return () => setHeroStatusBarLight(false);
+  }, [lightStatusBar]);
+
   // "Tuesday, Oct 14 · Morning · Lake Dillon". The year appears only when it
   // isn't this year: old memories need it, today's entries don't.
   const formatWhen = (dateStr: string | null, timeOfDay: string | null, location: string | null) => {
     const parts: string[] = [];
     if (dateStr) {
-      const d = new Date(dateStr + "T00:00:00");
+      const d = parseDay(dateStr);
       const sameYear = d.getFullYear() === new Date().getFullYear();
       parts.push(
-        d.toLocaleDateString("en-US", {
+        formatDate(d, {
           weekday: "long",
           month: "short",
           day: "numeric",
@@ -1277,6 +1342,12 @@ function MomentPage({
 
             {/* With photos the song steps back to a compact row; without, the
                 title leads. Title, artist and album each open their pages. */}
+            {/* The day heads the entry, like a journal page. */}
+            {(moment.momentDate || moment.timeOfDay || moment.location) ? (
+              <Text style={[styles.whenLine, styles.whenLineTop]}>
+                {formatWhen(moment.momentDate, moment.timeOfDay ?? null, moment.location ?? null)}
+              </Text>
+            ) : null}
             <View style={hasPhotos ? styles.songRow : undefined}>
               {hasPhotos ? (
                 moment.songArtworkUrl ? (
@@ -1318,12 +1389,6 @@ function MomentPage({
               </View>
             </View>
 
-            {/* When and where, as a quiet line under the song. */}
-            {(moment.momentDate || moment.timeOfDay || moment.location) ? (
-              <Text style={styles.whenLine}>
-                {formatWhen(moment.momentDate, moment.timeOfDay ?? null, moment.location ?? null)}
-              </Text>
-            ) : null}
 
             {/* Player: one compact row. Seeking only while this song plays. */}
             {(moment.songAppleMusicId || moment.songSpotifyId) ? (
@@ -1377,6 +1442,12 @@ function MomentPage({
                     <Text key={i} style={styles.reflection} selectable>{para}</Text>
                   ))}
               </View>
+            ) : null}
+
+            {/* The owner's voice recording. The shared view never carries
+                it, and the owner check guards a cached row too. */}
+            {isOwnMoment && moment.voicePath ? (
+              <VoiceNoteRow path={moment.voicePath} durationMs={moment.voiceDurationMs ?? null} />
             ) : null}
 
             {/* Quiet metadata: people, moods as words, weather. */}
@@ -1440,6 +1511,8 @@ function MomentPage({
                   Linking.openURL(`maps://?q=${label}&ll=${moment.locationLat},${moment.locationLng}`);
                 }}
               >
+                {/* Screen recordings don't mask maps on their own (lib/posthog.ts). */}
+                <PostHogMaskView style={StyleSheet.absoluteFill} pointerEvents="none">
                 <MapView
                   style={StyleSheet.absoluteFill}
                   provider={PROVIDER_DEFAULT}
@@ -1460,6 +1533,7 @@ function MomentPage({
                     pinColor={theme.colors.accent}
                   />
                 </MapView>
+                </PostHogMaskView>
                 <View style={styles.miniMapHint}>
                   <Icon name="map-outline" size={12} color={theme.colors.text} />
                   <Text style={styles.miniMapHintText}>Open in Maps</Text>
@@ -1482,6 +1556,8 @@ function MomentPage({
         startSong={startSong}
         pauseSong={pause}
         ownMoment={!!moment && moment.userId === user?.id}
+        voicePath={isOwnMoment ? moment?.voicePath ?? null : null}
+        voiceDurationMs={moment?.voiceDurationMs ?? null}
       />
 
       {moment && canShare && (
@@ -1605,7 +1681,7 @@ function PlaybackProgress({
         </View>
       </GestureDetector>
       <Text style={styles.progressTime}>
-        {formatTime(playbackTime)} / {formatTime(playbackDuration)}
+        {songTime(playbackTime * 1000)} / {songTime(playbackDuration * 1000)}
       </Text>
     </>
   );
@@ -1713,6 +1789,10 @@ function createStyles(theme: Theme) {
     scrollBody: {
       paddingHorizontal: 24,
       paddingTop: 24,
+    },
+    whenLineTop: {
+      marginTop: 0,
+      marginBottom: theme.spacing.sm,
     },
     whenLine: {
       fontSize: theme.fontSize.sm,

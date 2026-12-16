@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import * as Sentry from "@sentry/react-native";
+import { usePostHog } from "posthog-react-native";
 import * as Haptics from "expo-haptics";
 import {
   View,
@@ -20,7 +21,8 @@ import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionLabel } from "@/components/SectionLabel";
 import { saveMoment } from "@/lib/saveMoment";
 import { captureSourceFor, type SongPick } from "@/lib/captureSource";
-import { friendlyError } from "@/lib/errors";
+import { errorKind, friendlyError } from "@/lib/errors";
+import { momentCreatedProperties } from "@/lib/outboxUi";
 import { cancelTodaysCheckIn } from "@/lib/dailyCheckIn";
 import { markTimelineStale } from "@/lib/timelineRefresh";
 import { invalidateMomentCaches } from "@/lib/cacheInvalidation";
@@ -28,6 +30,7 @@ import { Song } from "@/types";
 
 export default function OnboardingCapture1Screen() {
   const router = useRouter();
+  const posthog = usePostHog();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const theme = useTheme();
@@ -50,7 +53,7 @@ export default function OnboardingCapture1Screen() {
     setError("");
     setLoading(true);
     try {
-      const { id } = await saveMoment({
+      const input = {
         userId: user.id,
         song,
         reflection,
@@ -60,7 +63,11 @@ export default function OnboardingCapture1Screen() {
         locationResult: null,
         momentDate: new Date(),
         captureSource: captureSourceFor({}, songPick),
-      });
+      };
+      const { id } = await saveMoment(input);
+      // Onboarding's saves were missing from moment_created, so a person's
+      // first moment never showed in the funnel (2026-12-08).
+      posthog.capture("moment_created", { ...momentCreatedProperties(input), where: "onboarding", step: 1 });
       markTimelineStale();
       // Today is logged: its check-in reminder has nothing left to ask.
       void cancelTodaysCheckIn();
@@ -71,6 +78,7 @@ export default function OnboardingCapture1Screen() {
       router.replace({ pathname: "/onboarding/capture-2", params: { moment1Id: id } } as any);
     } catch (e: any) {
       Sentry.captureException(e);
+      posthog.capture("moment_save_failed", { where: "onboarding", step: 1, kind: errorKind(e) });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setError(friendlyError(e));
     } finally {
@@ -79,6 +87,7 @@ export default function OnboardingCapture1Screen() {
   };
 
   const handleSkip = () => {
+    posthog.capture("onboarding_capture_skipped", { step: 1, has_song: !!song });
     router.replace({ pathname: "/onboarding/capture-2", params: { moment1Id: "" } } as any);
   };
 

@@ -13,6 +13,7 @@ import {
   ROUTE_SIGN_IN,
   ROUTE_ONBOARDING,
   ROUTE_TABS,
+  ROUTE_SET_PASSWORD,
   type AuthRouteInput,
 } from "../authRouting";
 
@@ -318,5 +319,49 @@ describe("segments edge cases", () => {
         input({ session: SESSION, onboardingCompleted: false, segments: ["(auth)", "welcome", "x"] })
       ).redirect
     ).toBe(ROUTE_ONBOARDING);
+  });
+});
+
+describe("emailed auth links (password reset)", () => {
+  const signedIn = (overrides: Partial<AuthRouteInput> = {}) =>
+    input({ session: SESSION, segments: ["(auth)", "confirm"], ...overrides });
+
+  it("holds still while a link's code is exchanged, even though it just signed them in", () => {
+    expect(resolveAuthRoute(signedIn({ recovery: "exchanging" }))).toEqual({
+      redirect: null,
+      showOverlay: false,
+      writeHasLaunched: false,
+    });
+  });
+
+  it("sends a reset link's session to /set-password instead of the app", () => {
+    expect(resolveAuthRoute(signedIn({ recovery: "recovering" })).redirect).toBe(ROUTE_SET_PASSWORD);
+    expect(resolveAuthRoute(signedIn({ recovery: "recovering", segments: ["(tabs)"] })).redirect).toBe(
+      ROUTE_SET_PASSWORD,
+    );
+  });
+
+  it("before onboarding too: the new password comes first", () => {
+    expect(
+      resolveAuthRoute(signedIn({ recovery: "recovering", onboardingCompleted: false })).redirect,
+    ).toBe(ROUTE_SET_PASSWORD);
+  });
+
+  it("leaves them on /set-password", () => {
+    expect(resolveAuthRoute(signedIn({ recovery: "recovering", segments: ["set-password"] })).redirect).toBeNull();
+  });
+
+  it("waits for the profile like any sign-in", () => {
+    expect(resolveAuthRoute(signedIn({ recovery: "recovering", profileReady: false })).showOverlay).toBe(true);
+  });
+
+  it("routes as before once the link is done", () => {
+    expect(resolveAuthRoute(signedIn({ recovery: "idle" })).redirect).toBe(ROUTE_TABS);
+    expect(resolveAuthRoute(signedIn()).redirect).toBe(ROUTE_TABS);
+  });
+
+  it("is ignored without a session", () => {
+    expect(resolveAuthRoute(input({ recovery: "recovering", segments: ["(tabs)"] })).redirect).toBe(ROUTE_SIGN_IN);
+    expect(resolveAuthRoute(input({ recovery: "exchanging", segments: ["(auth)", "confirm"] })).redirect).toBeNull();
   });
 });

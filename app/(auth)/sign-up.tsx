@@ -1,5 +1,9 @@
 import { useMemo, useState } from "react";
 import { Icon } from "@/components/Icon";
+import { AppImage } from "@/components/AppImage";
+
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const ICON = require("@/assets/images/app-icon.png");
 import { usePostHog } from "posthog-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
@@ -52,8 +56,9 @@ export default function SignUpScreen() {
       {/* Centered, but never under the status bar: with the keyboard up the
           form rises, and without a top inset it slid under the clock. */}
       <View style={[styles.inner, { paddingTop: insets.top + theme.spacing.xl }]}>
-        <Text style={styles.title} accessibilityRole="header">Sign up</Text>
-        <Text style={styles.subtitle}>Create your Soundtracks account</Text>
+        <AppImage source={ICON} style={styles.icon} contentFit="contain" />
+        <Text style={styles.title} accessibilityRole="header">Start your journal</Text>
+        <Text style={styles.subtitle}>Make an account with your email.</Text>
 
         <TextField
           containerStyle={styles.field}
@@ -122,6 +127,12 @@ function createStyles(theme: Theme) {
       flex: 1,
       justifyContent: "center",
       padding: theme.spacing["2xl"],
+    },
+    icon: {
+      width: 64,
+      height: 64,
+      borderRadius: 15,
+      marginBottom: theme.spacing.xl,
     },
     title: {
       ...theme.typography.headline,

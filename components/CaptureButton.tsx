@@ -1,14 +1,14 @@
 import { useMemo } from "react";
 import { StyleSheet, TouchableOpacity, type StyleProp, type ViewStyle } from "react-native";
-import * as Haptics from "expo-haptics";
 import { Icon } from "@/components/Icon";
+import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
+
+const LIQUID_GLASS = isLiquidGlassAvailable();
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 
 interface Props {
   onPress: () => void;
-  /** Hold: a Medium haptic first, as the tab bar's + gives. */
-  onLongPress?: () => void;
   testID?: string;
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -24,7 +24,6 @@ interface Props {
  */
 export function CaptureButton({
   onPress,
-  onLongPress,
   testID,
   accessibilityLabel = "Capture a song",
   accessibilityHint,
@@ -39,19 +38,13 @@ export function CaptureButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
-      onLongPress={
-        onLongPress
-          ? () => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-              onLongPress();
-            }
-          : undefined
-      }
-      delayLongPress={350}
       activeOpacity={0.85}
-      style={[styles.capture, style]}
+      style={[styles.capture, LIQUID_GLASS && styles.captureGlass, style]}
     >
-      <Icon name="add" size={28} color={theme.colors.buttonText} fixedSize />
+      {LIQUID_GLASS ? (
+        <GlassView glassEffectStyle="regular" isInteractive style={styles.glassFill} pointerEvents="none" />
+      ) : null}
+      <Icon name="add" size={26} color={LIQUID_GLASS ? theme.colors.text : theme.colors.buttonText} fixedSize />
     </TouchableOpacity>
   );
 }
@@ -69,6 +62,21 @@ function createStyles(theme: Theme) {
       // Float (DESIGN.md, Shadow Vocabulary).
       ...theme.shadows.float,
       zIndex: 10,
+    },
+    // Liquid Glass like the tab bar's + (iOS 26+).
+    captureGlass: {
+      width: 56,
+      height: 56,
+      backgroundColor: "transparent",
+      shadowOpacity: 0,
+    },
+    glassFill: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      borderRadius: 28,
     },
   });
 }
