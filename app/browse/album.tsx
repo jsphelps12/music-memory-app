@@ -31,13 +31,13 @@ export default function AlbumScreen() {
   });
 
   const allAlbums = useMemo(() => {
-    const seen = new Map<string, { albumName: string; artist: string; artworkUrl: string; count: number }>();
+    const seen = new Map<string, { albumName: string; artist: string; count: number }>();
     for (const m of meta) {
       if (!m.songAlbumName) continue;
       const key = keyOf(m.songAlbumName, m.songArtist);
       const existing = seen.get(key);
       if (existing) existing.count += 1;
-      else seen.set(key, { albumName: m.songAlbumName, artist: m.songArtist, artworkUrl: m.songArtworkUrl, count: 1 });
+      else seen.set(key, { albumName: m.songAlbumName, artist: m.songArtist, count: 1 });
     }
     return Array.from(seen.values()).sort((a, b) => b.count - a.count);
   }, [meta]);
@@ -58,7 +58,6 @@ export default function AlbumScreen() {
       items={allAlbums.map((a) => ({
         key: keyOf(a.albumName, a.artist),
         label: a.albumName,
-        artworkUrl: a.artworkUrl || undefined,
       }))}
       activeKey={activeKey}
       onSelect={setActiveKey}

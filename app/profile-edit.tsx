@@ -20,7 +20,8 @@ import { AppImage } from "@/components/AppImage";
 import { BottomSheet } from "@/components/BottomSheet";
 import { ListRow } from "@/components/ListRow";
 import { Button } from "@/components/Button";
-import { Chip } from "@/components/Chip";
+import { CheckRow } from "@/components/CheckRow";
+import { Word, WordRow } from "@/components/WordPicker";
 import { TextField } from "@/components/TextField";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionLabel } from "@/components/SectionLabel";
@@ -557,9 +558,15 @@ export default function ProfileEditScreen() {
         </SectionLabel>
 
         {selectedArtists.length > 0 && (
-          <View style={styles.chips}>
+          <View style={styles.picked}>
             {selectedArtists.map((a) => (
-              <Chip key={a.id} label={a.name} variant="filled" onRemove={() => toggleArtist(a)} />
+              <CheckRow
+                key={a.id}
+                label={a.name}
+                checked
+                onPress={() => toggleArtist(a)}
+                accessibilityHint="Removes it from your favorites"
+              />
             ))}
           </View>
         )}
@@ -602,9 +609,16 @@ export default function ProfileEditScreen() {
         <Text style={styles.sectionSub}>Songs you have strong memories of.</Text>
 
         {selectedSongs.length > 0 && (
-          <View style={styles.chips}>
+          <View style={styles.picked}>
             {selectedSongs.map((s) => (
-              <Chip key={s.id} label={s.title} variant="filled" onRemove={() => toggleSong(s)} />
+              <CheckRow
+                key={s.id}
+                label={s.title}
+                subtitle={s.artist || undefined}
+                checked
+                onPress={() => toggleSong(s)}
+                accessibilityHint="Removes it from your favorites"
+              />
             ))}
           </View>
         )}
@@ -653,17 +667,16 @@ export default function ProfileEditScreen() {
         {/* ── Genres ── */}
         <SectionLabel style={styles.sectionLabel}>Genres</SectionLabel>
         <Text style={styles.sectionSub}>Pick any that feel like you.</Text>
-        <View style={styles.chips}>
+        <WordRow accessibilityLabel="Genres">
           {GENRES.map((genre) => (
-            <Chip
+            <Word
               key={genre}
               label={genre}
-              variant="outline"
               selected={selectedGenres.includes(genre)}
               onPress={() => toggleGenre(genre)}
             />
           ))}
-        </View>
+        </WordRow>
       </ScrollView>
 
       {/* ── Year picker sheet ── */}
@@ -795,10 +808,7 @@ function createStyles(theme: Theme) {
       borderTopWidth: StyleSheet.hairlineWidth,
       borderTopColor: theme.colors.divider,
     },
-    chips: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: theme.spacing.sm,
+    picked: {
       marginBottom: theme.spacing.md,
     },
     results: {

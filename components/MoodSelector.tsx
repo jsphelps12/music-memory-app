@@ -7,7 +7,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { friendlyError } from "@/lib/errors";
 import { ConfirmSheetHost, confirmSheet } from "@/components/ConfirmSheet";
-import { Chip } from "@/components/Chip";
+import { Word, WordRow } from "@/components/WordPicker";
 import { Button } from "@/components/Button";
 import { TextField } from "@/components/TextField";
 import { ContextMenuView, type ContextMenuAction } from "@/modules/context-menu";
@@ -87,10 +87,10 @@ export function MoodSelector({
 
   return (
     <View>
-      {/* Words, wrapped (Phase 1, 2026-10): moods read as words everywhere,
+      {/* Words, wrapped (DESIGN.md "Words"): moods read as words everywhere,
           and wrapping shows every option at once instead of hiding half of
           them off the edge of a scroller. */}
-      <View style={styles.wrap}>
+      <WordRow accessibilityLabel="Moods">
         {[...MOODS, ...customMoods].map((mood) => {
           const isSelected = selectedMoods.includes(mood.value);
           const toggle = () => {
@@ -102,7 +102,7 @@ export function MoodSelector({
             );
           };
           if (!mood.value.startsWith("custom_")) {
-            return <Chip key={mood.value} label={mood.label} selected={isSelected} onPress={toggle} />;
+            return <Word key={mood.value} label={mood.label} selected={isSelected} onPress={toggle} />;
           }
           // A custom mood: tap toggles, a long-press opens the iOS menu
           // with Delete (DESIGN.md). Builds without the native view hold
@@ -114,15 +114,15 @@ export function MoodSelector({
                 actions={CUSTOM_MOOD_ACTIONS}
                 onAction={() => void handleDelete(mood as CustomMoodDefinition)}
                 previewBackgroundColor={theme.colors.background}
-                previewRadius={theme.radii.full}
-                previewInset={theme.spacing.xs}
+                previewRadius={theme.radii.sm}
+                previewInset={0}
               >
-                <Chip label={mood.label} selected={isSelected} onPress={toggle} />
+                <Word label={mood.label} selected={isSelected} onPress={toggle} />
               </NativeMenu>
             );
           }
           return (
-            <Chip
+            <Word
               key={mood.value}
               label={mood.label}
               selected={isSelected}
@@ -135,17 +135,17 @@ export function MoodSelector({
             />
           );
         })}
-        <Chip
+        <Word
           label="Add"
-          icon="add"
-          variant="add"
+          add
+          accessibilityLabel="Add a mood"
           onPress={() => {
             Haptics.selectionAsync();
             if (showAddForm) closeForm();
             else setShowAddForm(true);
           }}
         />
-      </View>
+      </WordRow>
 
       {showAddForm && (
         <View style={styles.addForm}>
@@ -177,11 +177,6 @@ export function MoodSelector({
 
 function createStyles(theme: Theme) {
   return StyleSheet.create({
-    wrap: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: theme.spacing.sm,
-    },
     addForm: {
       flexDirection: "row",
       alignItems: "center",

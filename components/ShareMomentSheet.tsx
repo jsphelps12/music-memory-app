@@ -20,7 +20,7 @@ import * as Clipboard from "expo-clipboard";
 import { BottomSheet } from "@/components/BottomSheet";
 import { ConfirmSheetHost, confirmSheet } from "@/components/ConfirmSheet";
 import { Button } from "@/components/Button";
-import { Chip } from "@/components/Chip";
+import { CheckRow } from "@/components/CheckRow";
 import { SectionLabel } from "@/components/SectionLabel";
 import { ListRow } from "@/components/ListRow";
 import { PersonPicker, pickerHasSearch } from "@/components/PersonPicker";
@@ -348,7 +348,7 @@ export function ShareMomentSheet({ visible, moment, photoUrls, onClose, onAddToA
     }
   };
 
-  // ── Chip removal ──────────────────────────────────────────────────────
+  // ── Undoing a grant ──────────────────────────────────────────────────────
   const handleRemovePersonGrant = async (grant: MomentShareGrant) => {
     const confirmed = await confirmSheet({
       title: "Unsend?",
@@ -386,7 +386,7 @@ export function ShareMomentSheet({ visible, moment, photoUrls, onClose, onAddToA
 
   const songSubtitle = [moment.songTitle, moment.songArtist].filter(Boolean).join(" · ");
 
-  const hasChips = peopleGrants.length > 0 || albumGrants.length > 0 || !!shareToken;
+  const hasGrants = peopleGrants.length > 0 || albumGrants.length > 0 || !!shareToken;
 
   const optionRow = ({
     icon,
@@ -602,44 +602,40 @@ export function ShareMomentSheet({ visible, moment, photoUrls, onClose, onAddToA
             })}
         </View>
 
-        {/* Honest state: one chip per grant, each removable */}
-        {isOwner && hasChips && (
+        {/* Honest state: one checked row per grant; tapping one asks to
+            undo it (DESIGN.md "Check rows"). */}
+        {isOwner && hasGrants && (
           <View style={styles.sharedWith}>
             <SectionLabel>Shared with</SectionLabel>
-            <View style={styles.chipsWrap}>
-              {peopleGrants.map((g) => (
-                <Chip
-                  key={g.shareId}
-                  variant="filled"
-                  icon="person-outline"
-                  label={g.name ?? "Someone"}
-                  onPress={() => handleRemovePersonGrant(g)}
-                  onRemove={() => handleRemovePersonGrant(g)}
-                  removeLabel={`Unsend from ${g.name ?? "this person"}`}
-                />
-              ))}
-              {albumGrants.map((g) => (
-                <Chip
-                  key={g.id}
-                  variant="filled"
-                  icon="albums-outline"
-                  label={g.name}
-                  onPress={() => handleRemoveAlbumGrant(g)}
-                  onRemove={() => handleRemoveAlbumGrant(g)}
-                  removeLabel={`Remove from ${g.name}`}
-                />
-              ))}
-              {!!shareToken && (
-                <Chip
-                  variant="filled"
-                  icon="link-outline"
-                  label={revoking ? "Turning off…" : "Link is live"}
-                  onPress={handleRevokeLink}
-                  onRemove={handleRevokeLink}
-                  removeLabel="Turn off link"
-                />
-              )}
-            </View>
+            {peopleGrants.map((g) => (
+              <CheckRow
+                key={g.shareId}
+                icon="person-outline"
+                label={g.name ?? "Someone"}
+                checked
+                onPress={() => handleRemovePersonGrant(g)}
+                accessibilityHint={`Unsends it from ${g.name ?? "this person"}`}
+              />
+            ))}
+            {albumGrants.map((g) => (
+              <CheckRow
+                key={g.id}
+                icon="albums-outline"
+                label={g.name}
+                checked
+                onPress={() => handleRemoveAlbumGrant(g)}
+                accessibilityHint={`Removes it from ${g.name}`}
+              />
+            ))}
+            {!!shareToken && (
+              <CheckRow
+                icon="link-outline"
+                label={revoking ? "Turning off…" : "Link is live"}
+                checked={!revoking}
+                onPress={handleRevokeLink}
+                accessibilityHint="Turns off the link"
+              />
+            )}
           </View>
         )}
       </ScrollView>
@@ -722,12 +718,6 @@ function createStyles(theme: Theme) {
     },
     sharedWith: {
       marginTop: theme.spacing.xl,
-    },
-    chipsWrap: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: theme.spacing.sm,
-      marginTop: theme.spacing.xs,
     },
   });
 }

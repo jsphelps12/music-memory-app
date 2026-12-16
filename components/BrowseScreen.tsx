@@ -2,26 +2,20 @@ import { ReactNode, useCallback, useMemo, useState } from "react";
 import { View, Text, FlatList, ActivityIndicator, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScreenHeader } from "@/components/ScreenHeader";
-import { Chip } from "@/components/Chip";
 import { MomentCard } from "@/components/MomentCard";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { MOODS } from "@/constants/Moods";
 import { pluralMoments } from "@/lib/utils";
-import { artworkUrlAtSize } from "@/lib/itunes";
 import { ErrorState } from "@/components/ErrorState";
 import { ErrorBanner } from "@/components/ErrorBanner";
+import { Word, WordRow } from "@/components/WordPicker";
 import type { Moment } from "@/types";
-
-// The Chip draws its image at 20pt; ask for 3x.
-const CHIP_ARTWORK_PX = 60;
 
 export interface BrowseSwitcherItem {
   key: string;
   label: string;
-  /** Album drill-down only: the album's cover, drawn small in its chip. */
-  artworkUrl?: string;
 }
 
 interface Props {
@@ -54,7 +48,8 @@ interface Props {
 /**
  * The shared layout for the Rediscover drill-downs (app/browse/*): a mood,
  * person, year or album. Phase 1 (2026-10): Journal rows instead of carded
- * rows, one pill switcher to hop between siblings, and no "When" bar.
+ * rows, one switcher to hop between siblings (words, 2026-12: it's a filter,
+ * the one on screen underlined), and no "When" bar.
  */
 export function BrowseScreen({
   title,
@@ -103,23 +98,18 @@ export function BrowseScreen({
       />
 
       {items.length > 1 && (
-        <FlatList
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.switcher}
-          contentContainerStyle={styles.switcherContent}
-          data={ordered}
-          keyExtractor={(item) => item.key}
-          renderItem={({ item }) => (
-            <Chip
-              label={item.label}
-              variant="filled"
-              imageUri={item.artworkUrl ? artworkUrlAtSize(item.artworkUrl, CHIP_ARTWORK_PX) : undefined}
-              selected={item.key === activeKey}
-              onPress={() => onSelect(item.key)}
-            />
-          )}
-        />
+        <View style={styles.switcher}>
+          <WordRow scroll>
+            {ordered.map((item) => (
+              <Word
+                key={item.key}
+                label={item.label}
+                selected={item.key === activeKey}
+                onPress={() => onSelect(item.key)}
+              />
+            ))}
+          </WordRow>
+        </View>
       )}
 
       <FlatList
@@ -162,12 +152,7 @@ function createStyles(theme: Theme) {
       backgroundColor: theme.colors.background,
     },
     switcher: {
-      flexGrow: 0,
-    },
-    switcherContent: {
-      paddingHorizontal: theme.spacing.xl,
-      paddingBottom: theme.spacing.md,
-      gap: theme.spacing.sm,
+      paddingBottom: theme.spacing.xs,
     },
     list: {
       paddingHorizontal: theme.spacing.xl,

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Text, Pressable, ScrollView, StyleSheet } from "react-native";
-import { Chip } from "@/components/Chip";
+import { Word, WordRow } from "@/components/WordPicker";
 import { useTheme } from "@/hooks/useTheme";
 import { Theme } from "@/constants/theme";
 import { PROMPT_CATEGORIES } from "@/constants/Prompts";
@@ -36,22 +36,17 @@ export function PromptPickerModal({ visible, onSelect, onClose, customCategories
       minHeight="55%"
       maxHeight="65%"
     >
-      {/* Categories: ink chips, the same choice control as moods. */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.tabs}
-        style={styles.tabsScroll}
-      >
+      {/* Categories: words, one line that scrolls (they work as tabs). */}
+      <WordRow scroll accessibilityLabel="Kinds of prompt">
         {allCategories.map((cat, i) => (
-          <Chip
+          <Word
             key={cat.label}
             label={cat.label}
             selected={i === selectedCategory}
             onPress={() => setSelectedCategory(i)}
           />
         ))}
-      </ScrollView>
+      </WordRow>
 
       {/* Prompts */}
       <ScrollView style={styles.promptsScroll} contentContainerStyle={styles.prompts}>
@@ -75,19 +70,11 @@ export function PromptPickerModal({ visible, onSelect, onClose, customCategories
 
 function createStyles(theme: Theme) {
   return StyleSheet.create({
-    tabsScroll: {
-      flexGrow: 0,
-      flexShrink: 0,
-    },
-    tabs: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: theme.spacing.sm,
-      paddingHorizontal: theme.spacing.xl,
-      paddingBottom: theme.spacing.sm,
-    },
+    // Sized to its prompts and shrinks to fit the sheet. (flex: 1 had no
+    // height to fill in a sheet sized to its content, so the list was empty.)
     promptsScroll: {
-      flex: 1,
+      flexGrow: 0,
+      flexShrink: 1,
     },
     prompts: {
       paddingHorizontal: theme.spacing.xl,

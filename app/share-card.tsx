@@ -16,7 +16,7 @@ import * as Sharing from "expo-sharing";
 import * as Haptics from "expo-haptics";
 import { AppImage } from "@/components/AppImage";
 import { Button } from "@/components/Button";
-import { Chip } from "@/components/Chip";
+import { Word, WordRow } from "@/components/WordPicker";
 import { ErrorState } from "@/components/ErrorState";
 import { ScreenHeader } from "@/components/ScreenHeader";
 import { SectionLabel } from "@/components/SectionLabel";
@@ -54,7 +54,7 @@ export default function ShareCardScreen() {
   const [variant, setVariant] = useState<ShareCardVariant>("post");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [sharing, setSharing] = useState(false);
-  // The room the preview has between the format chips and what's below it.
+  // The room the preview has between the format words and what's below it.
   const [stage, setStage] = useState<Size>({ width: 0, height: 0 });
 
   const close = useCallback(() => {
@@ -117,20 +117,22 @@ export default function ShareCardScreen() {
         onLeadingPress={close}
       />
 
-      {/* Post / Story format: same card, two prints */}
-      <View style={styles.variantChips}>
-        {(["post", "story"] as const).map((v) => (
-          <Chip
-            key={v}
-            label={v === "post" ? "Post" : "Story"}
-            selected={variant === v}
-            onPress={() => {
-              Haptics.selectionAsync();
-              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-              setVariant(v);
-            }}
-          />
-        ))}
+      {/* Post / Story format: same card, two prints. Words, picked one underlined. */}
+      <View style={styles.variants}>
+        <WordRow>
+          {(["post", "story"] as const).map((v) => (
+            <Word
+              key={v}
+              label={v === "post" ? "Post" : "Story"}
+              selected={variant === v}
+              onPress={() => {
+                Haptics.selectionAsync();
+                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                setVariant(v);
+              }}
+            />
+          ))}
+        </WordRow>
       </View>
 
       {/* Card preview, scaled to the stage */}
@@ -221,12 +223,10 @@ function createStyles(theme: Theme) {
       flex: 1,
       backgroundColor: theme.colors.background,
     },
-    variantChips: {
-      flexDirection: "row",
-      gap: theme.spacing.sm,
+    variants: {
       paddingHorizontal: theme.spacing.xl,
     },
-    // Everything between the chips and the picker / footer: the preview's room.
+    // Everything between the format words and the picker / footer: the preview's room.
     stage: {
       flex: 1,
       paddingHorizontal: theme.spacing["2xl"],

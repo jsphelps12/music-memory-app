@@ -573,6 +573,7 @@ The starred ones bring the app to you, which serves the north star:
   ink today ring, the progress line, the share card's mat and band; rules in
   `lib/coverColor.ts`), Your year in colour (from a calendar month's title,
   with a share card) and long-press a calendar day to peek.
+- **Chips retired (`design/chips`, 2026-12-16, JS only):** short picks are words (`WordPicker`), long lists are check rows (`CheckRow`), Jump to is a 12-month grid (`MonthGrid`); design-lint rejects `<Chip`.
 
 ### Earlier (2026-12-03)
 

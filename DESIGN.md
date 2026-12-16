@@ -105,16 +105,16 @@ components:
     textColor: "{colors.paper}"
     rounded: "{rounded.full}"
     size: "60px"
-  chip:
+  word:
+    backgroundColor: "transparent"
+    textColor: "{colors.ink-secondary}"
+    typography: "{typography.body}"
+    padding: "8px 10px"
+  word-picked:
     backgroundColor: "transparent"
     textColor: "{colors.ink}"
-    rounded: "{rounded.full}"
-    padding: "8px 12px"
-  chip-selected:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.paper}"
-    rounded: "{rounded.full}"
-    padding: "8px 12px"
+    typography: "{typography.body}"
+    padding: "8px 10px"
   entry-row:
     backgroundColor: "{colors.paper}"
     textColor: "{colors.ink}"
@@ -171,15 +171,15 @@ Warm paper and blue-black ink, with a single terracotta signal and a muted slate
 - **Paper** (`paper`): the page. App background, tab bar, the web landing's base.
 - **Deep Paper** (`paper-deep`): sheets and secondary surfaces one step down from the page.
 - **Paper Shade** (`paper-tertiary`): avatar grounds and other opaque tiles one step below Deep Paper.
-- **Fill** (`fill`): the one quiet fill, translucent ink at 6% on paper (paper at 10% on night), so it steps the same off the page and off a sheet. Fields and search fields, the segmented track, filled and "add" chips, secondary buttons, empty avatar and art slots. `fillPressed` (10% / 16%) is a pressed row on a sheet or menu. Never a fill on a fill, and nothing that casts a shadow (it would show through). It replaced an opaque tan that vanished on sheets (2026-11).
+- **Fill** (`fill`): the one quiet fill, translucent ink at 6% on paper (paper at 10% on night), so it steps the same off the page and off a sheet. Fields and search fields, the segmented track, secondary buttons, empty avatar and art slots. `fillPressed` (10% / 16%) is a pressed row on a sheet or menu. Never a fill on a fill, and nothing that casts a shadow (it would show through). It replaced an opaque tan that vanished on sheets (2026-11).
 - **Field Gray** (`field-gray`, token `placeholder`; night #A39992): placeholder text, the leading icon and the clear button inside a field. One color, so the parts of a field don't change temperature; AA on a field on a sheet.
 - **Raised White** (`elevated`): surfaces that float over content (mini player, menus, the active segment). Night: #26211F, one step *above* Night Raised.
-- **Ink** (`ink`): titles, primary text, and the primary button fill. The same ink fills selected chips and the capture button.
+- **Ink** (`ink`): titles, primary text, and the primary button fill. The same ink underlines a picked word and fills the capture button.
 - **Body Ink** (`ink-body`): long running UI prose on the web (chapter body, section body) where full ink is too heavy.
 - **Graphite** (`ink-secondary`): artist lines, metadata, secondary copy; passes AA on paper.
 - **Umber Gray** (`ink-tertiary`): tertiary metadata such as mood words on a row.
 - **Hairline** (`divider`): the 1px (hairline on iOS) rule between rows, under headers, above the tab bar.
-- **Edge** (`border`): outlines on unselected chips and the sheet grabber.
+- **Edge** (`border`): the sheet grabber.
 - **Night** (`night`), **Night Raised** (`night-raised`), **Night Shade** (`night-tertiary`): dark-theme page, raised surface, and dividers; on the web, the ground of photographic sections.
 - **Night Paper** (`night-text`), **Night Soft** (`night-soft`), **Night Gray** (`night-secondary`): text on night, from primary to supporting.
 - **Night Button** (`night-button`): the inverted primary fill in dark mode (ink becomes paper).
@@ -265,16 +265,18 @@ Flat by default, with depth by tonal step: paper, deep paper, raised white; nigh
 
 ## Shapes
 
-Gently rounded, never sharp and never bubbly. Artwork thumbnails and photo tiles use 6 to 10px corners (`sm` 8px typical); quiet panels and form fields 12px (`md`); search fields are capsules; full-width primary buttons 14px (`button`); bottom sheets round only their top corners at 20px (`lg`). Anything compact and tappable (chips, the save pill, the capture button, segmented controls, glass buttons over imagery) is a full pill or circle. Dots are 8px circles. Borders are hairlines; the only heavier rule is a 2px ink top border that heads a tracklist.
+Gently rounded, never sharp and never bubbly. Artwork thumbnails and photo tiles use 6 to 10px corners (`sm` 8px typical); quiet panels and form fields 12px (`md`); search fields are capsules; full-width primary buttons 14px (`button`); bottom sheets round only their top corners at 20px (`lg`). Anything compact and tappable (the save pill, the capture button, segmented controls, glass buttons over imagery) is a full pill or circle. Dots are 8px circles. Borders are hairlines; the only heavier rule is a 2px ink top border that heads a tracklist.
 
 ## Components
 
-Every element below has one shared implementation in `components/`. Screens compose these; they never hand-roll a button, chip, field, header or sheet (design sweep, 2026-11):
+Every element below has one shared implementation in `components/`. Screens compose these; they never hand-roll a button, pick, field, header or sheet (design sweep, 2026-11):
 
 | Element | Component |
 |---|---|
 | Buttons (primary, secondary, destructive, text; large or pill) | `Button` |
-| Chips (outline choice, filled value, dashed add, removable) | `Chip` |
+| Short picks (moods, prompt kinds, genres, Post/Story, Personal/Shared) and short filters | `Word` in a `WordRow` (`components/WordPicker`) |
+| Long picks (people, places, favorites, what a moment is shared with) | `CheckRow` (`PersonPicker`/`PersonRow` where it already lists people) |
+| Jump to a month | `MonthGrid` |
 | Text fields (single line, search, multiline) | `TextField` |
 | Screen top (back or close, actions, serif Headline title) | `ScreenHeader` |
 | A tab's top (Journal, Albums, Rediscover: large title that scrolls away to a small label over a paper fade) | `TabScreen`, its buttons in `TabAction`, its lists via `TabFlatList` / `TabSectionList` / `TabScrollView`, loading and errors in `TabScreenInset` |
@@ -295,9 +297,12 @@ Quiet, solid, ink.
 - **Disabled:** 0.6 opacity. Button-embedded spinners take the button's text color; all other spinners are Graphite, never terracotta.
 - **Text links:** inherit color, 1px underline offset 3px; on night, underline at 40% then full on hover.
 
-### Chips
-- **Style:** pill, 8px by 12px padding, transparent with an Edge outline, DM Sans 500 at 14px.
-- **Selected:** ink fill, paper text, ink border. The "add" chip is Fill with a dashed Edge outline and Graphite text.
+### Picks (no chips, 2026-12)
+Chips are retired: no pills, no outlines, no fills for a choice. design-lint rejects `<Chip`. Pick the pattern by the job:
+- **Words** (`Word` in a `WordRow`), for a short set: moods, prompt kinds, genres, Post/Story, Personal/Shared, and short filters (a browse switcher, From before's years). Plain DM Sans Body with no border or fill. Unpicked is Graphite; picked is ink with a 1.5px ink underline just under the line box (about 5pt below the baseline). Each word is at least 44pt tall. "Add" is a word with a small + before it. `WordRow` wraps by default; `scroll` makes one sideways row for a filter. A word with no picked state (a search shortcut) leaves `selected` unset.
+- **Check rows** (`CheckRow`, a `ListRow`), for a long list: people, places, favorite artists and songs, what a moment is shared with. iOS rows with hairline dividers and a trailing ink checkmark when picked; tap toggles. `action` puts a small text button before the check (Link a person). Where people are already listed by `PersonPicker`/`PersonRow`, keep those.
+- **Month grid** (`MonthGrid`), for Jump to: all 12 months of each year in 6 columns. Months with moments are ink; empty ones are faint and can't be tapped; the month on screen is underlined and Medium. A month's colour (its song) would go in `MonthCell`, not per screen.
+- **Ink dots** are the fallback if words ever read too quietly somewhere. Not used yet.
 - **Moods are words.** Mood tags render as text, not emoji pills, wherever they summarize a row.
 
 ### Entry Row (signature)

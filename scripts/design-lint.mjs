@@ -48,7 +48,7 @@ const RULES = [
   },
   {
     id: "terracotta-fill",
-    why: "Terracotta is a signal, not a fill. Buttons and chips are ink (Button, Chip).",
+    why: "Terracotta is a signal, not a fill. Buttons are ink (Button); picks are words and check rows.",
     re: /backgroundColor:\s*theme\.colors\.accent\b/,
   },
   {
@@ -70,6 +70,11 @@ const RULES = [
     id: "replace-to-tabs",
     why: 'Use goHome(router) (lib/goHome.ts): replace("/(tabs)") over the tabs stacks a second tab navigator (blank Journal).',
     re: /\.replace\(\s*["'`]\/\(tabs\)/,
+  },
+  {
+    id: "retired-chip",
+    why: "Chips are retired (2026-12): a short pick is words (components/WordPicker), a long list check rows (components/CheckRow), a month the month grid (components/MonthGrid). DESIGN.md Components.",
+    re: /<Chip\b|components\/Chip["']/,
   },
   {
     id: "retired-accent",
