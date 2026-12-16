@@ -569,9 +569,13 @@ private struct GlassDisc: View {
   let symbol: String
 
   var body: some View {
+    // The whole disc takes the tap, not just the glyph's pixels: without a
+    // content shape a tap beside the chevron fell through to the photo under
+    // it and opened the photo viewer instead of going back.
     let icon = Image(systemName: symbol)
       .font(.system(size: 17, weight: .semibold))
       .frame(width: 44, height: 44)
+      .contentShape(Circle())
     if #available(iOS 26.0, *) {
       icon
         .foregroundStyle(.primary)
