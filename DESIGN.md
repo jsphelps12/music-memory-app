@@ -189,7 +189,7 @@ Warm paper and blue-black ink, with a single terracotta signal and a muted slate
 ### Named Rules
 **The One Signal Rule.** Terracotta marks one thing at a time on a view: a dot, an indicator, a focus ring. If two terracotta elements compete, one of them should be ink.
 
-**The Artwork Is the Color Rule.** No decorative color fields, gradients, or tinted panels. Saturation comes from album art and photographs; everything the system draws is paper, ink, or night.
+**The Artwork Is the Color Rule.** No decorative color fields, gradients, or tinted panels. Saturation comes from album art and photographs; everything the system draws is paper, ink, or night, except the few crisp shapes the Cover Colours Rule allows.
 
 **The Paper Page Rule** (Josh, 2026-12-16). Colour lives inside shapes; the page is always paper (or night). Covers, photos and the cover light sit inside something with an edge (a cover tile, the mini player's capsule, the moment page's hero), never washed across a list or a whole screen. Lists and grids of moments (the Journal, Shared, an album, Rediscover, search, browse) show their covers crisp on plain paper.
 
@@ -204,6 +204,14 @@ Strengths:
 - Dark mode: mini player 0.8, capture's song 0.6 so its title stays readable over bright covers.
 
 On paper, a muted cover (blurred chroma 22 or under) gets no light, and its light fades in up to 45, so gray covers never leave a smudge. On night every cover glows. Nothing else gets cover light without a decision like this one.
+
+**The Cover Colours Rule** (Josh, 2026-12-16). A song's colour, measured from its cover, may fill a crisp shape that stands for that song: a calendar day, a day in Your year in colour, the mini player's and moment page's progress line, the share card's mat. Never a gradient, blur or wash, and never a page or a list background. All of it comes from one pure module, `lib/coverColor.ts` (measured by `lib/artColor.ts` from a 16×16 Apple Music thumbnail, read through `hooks/useCoverColors.ts`):
+- **Main and second colour:** the heaviest hue family wins; a second shows only if it's at least 60° away, carries a real share of the cover and looks different.
+- **Away from the signal:** a colour within 18° of terracotta (saturated and bright enough to read as it) is turned 24° away, so terracotta still means one thing.
+- **Grey covers:** a low-chroma cover keeps its own grey on a calendar day (a thin inner ring when it nearly matches the page, so it never reads as disabled), draws its progress line in ink, and leaves the share card on paper.
+- **Contrast floors:** a day's number is ink or paper, whichever reads better, and the fill is nudged until it reaches 4.5:1; the progress line reaches 3:1 against its track in light and dark. The play button stays ink.
+- **Days with several songs:** a crisp split cell, up to three stripes side by side. Today gets an ink ring.
+- **Share card:** the mat is the main colour with the words in ink or paper by luminance, plus a thin crisp band of the second colour when there is one.
 
 **The Warm Neutral Rule.** Every gray is tinted warm. Do not introduce neutral `#999`-style grays or pure-white text on night; use the named neutrals.
 
@@ -269,7 +277,7 @@ Every element below has one shared implementation in `components/`. Screens comp
 | Chips (outline choice, filled value, dashed add, removable) | `Chip` |
 | Text fields (single line, search, multiline) | `TextField` |
 | Screen top (back or close, actions, serif Headline title) | `ScreenHeader` |
-| A tab's top (Journal, Albums, Rediscover: large title that scrolls away into a slim bar) | `TabScreen`, its lists via `TabFlatList` / `TabSectionList` / `TabScrollView`, loading and errors in `TabScreenInset` |
+| A tab's top (Journal, Albums, Rediscover: large title that scrolls away to a small label over a paper fade) | `TabScreen`, its buttons in `TabAction`, its lists via `TabFlatList` / `TabSectionList` / `TabScrollView`, loading and errors in `TabScreenInset` |
 | Section labels inside a screen or sheet | `SectionLabel` |
 | Bottom sheets | `BottomSheet`, and `confirmSheet()` for decisions |
 | Icon-only controls | `IconButton` (plain in headers; filled only over imagery) |
@@ -317,7 +325,7 @@ A shared album shown as a record's tracklist: 2px ink top rule, serif title with
 
 ### Navigation
 - **Tab bar (build 22):** the system tab bar (`NativeTabs`): Liquid Glass on iOS 26, which floats clear of the home indicator and shrinks to the current tab while you scroll down; the classic bar before iOS 26. Three tabs (Journal, Albums, Rediscover) in SF Symbols, filled when selected, tinted ink; capture is the separate circle. New activity is a badge on Albums, never a count in the label.
-- **Tab header (clean pass, 2026-12-16):** each tab's top is `TabScreen`, the iOS large-title pattern. At rest: the serif Headline title on the left, the actions on the right (Journal: view menu and avatar; Albums: New album), then the tab's own row if it has one (Yours / Shared, Rediscover's search). The title and that row scroll away with the content; once they're gone a slim bar (52pt under the status bar) fades in with the title small and centered and the same actions in the same place. The bar is paper whose lower edge fades into the page (no hairline, no glass: tinted Liquid Glass was tried and smudged the covers passing under it). Swiping between Yours and Shared blends the header between the two panes' scroll positions; pull to refresh draws the header down so the spinner shows above the title. Screens never style it (`scripts/design-lint.mjs` rejects `ScreenHeader` in a tab).
+- **Tab header (clean pass, 2026-12-16, "3+2"):** each tab's top is `TabScreen`, the iOS large-title pattern. At rest: the serif Headline title on the left, the actions on the right (Journal: view menu and avatar; Albums: New album; Rediscover: none), then the tab's own row if it has one (Yours / Shared, Rediscover's search). The title and that row scroll away with the content. Then there is no bar: paper under the clock fades into the page (no edge, no hairline, no glass; it's the page colour, night in dark), and a small serif label sits in it. On the Journal the label is the month you're reading ("November", "March 2025"); it crossfades in place when the month changes, nothing around it moves, and tapping it opens Jump to (a quick pick of the months with moments, by year). Albums and Rediscover show their own title there. The actions hide while you scroll down; a small scroll up brings them back on small paper discs with the float shadow (a hairline edge in dark), floating top-right over the fade with no bar or title; scrolling down hides them again. With Reduce Motion they fade without the slide. Tap the clock or the current tab to go to the top. Each action goes in `TabAction`, so every tab's buttons float the same way. Swiping between Yours and Shared blends the header between the two panes' scroll positions; pull to refresh draws the header down so the spinner shows above the title. Screens never style it (`scripts/design-lint.mjs` rejects `ScreenHeader` in a tab).
 - **Mini player:** in the tab bar's bottom accessory, Apple Music's slot (`MiniPlayerAccessory`): cover, song, artist, play/pause and ✕, a hairline of progress, lit by the cover inside its capsule. Beside a minimized bar it shrinks to cover, song and play. Before iOS 26 it floats above the classic bar (`MiniPlayer`).
 - **Glass:** `IconButton variant="glass"`, the capture circle and capture's toolbar use real Liquid Glass (`expo-glass-effect`) where the system has it, and the old frosted paper disc before iOS 26. Glass is for controls that float; content stays on paper.
 - **Web nav:** the app icon tile (30px, 22.5% corners) beside the serif wordmark (24px DM Serif Display), on the night hero. Once the hero scrolls away, a frosted paper bar slides in with the same lockup and the App Store badge.

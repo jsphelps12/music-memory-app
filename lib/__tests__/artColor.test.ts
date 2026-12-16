@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { encode } from "jpeg-js";
-import { cachedArtChroma, clearArtColorCache, measureArtChroma } from "../artColor";
+import {
+  MAX_ART_BYTES,
+  cachedArtChroma,
+  cachedCoverColors,
+  clearArtColorCache,
+  declaredTooLarge,
+  isMeasurableArtUrl,
+  measureArtChroma,
+  measureCoverColors,
+  withinCap,
+} from "../artColor";
 
 const APPLE = (name: string) => `https://is1-ssl.mzstatic.com/image/thumb/Music/v4/${name}.jpg/600x600bb.jpg`;
 
@@ -10,8 +20,12 @@ function jpegOf([r, g, b]: [number, number, number]): Uint8Array {
   return new Uint8Array(encode({ width: 16, height: 16, data }, 100).data);
 }
 
-function respond(bytes: Uint8Array, ok = true) {
-  return { ok, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+function respond(bytes: Uint8Array, ok = true, contentLength?: string) {
+  return {
+    ok,
+    headers: { get: (name: string) => (name === "content-length" ? (contentLength ?? null) : null) },
+    arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  };
 }
 
 describe("measureArtChroma", () => {
@@ -64,5 +78,72 @@ describe("measureArtChroma", () => {
     finish(respond(jpegOf([220, 40, 30])));
     await pending;
     expect(cachedArtChroma(APPLE("late"))).toBeUndefined();
+  });
+});
+
+describe("measureCoverColors", () => {
+  let fetchMock: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    clearArtColorCache();
+    fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads the colours from the same request as the chroma", async () => {
+    fetchMock.mockResolvedValue(respond(jpegOf([30, 60, 200])));
+    const colors = await measureCoverColors(APPLE("blue"));
+    expect(colors?.primary).toMatch(/^#[0-9a-f]{6}$/);
+    expect(await measureArtChroma(APPLE("blue"))).toBeGreaterThan(100);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(cachedCoverColors(APPLE("blue"))).toEqual(colors);
+  });
+
+  it("refuses a body that says it's too big, or turns out to be", async () => {
+    fetchMock.mockResolvedValueOnce(respond(jpegOf([30, 60, 200]), true, String(MAX_ART_BYTES + 1)));
+    expect(await measureCoverColors(APPLE("huge-header"))).toBeNull();
+    fetchMock.mockResolvedValueOnce(respond(new Uint8Array(MAX_ART_BYTES + 1)));
+    expect(await measureCoverColors(APPLE("huge-body"))).toBeNull();
+  });
+
+  it("never fetches a lookalike host", async () => {
+    expect(await measureCoverColors("https://evilmzstatic.com/image/thumb/a.jpg/600x600bb.jpg")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("isMeasurableArtUrl", () => {
+  it("allows https on Apple's artwork CDN only", () => {
+    expect(isMeasurableArtUrl(APPLE("a"))).toBe(true);
+    expect(isMeasurableArtUrl("https://mzstatic.com/a.jpg")).toBe(true);
+    for (const url of [
+      "http://is1-ssl.mzstatic.com/a.jpg",
+      "https://evilmzstatic.com/a.jpg",
+      "https://mzstatic.com.evil.example/a.jpg",
+      "https://user:pw@is1-ssl.mzstatic.com/a.jpg",
+      "https://is1-ssl.mzstatic.com:8443/a.jpg",
+      "https://example.supabase.co/storage/v1/object/public/moment-photos/a.jpg",
+      "https://i.scdn.co/image/abc",
+      "not a url",
+      "",
+    ]) {
+      expect(isMeasurableArtUrl(url), url).toBe(false);
+    }
+  });
+});
+
+describe("the size cap", () => {
+  it("refuses a declared length over the cap or nonsense; a missing one is checked after", () => {
+    expect(declaredTooLarge(String(MAX_ART_BYTES))).toBe(false);
+    expect(declaredTooLarge(String(MAX_ART_BYTES + 1))).toBe(true);
+    expect(declaredTooLarge("abc")).toBe(true);
+    expect(declaredTooLarge("-1")).toBe(true);
+    expect(declaredTooLarge(null)).toBe(false);
+  });
+
+  it("checks the bytes that actually arrived", () => {
+    expect(withinCap(new ArrayBuffer(1024))).not.toBeNull();
+    expect(withinCap(new ArrayBuffer(MAX_ART_BYTES + 1))).toBeNull();
+    expect(withinCap(new ArrayBuffer(0))).toBeNull();
   });
 });

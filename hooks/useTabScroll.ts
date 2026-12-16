@@ -10,6 +10,8 @@ export interface TabScreenScroll {
   scrolls: SharedValue<number[]>;
   /** The header's height: every pane's content starts this far down. */
   top: number;
+  /** The pane on screen, so only its list answers a tap on the clock. */
+  pane: number;
 }
 
 export const TabScreenContext = createContext<TabScreenScroll | null>(null);
@@ -62,5 +64,5 @@ export function useTabScroll(active = true, mirror?: SharedValue<number>) {
     },
   });
 
-  return { onScroll, top: ctx?.top ?? 0, offset };
+  return { onScroll, top: ctx?.top ?? 0, offset, onScreen: (ctx?.pane ?? 0) === pane };
 }

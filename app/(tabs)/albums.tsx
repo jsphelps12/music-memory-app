@@ -30,7 +30,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { ListRow } from "@/components/ListRow";
 import { MomentActionMenu, nativeMenuAction, type MenuAnchor, type MomentMenuItem } from "@/components/MomentActionMenu";
 import { usePullToRefresh } from "@/hooks/usePullToRefresh";
-import { TabFlatList, TabScreen, TabScreenInset } from "@/components/TabScreen";
+import { TabAction, TabFlatList, TabScreen, TabScreenInset } from "@/components/TabScreen";
 import { SectionLabel } from "@/components/SectionLabel";
 import { TextField } from "@/components/TextField";
 import { ContextMenuView } from "@/modules/context-menu";
@@ -517,13 +517,15 @@ export default function AlbumsScreen() {
   );
 
   const newAlbum = (
-    <Button
-      label="New album"
-      variant="text"
-      size="pill"
-      onPress={() => setNewAlbumVisible(true)}
-      testID="albums-new"
-    />
+    <TabAction>
+      <Button
+        label="New album"
+        variant="text"
+        size="pill"
+        onPress={() => setNewAlbumVisible(true)}
+        testID="albums-new"
+      />
+    </TabAction>
   );
   const banner = showBanner ? (
     <View style={styles.bannerWrap}>

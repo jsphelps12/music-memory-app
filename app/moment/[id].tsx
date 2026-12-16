@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCoverColor } from "@/hooks/useCoverColors";
+import { progressColor } from "@/lib/coverColor";
 import { PostHogMaskView, usePostHog } from "posthog-react-native";
 import {
   View,
@@ -1420,6 +1422,7 @@ function MomentPage({
                   barWidth={progressBarWidth}
                   duration={progressDuration}
                   partMs={moment.songPartMs ?? null}
+                  artworkUrl={moment.songArtworkUrl}
                   styles={styles}
                 />
               </View>
@@ -1636,8 +1639,11 @@ function PlaybackProgress({
   barWidth,
   duration,
   partMs,
+  artworkUrl,
   styles,
 }: {
+  /** The song's cover: the line fills in its colour (lib/coverColor.ts). */
+  artworkUrl?: string | null;
   isCurrentSong: boolean;
   playError: boolean;
   seekGesture: ReturnType<typeof Gesture.Race>;
@@ -1648,6 +1654,8 @@ function PlaybackProgress({
   styles: ReturnType<typeof createStyles>;
 }) {
   const { playbackTime, playbackDuration } = usePlayerProgress();
+  const theme = useTheme();
+  const lineColor = progressColor(useCoverColor(artworkUrl)?.primary, theme.colors.divider);
   useEffect(() => {
     duration.set(playbackDuration);
   }, [duration, playbackDuration]);
@@ -1670,7 +1678,13 @@ function PlaybackProgress({
           onLayout={(e) => { barWidth.set(e.nativeEvent.layout.width); }}
         >
           <View style={styles.progressTrack}>
-            <View style={[styles.progressFill, { width: `${Math.min(100, (playbackTime / playbackDuration) * 100)}%` }]} />
+            <View
+              style={[
+                styles.progressFill,
+                lineColor ? { backgroundColor: lineColor } : null,
+                { width: `${Math.min(100, (playbackTime / playbackDuration) * 100)}%` },
+              ]}
+            />
           </View>
           {mark != null ? (
             <View

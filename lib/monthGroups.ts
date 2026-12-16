@@ -97,3 +97,34 @@ export function buildCalendarMonths<T extends { momentDate: string | null }>(
   const months = [...byKey.values()].sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0));
   return { months, undated };
 }
+
+/** Every month with a dated moment, as "YYYY-MM", newest first. */
+export function monthKeysOf(moments: readonly { momentDate: string | null }[]): string[] {
+  const keys = new Set<string>();
+  for (const m of moments) {
+    const key = monthKeyOf(m.momentDate);
+    if (key) keys.add(key);
+  }
+  return [...keys].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+}
+
+/** "YYYY-MM" keys by year, newest year first, each year's months newest first. */
+export function monthsByYear(keys: readonly string[]): { year: string; keys: string[] }[] {
+  const years = new Map<string, string[]>();
+  for (const key of [...keys].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0))) {
+    const year = key.slice(0, 4);
+    const list = years.get(year);
+    if (list) list.push(key);
+    else years.set(year, [key]);
+  }
+  return [...years].map(([year, list]) => ({ year, keys: list }));
+}
+
+/**
+ * A month section's title ("February 2026") as the header says it: the year
+ * only when it isn't this one, as the list's own month headings do.
+ */
+export function headerMonth(title: string, now: Date = new Date()): string {
+  const [month, year] = title.split(" ");
+  return year === String(now.getFullYear()) ? month : title;
+}

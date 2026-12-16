@@ -1,4 +1,6 @@
 import { useCallback, useMemo, useRef } from "react";
+import { useCoverColor } from "@/hooks/useCoverColors";
+import { progressColor } from "@/lib/coverColor";
 import { View, Text, TouchableOpacity, StyleSheet, PanResponder } from "react-native";
 import { AppImage } from "@/components/AppImage";
 import { ArtLight } from "@/components/ArtLight";
@@ -19,6 +21,8 @@ export function MiniPlayer() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const { currentSong, isPlaying, isPreview, playbackTime, playbackDuration, pause, resume, stop, seekTo } = usePlayer();
   const lightStrength = useArtLightStrength(currentSong?.artworkUrl, "mini", !isPlaying);
+  // The progress line in the song's colour, visible on its track (lib/coverColor.ts).
+  const lineColor = progressColor(useCoverColor(currentSong?.artworkUrl)?.primary, theme.colors.divider);
   const barWidthRef = useRef(1);
   const playbackDurationRef = useRef(playbackDuration);
   playbackDurationRef.current = playbackDuration;
@@ -117,7 +121,7 @@ export function MiniPlayer() {
             {...panResponder.panHandlers}
           >
             <View style={styles.track}>
-              <View style={[styles.fill, { width: `${fillPct}%` }]} />
+              <View style={[styles.fill, lineColor ? { backgroundColor: lineColor } : null, { width: `${fillPct}%` }]} />
             </View>
           </View>
           <Text style={styles.time}>{songTime(playbackDuration * 1000)}</Text>

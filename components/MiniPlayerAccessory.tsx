@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { useCoverColor } from "@/hooks/useCoverColors";
+import { progressColor } from "@/lib/coverColor";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { NativeTabs } from "expo-router/native-tabs";
 import { AppImage } from "@/components/AppImage";
@@ -20,6 +22,8 @@ export function MiniPlayerAccessory() {
   const placement = NativeTabs.BottomAccessory.usePlacement();
   const { currentSong, isPlaying, isPreview, playbackTime, playbackDuration, pause, resume, stop } = usePlayer();
   const lightStrength = useArtLightStrength(currentSong?.artworkUrl, "mini", !isPlaying);
+  // The progress line in the song's colour, visible on its track (lib/coverColor.ts).
+  const lineColor = progressColor(useCoverColor(currentSong?.artworkUrl)?.primary, theme.colors.divider);
   if (!currentSong) return null;
   const inline = placement === "inline";
   const fill = playbackDuration > 0 ? Math.min(1, playbackTime / playbackDuration) : 0;
@@ -64,7 +68,7 @@ export function MiniPlayerAccessory() {
       </View>
       {inline ? null : (
         <View style={styles.track} pointerEvents="none">
-          <View style={[styles.fill, { width: `${fill * 100}%` }]} />
+          <View style={[styles.fill, lineColor ? { backgroundColor: lineColor } : null, { width: `${fill * 100}%` }]} />
         </View>
       )}
     </View>

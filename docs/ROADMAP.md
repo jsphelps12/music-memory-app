@@ -567,6 +567,12 @@ The starred ones bring the app to you, which serves the north star:
 - **Clean pass (`design/clean-pass`, 2026-12-16, JS only):** rows lose
   their cover light ("colour lives inside shapes; the page is paper"), and
   the three tabs get one collapsing large-title header (`TabScreen`).
+  Then the owner's picks from the mocks: the 3+2 header (month label over a
+  paper fade, Jump to a month, actions floating on discs on a small scroll
+  up), song colours in crisp shapes (calendar days with split cells and an
+  ink today ring, the progress line, the share card's mat and band; rules in
+  `lib/coverColor.ts`), Your year in colour (from a calendar month's title,
+  with a share card) and long-press a calendar day to peek.
 
 ### Earlier (2026-12-03)
 

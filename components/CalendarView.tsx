@@ -6,8 +6,12 @@ import {
   StyleSheet,
   Dimensions,
   ActivityIndicator,
+  type ListViewToken,
 } from "react-native";
+import * as Haptics from "expo-haptics";
 import { AppImage } from "@/components/AppImage";
+import { ColourDay } from "@/components/ColourDay";
+import { Icon } from "@/components/Icon";
 import { TabFlatList } from "@/components/TabScreen";
 import { Theme, overImage } from "@/constants/theme";
 import { ArtworkPlaceholder } from "@/components/ArtworkPlaceholder";
@@ -17,18 +21,14 @@ import { artworkUrlAtSize } from "@/lib/itunes";
 import { buildCalendarMonths, type CalendarMonth } from "@/lib/monthGroups";
 
 const DAYS = ["S", "M", "T", "W", "T", "F", "S"];
-// Warm ink over artwork (DESIGN.md allows it over imagery) so the day number
-// holds contrast; paper for the number itself.
-const INK_VEIL = overImage.veil;
+// The count on a day with more moments than its stripes show.
 const INK_GLASS = overImage.glass;
-const INK_SHADOW = overImage.textShadow;
 const PAPER_ON_ART = overImage.text;
+/** A day shows up to this many songs' colours, side by side. */
+const MAX_STRIPES = 3;
 const { width: SW } = Dimensions.get("window");
 const H_PAD = 16;
 const CELL = Math.floor((SW - H_PAD * 2) / 7);
-// What the cells draw, at 3x. The stored URL is the 600px detail image, and a
-// year of days asked for that many full-size images.
-const CELL_ARTWORK_PX = Math.min(600, Math.ceil(CELL * 3));
 // 40pt undated rows, at 3x.
 const ROW_ARTWORK_PX = 120;
 
@@ -45,6 +45,12 @@ interface Props {
   loading?: boolean;
   /** In a TabScreen: whether it's the view showing, so its scroll moves the header. */
   active?: boolean;
+  /** A long-press on a day: peek at its moments (DayPeekSheet). */
+  onDayLongPress?: (moments: CalendarMoment[]) => void;
+  /** A month's title was tapped: that year in colour. */
+  onYearPress?: (year: number) => void;
+  /** The month at the top of the screen ("February 2026"), for the header. */
+  onVisibleMonth?: (label: string) => void;
 }
 
 type Styles = ReturnType<typeof createStyles>;
@@ -61,7 +67,18 @@ function todayString(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-function CalendarViewComponent({ moments, onDayPress, theme, loading, active }: Props) {
+const MONTH_VIEWABILITY = { itemVisiblePercentThreshold: 10, minimumViewTime: 0 };
+
+function CalendarViewComponent({
+  moments,
+  onDayPress,
+  theme,
+  loading,
+  active,
+  onDayLongPress,
+  onYearPress,
+  onVisibleMonth,
+}: Props) {
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   const items = useMemo<Item[]>(() => {
@@ -79,14 +96,33 @@ function CalendarViewComponent({ moments, onDayPress, theme, loading, active }: 
   const renderItem = useCallback(
     ({ item }: { item: Item }) => {
       if (item.kind === "month") {
-        return <MonthGrid month={item.month} todayStr={todayStr} onDayPress={onDayPress} styles={styles} />;
+        return (
+          <MonthGrid
+            month={item.month}
+            todayStr={todayStr}
+            onDayPress={onDayPress}
+            onDayLongPress={onDayLongPress}
+            onYearPress={onYearPress}
+            styles={styles}
+            theme={theme}
+          />
+        );
       }
       if (item.kind === "undatedHeader") {
         return <Text style={[styles.monthLabel, styles.undatedLabel]}>No date</Text>;
       }
       return <UndatedRow moment={item.moment} onDayPress={onDayPress} styles={styles} />;
     },
-    [todayStr, onDayPress, styles]
+    [todayStr, onDayPress, onDayLongPress, onYearPress, styles, theme]
+  );
+
+  const onViewable = useCallback(
+    ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+      const first = viewableItems.find((v) => (v.item as Item | undefined)?.kind === "month");
+      const item = first?.item as Item | undefined;
+      if (item?.kind === "month") onVisibleMonth?.(item.month.label);
+    },
+    [onVisibleMonth]
   );
 
   // The spinner only before there's anything to show: a refresh of a calendar
@@ -113,6 +149,8 @@ function CalendarViewComponent({ moments, onDayPress, theme, loading, active }: 
       maxToRenderPerBatch={2}
       windowSize={5}
       removeClippedSubviews
+      onViewableItemsChanged={onVisibleMonth ? onViewable : undefined}
+      viewabilityConfig={MONTH_VIEWABILITY}
     />
   );
 }
@@ -125,12 +163,18 @@ const MonthGrid = memo(function MonthGrid({
   month,
   todayStr,
   onDayPress,
+  onDayLongPress,
+  onYearPress,
   styles,
+  theme,
 }: {
   month: CalendarMonth<CalendarMoment>;
   todayStr: string;
   onDayPress: (momentId: string) => void;
+  onDayLongPress?: (moments: CalendarMoment[]) => void;
+  onYearPress?: (year: number) => void;
   styles: Styles;
+  theme: Theme;
 }) {
   const { year: y, month: mo, days } = month;
   const daysInMonth = new Date(y, mo + 1, 0).getDate();
@@ -138,7 +182,21 @@ const MonthGrid = memo(function MonthGrid({
 
   return (
     <View style={styles.monthBlock}>
-      <Text style={styles.monthLabel}>{month.label}</Text>
+      {onYearPress ? (
+        <TouchableOpacity
+          style={styles.monthLabelRow}
+          onPress={() => onYearPress(y)}
+          activeOpacity={0.6}
+          accessibilityRole="button"
+          accessibilityLabel={month.label}
+          accessibilityHint={`Shows your ${y} in colour`}
+        >
+          <Text style={[styles.monthLabel, styles.monthLabelInRow]}>{month.label}</Text>
+          <Icon name="chevron-forward" size={12} color={theme.colors.textTertiary} />
+        </TouchableOpacity>
+      ) : (
+        <Text style={styles.monthLabel}>{month.label}</Text>
+      )}
       <View style={styles.dowRow}>
         {DAYS.map((d, i) => (
           <View key={i} style={styles.dowCell}>
@@ -162,32 +220,30 @@ const MonthGrid = memo(function MonthGrid({
           return (
             <TouchableOpacity
               key={dateStr}
-              style={[styles.cell, isToday && styles.cellToday]}
+              style={styles.cell}
               onPress={() => first && onDayPress(first.id)}
+              onLongPress={
+                hasMoment && onDayLongPress
+                  ? () => {
+                      // As a Journal card's long-press feels.
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      onDayLongPress(dayMoments ?? []);
+                    }
+                  : undefined
+              }
               disabled={!hasMoment}
               activeOpacity={0.75}
+              accessibilityLabel={
+                hasMoment
+                  ? `${month.label.split(" ")[0]} ${day}, ${count === 1 ? first?.songTitle : `${count} moments`}`
+                  : undefined
+              }
+              accessibilityHint={hasMoment && onDayLongPress ? "Hold to peek" : undefined}
             >
-              {hasMoment && first?.songArtworkUrl ? (
+              {hasMoment ? (
                 <>
-                  <AppImage
-                    source={{ uri: artworkUrlAtSize(first.songArtworkUrl, CELL_ARTWORK_PX) }}
-                    style={[StyleSheet.absoluteFill, styles.cellArtwork]}
-                    contentFit="cover"
-                  />
-                  <View style={[StyleSheet.absoluteFill, styles.cellScrim]} />
-                  <Text style={[styles.dayNum, styles.dayNumOnArt]}>{day}</Text>
-                  {count > 1 && (
-                    <View style={styles.badge}>
-                      <Text style={styles.badgeText}>{count}</Text>
-                    </View>
-                  )}
-                </>
-              ) : hasMoment ? (
-                <>
-                  {/* No artwork: an ink tile, not a terracotta one. */}
-                  <View style={[StyleSheet.absoluteFill, styles.cellInk]} />
-                  <Text style={[styles.dayNum, styles.dayNumOnInk]}>{day}</Text>
-                  {count > 1 && (
+                  <ColourDay urls={(dayMoments ?? []).slice(0, MAX_STRIPES).map((m) => m.songArtworkUrl)} day={day} />
+                  {count > MAX_STRIPES && (
                     <View style={styles.badge}>
                       <Text style={styles.badgeText}>{count}</Text>
                     </View>
@@ -196,6 +252,8 @@ const MonthGrid = memo(function MonthGrid({
               ) : (
                 <Text style={[styles.dayNum, isToday && styles.dayNumToday]}>{day}</Text>
               )}
+              {/* Today: an ink ring around the day, filled or not. */}
+              {isToday ? <View style={styles.todayRing} pointerEvents="none" /> : null}
             </TouchableOpacity>
           );
         })}
@@ -249,6 +307,17 @@ function createStyles(theme: Theme) {
       color: theme.colors.textSecondary,
       marginBottom: theme.spacing.sm,
     },
+    monthLabelRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      alignSelf: "flex-start",
+      gap: theme.spacing.xs,
+      marginBottom: theme.spacing.sm,
+      minHeight: 28,
+    },
+    monthLabelInRow: {
+      marginBottom: 0,
+    },
     dowRow: {
       flexDirection: "row",
       marginBottom: 4,
@@ -278,34 +347,22 @@ function createStyles(theme: Theme) {
       justifyContent: "center",
       overflow: "hidden",
     },
-    // Today is the view's one terracotta signal: a ring, never a fill.
-    cellToday: {
+    // Today: an ink ring, around the fill when the day has one.
+    todayRing: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      borderRadius: theme.radii.md + 3,
       borderWidth: 1.5,
-      borderColor: theme.colors.accent,
-    },
-    cellArtwork: {},
-    cellScrim: {
-      backgroundColor: INK_VEIL,
-    },
-    cellInk: {
-      backgroundColor: theme.colors.buttonBg,
+      borderColor: theme.colors.text,
     },
     dayNum: {
       ...theme.typography.meta,
       fontSize: theme.fontSize.xs,
       fontFamily: theme.fonts.bodyMedium,
       color: theme.colors.textTertiary,
-    },
-    dayNumOnArt: {
-      color: PAPER_ON_ART,
-      fontFamily: theme.fonts.bodySemibold,
-      textShadowColor: INK_SHADOW,
-      textShadowOffset: { width: 0, height: 1 },
-      textShadowRadius: 2,
-    },
-    dayNumOnInk: {
-      color: theme.colors.buttonText,
-      fontFamily: theme.fonts.bodySemibold,
     },
     dayNumToday: {
       color: theme.colors.text,
