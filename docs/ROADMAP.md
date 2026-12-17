@@ -574,6 +574,18 @@ The starred ones bring the app to you, which serves the north star:
   `lib/coverColor.ts`), Your year in colour (from a calendar month's title,
   with a share card) and long-press a calendar day to peek.
 - **Chips retired (`design/chips`, 2026-12-16, JS only):** short picks are words (`WordPicker`), long lists are check rows (`CheckRow`), Jump to is a 12-month grid (`MonthGrid`); design-lint rejects `<Chip`.
+- **Shipped (2026-12-16):** the clean pass and chips went to build 24 in one
+  OTA (`27626445`, from `main` b34ef67). All E2E flows passed first.
+- **Parked, with the next step:**
+  - SwiftUI moment page trial (`native/swiftui-trial`): install on a phone
+    (needs a cable), then keep or drop.
+  - Android: the not-yet list above; branches pushed, nothing in flight.
+  - Spotify sign-in: back on (`SPOTIFY_SIGN_IN` in
+    `lib/listeningService.ts`) once the owner's Premium is renewed.
+  - Watch: one unreproduced report of the Journal not taking taps after
+    returning from a moment with a preview playing.
+  - Ideas: song colours in the Jump to grid; the two-colour share card on
+    covers that really have two colours.
 
 ### Earlier (2026-12-03)
 
