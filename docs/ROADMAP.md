@@ -746,6 +746,13 @@ The starred ones bring the app to you, which serves the north star:
   → retire the guest-form code. 1.5 (native): memory widget, Lock Screen
   capture, offline saves (exact second from Now Playing dropped 2026-11-23). EAS cloud builds
   return 2026-12-01.
+- **PostHog identity (2026-12-17):** the auth listener reset PostHog on every
+  launch with nobody signed in, so each new install became two people (the
+  install, then the sign-up and first moment) and app_env dropped off about
+  half of all events until the next cold launch. Now `syncAnalyticsIdentity()`
+  (`lib/posthog.ts`, rule in `lib/analyticsIdentity.ts`) resets only when PostHog
+  holds a different signed-in person, and registers app_env again after.
+  Install-to-first-moment funnels are only trustworthy from this OTA on.
 - **Upload retries (2026-11-25):** a photo upload that hits a dropped
   connection or a storage 408/429/5xx is sent up to twice more
   (`lib/uploadRetry.ts`). A new user lost their second onboarding moment to
