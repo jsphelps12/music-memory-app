@@ -1,4 +1,5 @@
 import PostHog from "posthog-react-native";
+import { analyticsIdentityAction } from "@/lib/analyticsIdentity";
 
 const apiKey = process.env.EXPO_PUBLIC_POSTHOG_API_KEY;
 const host = process.env.EXPO_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
@@ -39,4 +40,25 @@ export const posthog = new PostHog(apiKey || "placeholder_key", {
 // Both app variants share one PostHog project, so without this beta-tester
 // events are indistinguishable from real user events. Registered as a super
 // property, so it rides along on every event for filtering/breakdowns.
-posthog.register({ app_env: process.env.EXPO_PUBLIC_APP_ENV ?? "production" });
+// reset() clears super properties, so every reset goes through
+// syncAnalyticsIdentity below, which registers it again.
+function registerAppEnv() {
+  posthog.register({ app_env: process.env.EXPO_PUBLIC_APP_ENV ?? "production" });
+}
+registerAppEnv();
+
+/**
+ * Line PostHog's identity up with who is signed in (null: nobody), resetting
+ * only when it holds a different identified person (lib/analyticsIdentity.ts).
+ * Never call posthog.reset() directly: it would split an anonymous visitor in
+ * two and drop app_env. Waits for PostHog's storage, whose ids read as empty
+ * until it has loaded.
+ */
+export async function syncAnalyticsIdentity(nextUserId: string | null): Promise<void> {
+  await posthog.ready();
+  const action = analyticsIdentityAction(posthog.getDistinctId(), posthog.getAnonymousId(), nextUserId);
+  if (action === "reset") {
+    posthog.reset();
+    registerAppEnv();
+  }
+}
