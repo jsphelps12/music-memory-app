@@ -6,7 +6,7 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import * as Sentry from "@sentry/react-native";
 import { supabase } from "@/lib/supabase";
 import { markPasswordRecovery } from "@/lib/passwordRecoveryState";
-import { posthog } from "@/lib/posthog";
+import { posthog, syncAnalyticsIdentity } from "@/lib/posthog";
 import { markStartup } from "@/lib/perf";
 import { CustomMoodDefinition, CustomPromptCategory, FavoriteArtist, FavoriteSong, MusicProviderType, UserProfile } from "@/types";
 import { fetchOwnProfileRow, mapProfileRow, sameProfile, toProfileDbFields, type ProfilePatch } from "@/lib/profile";
@@ -209,7 +209,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // rather than set to undefined when we don't have one.
     Sentry.setUser(identityEmail ? { id: userId, email: identityEmail } : { id: userId });
 
-    // PostHog identify with full properties for retention/cohort analysis
+    // PostHog identify with full properties for retention/cohort analysis.
+    // First drop a different person PostHog may still hold (a session that
+    // expired while the app was closed never reset it), so identify can't
+    // merge two people; then make sure nobody else signed in meanwhile.
+    await syncAnalyticsIdentity(userId);
+    if (currentFetchUserIdRef.current !== userId) return;
     posthog.identify(userId, {
       $set: {
         // Spread, not `email: identityEmail ?? null` — writing null here clears
@@ -388,7 +393,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // Drop any profile fetch still in flight, so it can't re-cache or
         // re-identify the user who just left.
         currentFetchUserIdRef.current = null;
-        posthog.reset();
+        // Resets only if PostHog holds a signed-in person. This branch also
+        // runs on every launch with nobody signed in (INITIAL_SESSION), and an
+        // unconditional reset there split each new install into two people
+        // and dropped app_env (lib/analyticsIdentity.ts).
+        void syncAnalyticsIdentity(null);
         Sentry.setUser(null);
         setProfile(null);
         setProfileReady(false);
@@ -520,7 +529,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // with the rest of the cleanup rather than whenever the listener happens to
     // run.
     lastKnownEmailRef.current = null;
-    posthog.reset();
+    // Not awaited: sign-out never waits on analytics storage.
+    void syncAnalyticsIdentity(null);
     Sentry.setUser(null);
   };
 
